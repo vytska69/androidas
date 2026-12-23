@@ -33,8 +33,9 @@ app = {
     "name": info["CFBundleDisplayName"],
     "bundleIdentifier": info["CFBundleIdentifier"],
     "developerName": "vytska69",
-    "subtitle": "Android sistema iPhone telefone",
+    "subtitle": "Android iPhone telefone (sistema nepridėta)",
     "localizedDescription": "Pakeista „Andarium“ versija; jos autorius imxieyi šios versijos nekūrė ir neprižiūri. "
+    "Operacinės sistemos programėlėje nėra: Android 17 programinės įrangos failą pasirenkate patys. "
     f"Reikia iOS 26 arba naujesnės.\n\nPirminis kodas (GPL-2.0-or-later): {site}",
     "iconURL": icon,
     "category": "utilities",

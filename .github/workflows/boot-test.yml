@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Boots the UNCHANGED Android system of the upstream release in the iOS
-# Simulator on GitHub's Mac and keeps the logs and screenshots.
+# Simulator on GitHub's Mac and keeps the logs and screenshots. The application
+# carries no system, so the release is put where an import leaves one.
 #
 # Why the Simulator and not uml-darwin-android17: the macOS launcher renders
 # with KosmicKrisp, which needs Metal 4, and a hosted Mac is a virtual machine
@@ -131,6 +132,7 @@ jobs:
           python3 -B android/lineage-24/tools/install-release.py \
             --source "$(echo "$RUNNER_TEMP"/system/*)" --aot-artifact "$(echo "$RUNNER_TEMP"/aot/*)"
           rm -rf "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
+          Andarium/scripts/make-support-pack.py
           Andarium/scripts/stage-system-image.py
 
       - name: Runtime
@@ -172,6 +174,10 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcrun simctl install "$UDID" "$app"
+          guest="$(xcrun simctl get_app_container "$UDID" "$bundle" data)/Library/TestGuests/ci-boot"
+          mkdir -p "$guest"
+          # -c clones, which takes no room on APFS.
+          cp -Rc .build/andarium-system "$guest/system"
           # simctl hands SIMCTL_CHILD_* to the application without the prefix.
           export SIMCTL_CHILD_ANDARIUM_START=normal
           export SIMCTL_CHILD_ANDARIUM_GUEST_INSTANCE=ci-boot

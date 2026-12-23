@@ -34,8 +34,9 @@ ignored `Signing.local.xcconfig`
 ## Targets
 
 - `Andarium`: the device application (iPhone, iPad, and Apple silicon Mac in
-  Designed for iPad mode), embedding the Android runtime frameworks and bundled
-  system image. Runs one scene and one guest per process (`AndariumProcess`),
+  Designed for iPad mode), embedding the Android runtime frameworks and the
+  [support pack](#support-pack), but no Android system: a person imports one.
+  Runs one scene and one guest per process (`AndariumProcess`),
   pauses when backgrounded except during active background media or Picture in
   Picture ([Runtime](#runtime)), and requires the Increased Memory Limit
   entitlement (Extended Virtual Addressing is optional;
@@ -102,14 +103,14 @@ told crease geometry.
 
 ## Build
 
-Packaging the Android runtime and staging the accepted release require no Linux
-runtime build:
+Packaging the Android runtime and making the support pack of the installed
+accepted release require no Linux runtime build:
 
 ```sh
 cmake --preset kernarium-ios-device-android
 cmake --build --preset kernarium-ios-device-android
 Kernarium/scripts/package-ios-frameworks.sh --runtimes android
-Andarium/scripts/stage-system-image.py
+Andarium/scripts/make-support-pack.py
 xcodebuild -project Andarium/Andarium.xcodeproj -scheme Andarium \
     -destination 'generic/platform=iOS' build
 ```
@@ -118,12 +119,40 @@ Frameworks write to `.build/kernarium-xcframeworks` (shared with Kernarium).
 `UmlArm64Aot.xcframework` is packaged for Simulator runtimes from the accepted
 AOT artifact and for device runtimes when `accepted-aot.env` accepts it for
 archives (or via `-DUML_AOT_ARTIFACT=DIR` for measurement builds).
+The AOT component runs only with the release it was made from, so it speeds up
+that release once imported and stays unused with any other system.
 `stage-system-image.py` verifies the accepted release manifest, layout and any
-Magisk `root/` files (`verify-magisk-boot.py`) into `.build/andarium-system`.
-Developer builds may stage an unsigned proof image (`--release DIR
---unsigned-proof`, optionally `--aot-artifact DIR`), which runs only on a fresh
-or isolated guest instance (`ANDARIUM_GUEST_INSTANCE`) and is refused by
+Magisk `root/` files (`verify-magisk-boot.py`) into `.build/andarium-system`,
+the four-file form a virtual machine's `system` folder has. It may stage an
+unsigned proof image too (`--release DIR --unsigned-proof`, optionally
+`--aot-artifact DIR`), for a fresh or isolated guest instance
+(`ANDARIUM_GUEST_INSTANCE`). An application that carries either is refused by
 Release archives.
+
+### Support pack
+
+`make-support-pack.py` writes `.build/andarium-support`, which the application
+carries as `andarium-support`: the accepted release's vendor side, from which a
+system disk is made for imported firmware (Android 17 or later).
+`support.json` names the images, their sizes and SHA-256.
+
+- `vendor.img`, `recovery.img` and `kernel-command-line.txt` are the release's.
+- `init_boot.img` has another first-stage `fstab.uml`: `system`, `system_ext`
+  and `product` mount as EROFS or ext4, and the partitions phone makers add
+  (`optional_partitions` in `support.json`) mount where the imported system has
+  a directory for them. First-stage init waits for every partition its fstab
+  names and stops without one, whatever its flags, so the disk must hold all of
+  them; `empty.img` stands for each one the firmware lacks.
+- `odm.img` leaves out the SELinux policy precompiled for the release's own
+  system (init compiles the imported system's at boot) and adds the files of
+  [`support-pack/`](support-pack): the host's adb key for a stock adbd, the
+  wake lock of a connected host, and Xiaomi's overlays of `mi_ext`.
+
+An imported system must have `system/etc/selinux/mapping/202604.cil` and
+`system/etc/selinux/plat_sepolicy_genfs_202604.cil` (the vendor's API level);
+init stops without them.
+
+An accepted release imported whole keeps its own disk and does not use the pack.
 
 Run hosted tests in the Simulator (after packaging Simulator slices with
 `package-ios-frameworks.sh --sdk simulator --runtimes android`; test action
@@ -169,8 +198,9 @@ application turns JIT on.
 On Release and AltStore install/archive actions, two gates run:
 
 - [`scripts/check-embedded-artifacts.py`](../scripts/check-embedded-artifacts.py)
-  verifies the accepted Android release, kernel (neutral `kernarium@kernarium`
-  banner), Magisk root files, AOT framework (`--aot`), and Acknowledgements
+  verifies the support pack against the accepted Android release
+  (`--android-support`; no Android system in the application), kernel (neutral
+  `kernarium@kernarium` banner), AOT framework (`--aot`), and Acknowledgements
   digest (`--acknowledgements`) match the archived commit and staged/packaged
   outputs; unsigned proofs and dirty inputs fail, and pending input changes
   require an explicit `PENDING_INPUTS_DECISION`. The same phase fails an
