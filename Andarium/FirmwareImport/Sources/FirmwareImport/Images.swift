@@ -76,9 +76,10 @@ enum SuperImage {
     /// The partitions without their slot letters. Where both slots have a
     /// partition, the one whose system has a file system is taken.
     static func partitions(_ source: ByteSource, _ what: String) throws -> [String: ByteSource] {
-        guard let geometry = [Int64(4096), 8192].lazy.compactMap({ try? geometry(source, at: $0, what) }).first else {
-            throw FirmwareImportError.damaged(what)
-        }
+        guard
+            let geometry = try unlessDamaged({ try geometry(source, at: 4096, what) })
+                ?? unlessDamaged({ try geometry(source, at: 8192, what) })
+        else { throw FirmwareImportError.damaged(what) }
         var found: [String: ByteSource] = [:]
         var failure: Error = FirmwareImportError.damaged(what)
         // Each slot has its own table and a copy of it at the end.
@@ -88,7 +89,10 @@ enum SuperImage {
                 do {
                     table = try read(source, at: 12288 + Int64(copy) * geometry.size, limit: geometry.size, what)
                     break
-                } catch { failure = error }
+                } catch let error as FirmwareImportError {
+                    if case .cancelled = error { throw error }
+                    failure = error
+                }
             }
             // A slot's own table is the current one for its partitions; the other
             // is as old as the last update of that slot.
@@ -98,12 +102,12 @@ enum SuperImage {
             }
         }
         guard !found.isEmpty else { throw failure }
-        func hasData(_ suffix: String) -> Bool {
-            guard let system = found["system" + suffix] else { return false }
-            return (try? FileSystems.kind(system)) != nil
-        }
         let slots = ["", "_a", "_b"]
-        let order = slots.filter(hasData) + slots.filter { !hasData($0) }
+        let whole = try slots.filter { slot in
+            guard let system = found["system" + slot] else { return false }
+            return try unlessDamaged { try FileSystems.kind(system) != nil } == true
+        }
+        let order = whole + slots.filter { !whole.contains($0) }
         var result: [String: ByteSource] = [:]
         // One slot only: parts of two systems do not make one.
         let chosen = order[0]
@@ -115,6 +119,14 @@ enum SuperImage {
             }
         }
         return result
+    }
+
+    /// nil for what the files hold wrong. Cancelling and the time limit go on.
+    private static func unlessDamaged<Value>(_ body: () throws -> Value) throws -> Value? {
+        do { return try body() } catch let error as FirmwareImportError {
+            if case .cancelled = error { throw error }
+            return nil
+        }
     }
 
     private static func geometry(_ source: ByteSource, at: Int64, _ what: String) throws -> (size: Int64, slots: Int) {
