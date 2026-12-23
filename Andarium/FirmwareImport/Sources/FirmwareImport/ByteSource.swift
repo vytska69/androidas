@@ -310,6 +310,8 @@ final class StreamSource: ByteSource {
                 inputAt = 0
                 inputEnd = count
                 inputNext += Int64(count)
+                // Input can also go on for long without any output.
+                try work.scanned(Double(inputNext) / Double(max(1, base.size)))
             }
             var consumed = 0
             var produced = 0

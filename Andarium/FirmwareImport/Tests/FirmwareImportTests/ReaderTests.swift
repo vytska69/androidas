@@ -69,6 +69,39 @@ final class ReaderTests: XCTestCase {
         XCTAssertThrowsError(try checked.verify())
     }
 
+    func testInputWithoutOutputCanBeCancelled() throws {
+        // Empty gzip members, one behind the other.
+        let member: [UInt8] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        let file = Fixtures.temporary().appendingPathComponent("empty.gz")
+        try Data([[UInt8]](repeating: member, count: 100_000).joined()).write(to: file)
+        var questions = 0
+        let work = Work(isCancelled: {
+            questions += 1
+            return questions > 4
+        })
+        XCTAssertThrowsError(
+            try StreamSource(try FileSource(file), fw_format_gzip, size: nil, what: "gz", work: work)
+        ) { XCTAssertEqual($0 as? FirmwareImportError, .cancelled) }
+    }
+
+    func testExtentsOfOnePlaceAreDamage() throws {
+        // The last leaf of a file's tree again and again would be read as often.
+        let file = Fixtures.temporary().appendingPathComponent("image")
+        var data = Array(try Data(contentsOf: try Fixtures.file("file-systems/ext4.img")))
+        func number(_ at: Int, _ count: Int) -> Int { (0..<count).reduce(0) { $0 | Int(data[at + $1]) << (8 * $1) } }
+        // The root folder's inode: one extent, made two of the same.
+        let table = number(4096 + 8, 4) * 4096
+        let map = table + number(1024 + 88, 2) + 40
+        XCTAssertEqual(number(map, 2), 0xf30a)
+        XCTAssertEqual(number(map + 2, 2), 1)
+        data[map + 2] = 2
+        data.replaceSubrange(map + 24..<map + 36, with: data[map + 12..<map + 24])
+        try Data(data).write(to: file)
+        XCTAssertThrowsError(try FileSystems.open(try FileSource(file)).folder("")) {
+            XCTAssertEqual($0 as? FirmwareImportError, .damaged("ext4"))
+        }
+    }
+
     func testDigests() throws {
         for count in [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000, 100_000] {
             let data = [UInt8]((0..<count).map { UInt8(truncatingIfNeeded: $0 &* 31) })

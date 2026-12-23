@@ -138,6 +138,7 @@ def system_tree(
     files["system/app/Clock/Clock.apk"] = RANDOM.randbytes(5000)
     if mapping:
         files["system/etc/selinux/mapping/202604.cil"] = text(20000)
+        files["system/etc/selinux/plat_sepolicy_genfs_202604.cil"] = text(500)
     files.update(extra or {})
     write(folder, files)
     (folder / "product").symlink_to("/system/product")
@@ -221,8 +222,11 @@ def lp_table(partitions: list[tuple[str, list[tuple[int, int, int]]]], size: int
     return header[:12] + hashlib.sha256(header).digest() + header[44:] + tables
 
 
-def super_image(slots: list[dict[str, bytes]], *, split: bool = False) -> bytes:
-    """`slots` is one dictionary (no slots) or one for _a and one for _b."""
+def super_image(
+    slots: list[dict[str, bytes]], *, split: bool = False, stale: bool = False
+) -> bytes:
+    """`slots` is one dictionary (no slots) or one for _a and one for _b. With
+    `stale`, the first slot's table has old places for the second's partitions."""
     metadata_size = 65536
     geometry = struct.pack("<II32sIII", 0x616C4467, 52, bytes(32), metadata_size, len(slots), BLOCK)
     geometry = (geometry[:8] + hashlib.sha256(geometry).digest() + geometry[40:]).ljust(4096, b"\0")
@@ -243,7 +247,16 @@ def super_image(slots: list[dict[str, bytes]], *, split: bool = False) -> bytes:
             partitions.append((label, runs))
     size = at + len(data) + (1 << 20)
     table = lp_table(partitions, size).ljust(metadata_size, b"\0")
-    head = bytes(4096) + geometry * 2 + table * (2 * len(slots))
+    tables = table * len(slots)
+    if stale:
+        old = [
+            (name, [(count, kind, start + 8) for count, kind, start in runs])
+            if name.endswith("_b")
+            else (name, runs)
+            for name, runs in partitions
+        ]
+        tables = lp_table(old, size).ljust(metadata_size, b"\0") + table
+    head = bytes(4096) + geometry * 2 + tables * 2
     return head.ljust(at, b"\0") + data + bytes(1 << 20)
 
 
@@ -493,6 +506,18 @@ def main() -> None:
     (output / "super-b.img").write_bytes(
         sparse(super_image([{**absent, "system": bytes(BLOCK * 8)}, everything]))
     )
+    (output / "super-stale.img").write_bytes(super_image([absent, everything], stale=True))
+    # Every partition claims every extent.
+    greedy = [("system", [(8, 1, 0)] * 2000)] + [(f"p{index}", []) for index in range(100)]
+    table = bytearray(lp_table(greedy, 1 << 21))
+    for index in range(1, 101):
+        struct.pack_into("<II", table, 256 + index * 52 + 40, 0, 2000)
+    table[48:80] = hashlib.sha256(table[256:]).digest()
+    table[12:44] = bytes(32)
+    table[12:44] = hashlib.sha256(table[:256]).digest()
+    greedy_super = bytearray(super_image([{"system": bytes(BLOCK)}]))
+    greedy_super[12288 : 12288 + 131072] = bytes(table).ljust(65536, b"\0") * 2
+    (output / "super-greedy.img").write_bytes(greedy_super)
     pieces = output / "pieces"
     pieces.mkdir()
     blocks = len(whole) // BLOCK
@@ -557,6 +582,29 @@ def main() -> None:
     outer = {"phone/image-phone.zip": inner.getvalue(), "phone/flash-all.sh": b"#\n"}
     archive(output / "factory.zip", outer)
 
+    slots = {
+        "product_b.img": prism,
+        "system_b.img": b"",
+        "system_a.img": system,
+        "system_ext_a.img": system_ext,
+        "product_a.img": product,
+    }
+    archive(output / "slots.zip", slots)
+    # The first slot is there without a system.
+    archive(
+        output / "slots-second.zip",
+        {
+            "system_a.img": bytes(BLOCK * 8),
+            "product_a.img": prism,
+            "system_b.img": system,
+            "system_ext_b.img": system_ext,
+            "product_b.img": product,
+        },
+    )
+    unpacked = output / "unpacked"
+    write(unpacked, slots)
+    archive(output / "vendor.zip", {"vendor.img": vendor, "boot.img": everything["boot"]})
+
     generic = system_tree(
         work / "generic",
         props(37, "17", ro__lineage__build__version="24.0"),
@@ -588,6 +636,18 @@ def main() -> None:
     truncated = gzip.compress(gsi, 1)
     (output / "truncated.img.gz").write_bytes(truncated[: len(truncated) // 2])
 
+    # Blocks larger than the guest's pages.
+    large_blocks = bytearray(system)
+    large_blocks[1024 + 12] = 14
+    (output / "large-blocks.img").write_bytes(large_blocks)
+    # The mapping alone is not enough for init.
+    partial = system_tree(
+        work / "partial",
+        props(37, "17"),
+        mapping=False,
+        extra={"system/etc/selinux/mapping/202604.cil": text(20000)},
+    )
+    (output / "no-genfs.img").write_bytes(erofs(work / "no-genfs.img", partial))
     old = system_tree(
         work / "old", props(33, "13", ro__build__version__oneui="50100"), mapping=False
     )

@@ -44,8 +44,10 @@ struct Firmware {
     init(_ files: [URL], work: Work) throws {
         guard let first = files.first else { throw FirmwareImportError.notFirmware("") }
         let search = Search(work)
-        for file in files {
-            let source = try FileSource(file)
+        let sources = try files.map { ($0, try FileSource($0)) }
+        // An unpacked super leaves an empty file for each partition of the other slot.
+        let hasData = sources.contains { $0.1.size > 0 }
+        for (file, source) in sources where source.size > 0 || !hasData {
             try search.file(file.lastPathComponent, source)
         }
         self = try search.result(first.lastPathComponent)
@@ -70,11 +72,14 @@ private final class Search {
     private var release: Firmware.Release?
     private var payload: ByteSource?
     private var supers: [Piece] = []
+    /// By the partition's name with its slot letter, if it has one.
     private var images: [String: [Piece]] = [:]
     private var lists: [String: Member] = [:]
     private var blocks: [String: Member] = [:]
     /// Images whose names say nothing.
     private var others: [Member] = []
+    /// Whether there were images of `unwanted`.
+    private var hasUnwanted = false
     private var metadata: [String: String] = [:]
     private var checks: [Check] = []
     private var isEncrypted = false
@@ -136,7 +141,18 @@ private final class Search {
     private static let endings = [".img", ".raw", ".ext4", ".lz4", ".gz", ".xz", ".zst"]
     private static let archives = [".zip", ".tar", ".tgz", ".tar.gz", ".tar.md5", ".md5"]
 
-    /// "system_a.img.lz4" is "system"; "super.img_sparsechunk.3" is "super", 3.
+    /// Partitions with a file system that is not a system.
+    private static let unwanted: Set<String> = [
+        "vendor", "vendor_dlkm", "odm", "odm_dlkm", "system_dlkm", "system_other", "oem", "cust", "cache", "userdata",
+        "metadata", "persist", "modem", "bluetooth", "dsp", "omr", "carrier",
+    ]
+    private static let slots = ["", "_a", "_b"]
+
+    private static func withoutSlot(_ name: String) -> String {
+        name.hasSuffix("_a") || name.hasSuffix("_b") ? String(name.dropLast(2)) : name
+    }
+
+    /// "system_a.img.lz4" is "system_a"; "super.img_sparsechunk.3" is "super", 3.
     private static func partition(_ file: String) -> (name: String, number: Int)? {
         var name = file.lowercased()
         var number = 0
@@ -152,7 +168,6 @@ private final class Search {
         let whole = name
         while let ending = endings.first(where: { name.hasSuffix($0) }) { name.removeLast(ending.count) }
         guard name != whole else { return nil }
-        for slot in ["_a", "_b"] where name.hasSuffix(slot) { name.removeLast(2) }
         return (name, number)
     }
 
@@ -161,6 +176,7 @@ private final class Search {
         // Samsung's second set of the same carrier files.
         let hasCarrier = members.contains { $0.name.hasPrefix("CSC_") }
         for member in members {
+            try work.check()
             let name = member.name
             let lower = name.lowercased()
             if Self.isEncrypted(name) { isEncrypted = true; continue }
@@ -185,10 +201,12 @@ private final class Search {
                 let piece = Piece(number: number, member: member)
                 if partition == "super" {
                     if !supers.contains(where: { $0.number == number }) { supers.append(piece) }
-                } else if Firmware.isWanted(partition) {
+                } else if Firmware.isWanted(Self.withoutSlot(partition)) {
                     if images[partition]?.contains(where: { $0.number == number }) != true {
                         images[partition, default: []].append(piece)
                     }
+                } else if Self.unwanted.contains(Self.withoutSlot(partition)) {
+                    hasUnwanted = true
                 } else if depth == 0 || lower.contains("system") || lower.contains("gsi") {
                     others.append(member)
                 }
@@ -262,7 +280,7 @@ private final class Search {
                 take([name: Firmware.Partition(source: try blockImage(name, list, data), sha256: nil)], as: .images)
             }
         }
-        for (name, pieces) in images.sorted(by: { $0.key < $1.key }) where parts[name] == nil {
+        for (name, pieces) in try imagesOfOneSlot().sorted(by: { $0.key < $1.key }) where parts[name] == nil {
             // The system decides whose partitions are taken; brand extras come
             // from any file.
             guard kind == .images || Firmware.isExtra(name) else { continue }
@@ -286,13 +304,40 @@ private final class Search {
         }
         guard parts["system"] != nil else {
             if isEncrypted { throw FirmwareImportError.encrypted }
-            guard payload == nil, supers.isEmpty, parts.isEmpty, images.isEmpty, lists.isEmpty else {
+            guard payload == nil, supers.isEmpty, parts.isEmpty, images.isEmpty, lists.isEmpty, !hasUnwanted else {
                 throw FirmwareImportError.missingPartition("system")
             }
             throw FirmwareImportError.notFirmware(fileName)
         }
         if kind == .images, parts.count == 1 { kind = .gsi }
         return Firmware(kind: kind, content: .partitions(parts), metadata: metadata, checks: checks)
+    }
+
+    /// The images by partition. Those of the system's slot are taken: parts of
+    /// two systems do not make one.
+    private func imagesOfOneSlot() throws -> [String: [Piece]] {
+        func pieces(_ name: String) -> [Piece]? {
+            images[name].flatMap { $0.contains { $0.member.size > 0 } ? $0 : nil }
+        }
+        let candidates = Self.slots.filter { pieces("system" + $0) != nil }
+        var chosen = candidates.first
+        if candidates.count > 1 {
+            chosen =
+                try candidates.first { slot in
+                    // Only a look: what is not taken needs no check.
+                    let before = checks
+                    defer { checks = before }
+                    return try FileSystems.kind(try image(pieces("system" + slot) ?? [], "system")) != nil
+                } ?? chosen
+        }
+        // Without a slot letter, the others can be of any one slot.
+        var order = Self.slots
+        if let chosen, !chosen.isEmpty { order = [chosen, ""] }
+        var result: [String: [Piece]] = [:]
+        for name in Set(images.keys.map(Self.withoutSlot)) {
+            result[name] = order.lazy.compactMap { pieces(name + $0) }.first
+        }
+        return result
     }
 
     private func superPartitions(_ source: ByteSource) throws -> [String: Firmware.Partition] {
@@ -303,7 +348,13 @@ private final class Search {
 
     /// The raw image a file or its pieces stand for.
     private func image(_ pieces: [Piece], _ name: String) throws -> ByteSource {
-        let sources = try pieces.sorted { $0.number < $1.number }.map { piece in
+        let pieces = pieces.sorted { $0.number < $1.number }
+        // A piece leaves out what the others hold, so a missing one would only
+        // leave zeros behind.
+        for (piece, next) in zip(pieces, pieces.dropFirst()) where next.number != piece.number + 1 {
+            throw FirmwareImportError.missingPartition("\(name) (\(piece.number + 1))")
+        }
+        let sources = try pieces.map { piece in
             let (source, check) = try piece.member.open()
             if let check { checks.append(check) }
             return try unpacked(source, piece.member.name)

@@ -139,6 +139,26 @@ final class ImportTests: XCTestCase {
             name: "HyperOS 4.0", brand: "Xiaomi", expected: phoneImages)
     }
 
+    func testOneSlotOfImages() throws {
+        var expected = phoneImages
+        expected["mi_ext"] = nil
+        for name in ["slots.zip", "slots-second.zip"] {
+            try check([name], kind: .images, name: "Android 17", brand: "Xiaomi", expected: expected)
+        }
+        // The files unpacked from a super: those of the other slot can be empty.
+        let names = ["system_b", "system_a", "product_a", "system_ext_a"].map { "unpacked/\($0).img" }
+        try check(names, kind: .images, name: "Android 17", brand: "Xiaomi", expected: expected)
+    }
+
+    func testSecondSlotFromItsOwnTable() throws { try checkPhone("super-stale.img", kind: .super) }
+
+    func testMissingPiece() throws {
+        let names = (0..<12).filter { $0 != 5 }.map { "pieces/super.img_sparsechunk.\($0)" }
+        XCTAssertThrowsError(try inspect(names)) {
+            XCTAssertEqual($0 as? FirmwareImportError, .missingPartition("super.img (5)"))
+        }
+    }
+
     func testGenericImages() throws {
         for name in [
             "gsi.img", "lineage-24-gsi.img.gz", "lineage-24-gsi.img.xz", "gsi.img.blocks.xz", "gsi.img.zst", "gsi.zip",
@@ -156,6 +176,10 @@ final class ImportTests: XCTestCase {
                 .olderAndroid(found: 33, needed: 37), .dynamicPartitionsMissing(["system_ext", "product"]),
                 .noScreenReader,
             ])
+    }
+
+    func testSystemWithHalfTheMapping() throws {
+        XCTAssertTrue(try inspect(["no-genfs.img"]).warnings.contains(.olderAndroid(found: 37, needed: 37)))
     }
 
     func testUnknownSystem() throws {
@@ -247,6 +271,9 @@ final class ImportTests: XCTestCase {
         try refuse("phone.ozip", .encrypted)
         try refuse("photo.jpg", .notFirmware("photo.jpg"))
         try refuse("documents.zip", .notFirmware("documents.zip"))
+        try refuse("vendor.zip", .missingPartition("system"))
+        try refuse("large-blocks.img", .notFirmware("large-blocks.img"))
+        try refuse("super-greedy.img", .damaged("super.img"))
         try refuse("payload-no-system.bin", .missingPartition("system"))
         try refuse("truncated.img.gz", .damaged("truncated.img.gz"))
         try refuse("x86.img", .unsupported("x86_64"))

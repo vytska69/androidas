@@ -69,7 +69,8 @@ enum ZipArchive {
         let table = Fields(try base.slice(start, length, what).contents(limit: 128 << 20, what), what)
         var members: [Member] = []
         var at = 0
-        for _ in 0..<count {
+        for number in 0..<count {
+            if number % 1024 == 0 { try work.check() }
             guard try table.u32(at) == 0x0201_4b50 else { throw damaged }
             let flags = try table.u16(at + 8)
             let method = try table.u16(at + 10)

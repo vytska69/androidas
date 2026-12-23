@@ -65,7 +65,10 @@ struct SystemFacts {
             try addApps(reader, prefix)
         }
         try addApps(system, base)
-        hasMapping = try system.exists(base + "etc/selinux/mapping/\(vendorAPI).cil")
+        // Init needs both to join the policies, the second since 202504.
+        var policies = ["mapping/\(vendorAPI).cil"]
+        if vendorAPI >= 202504 { policies.append("plat_sepolicy_genfs_\(vendorAPI).cil") }
+        hasMapping = try policies.allSatisfy { try system.exists(base + "etc/selinux/" + $0) }
         for name in ["system_ext", "product"] where try system.folder(base + name)?.isEmpty == false {
             nested.insert(name)
             if partitions[name] == nil { try add(name, system, base + name + "/") }

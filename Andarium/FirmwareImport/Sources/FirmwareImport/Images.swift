@@ -90,7 +90,12 @@ enum SuperImage {
                     break
                 } catch { failure = error }
             }
-            for (name, partition) in table ?? [:] where found[name] == nil { found[name] = partition }
+            // A slot's own table is the current one for its partitions; the other
+            // is as old as the last update of that slot.
+            let own = ["_a", "_b"].dropFirst(slot).first
+            for (name, partition) in table ?? [:] {
+                if found[name] == nil || own.map(name.hasSuffix) == true { found[name] = partition }
+            }
         }
         guard !found.isEmpty else { throw failure }
         func hasData(_ suffix: String) -> Bool {
@@ -157,12 +162,15 @@ enum SuperImage {
         let partitions = try table(80, least: 52)
         let extents = try table(92, least: 24)
         var result: [String: ByteSource] = [:]
+        // Each extent belongs to one partition.
+        var left = extents.count
         for index in 0..<partitions.count {
             let entry = partitions.offset + index * partitions.size
             let name = try tables.text(entry, 36)
             let first = try tables.u32(entry + 40)
             let count = try tables.u32(entry + 44)
-            guard first <= extents.count, count <= extents.count - first else { throw header.damaged }
+            guard first <= extents.count, count <= extents.count - first, count <= left else { throw header.damaged }
+            left -= count
             var segments: [SegmentSource.Segment] = []
             var size: Int64 = 0
             for number in first..<first + count {

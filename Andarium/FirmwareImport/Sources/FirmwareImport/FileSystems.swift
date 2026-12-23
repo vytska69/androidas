@@ -22,8 +22,9 @@ enum FileSystems {
     static func kind(_ source: ByteSource) throws -> Kind? {
         guard source.size >= 4096 else { return nil }
         let block = Fields(try source.bytes(at: 1024, count: 128), "file system")
-        if try block.u32(0) == 0xe0f5_e1e2 { return .erofs }
-        if try block.u16(56) == 0xef53 { return .ext4 }
+        // The guest's pages are 4 KiB, and it mounts no larger blocks.
+        if try block.u32(0) == 0xe0f5_e1e2 { return try block.u8(12) <= 12 ? .erofs : nil }
+        if try block.u16(56) == 0xef53 { return try block.u32(24) <= 2 ? .ext4 : nil }
         return nil
     }
 
@@ -150,10 +151,14 @@ private final class Ext4: FileSystem {
         // Data kept in the inode is for files of a few bytes.
         guard node.flags & 0x1000_0000 == 0 else { throw FirmwareImportError.unsupported(Self.what) }
         var result = [UInt8](repeating: 0, count: Int(node.size))
+        var left = node.size
         func put(_ logical: Int64, _ physical: Int64, _ count: Int64) throws {
             let start = try product(logical, block, Self.what)
             guard start < node.size else { return }
             let length = min(try product(count, block, Self.what), node.size - start)
+            // No part of a file is there twice.
+            guard length <= left else { throw FirmwareImportError.damaged(Self.what) }
+            left -= length
             let data = try source.bytes(at: try product(physical, block, Self.what), count: Int(length))
             result.replaceSubrange(Int(start)..<Int(start + length), with: data)
         }
