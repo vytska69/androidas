@@ -421,8 +421,9 @@ the data is erased, and goes with the virtual machine.
   the system by the manifest's `import` record. Translated libraries match by
   release, so only an Andarium release uses them.
 - **A start that fails.** `BootDiagnosis` reads the console for the last stage
-  (kernel, init, bpfloader, zygote, system_server) and a known reason. The slow
-  start notice and the end screen say it, share the console log, and the run
+  (kernel, init, bpfloader, zygote, system_server) and a known reason, such as
+  the service init restarted Android for, also when Android restarted until the
+  runtime gave up. The slow start notice and the end screen say it, share the console log, and the run
   report has the same line in English.
 
 ## Runtime

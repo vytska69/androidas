@@ -1899,6 +1899,7 @@ final class LiveRuntime: RuntimeDriver {
         kernarium_runtime_loader_set_restart_handler(nil)
         kernarium_runtime_loader_set_console_output_handler(nil)
         endedDiagnosis = console?.diagnosis
+        if result == Int32(KERNARIUM_RUNTIME_RESULT_RESTART_LOOP) { endedDiagnosis?.endInRestartLoop() }
         console = nil
         background.guestEnded()
         pause.guestDidEnd()

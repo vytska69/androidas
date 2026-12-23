@@ -143,8 +143,14 @@ enum FirmwareWords {
         }
     }
 
-    /// The stage and the reason, where there is one, as one passage.
+    /// The stage, the reason where there is one, and that Android kept
+    /// restarting, as one passage.
     static func boot(_ diagnosis: BootDiagnosis) -> String {
-        ([lastStage(diagnosis.furthest)] + (diagnosis.fault.map { [fault($0)] } ?? [])).joined(separator: " ")
+        var parts = [lastStage(diagnosis.furthest)]
+        if let fault = diagnosis.fault { parts.append(Self.fault(fault)) }
+        if let count = diagnosis.restartsInARow {
+            parts.append(String(localized: "Android restarted each time before it was up. Restarts in a row: \(count)."))
+        }
+        return parts.joined(separator: " ")
     }
 }
