@@ -66,13 +66,20 @@ public struct BootDiagnosis: Sendable {
     /// loop ends at the start of one.
     public private(set) var furthest = BootStage.nothing
     public private(set) var fault: BootFault?
+    /// How often Android had restarted before it was up when the runtime gave up.
+    public private(set) var restartsInARow: Int?
 
     private var lines = ConsoleLineSplitter()
     private var head = Data()
     private var tail = Data()
     private var dropped = false
+    private var restarts = 0
     private var exits: [String: Int] = [:]
     private var lastFailed: String?
+    /// The fault is an earlier boot's: a new one says more of what is wrong now.
+    private var faultIsOld = false
+    /// init is ending the services, so that they end says nothing.
+    private var isShuttingDown = false
 
     /// A service that ends this often before Android is up keeps failing.
     static let crashLimit = 4
@@ -93,9 +100,20 @@ public struct BootDiagnosis: Sendable {
     /// the fault, until the new boot gets as far as Android's completion.
     public mutating func beginBoot() {
         lines.reset()
+        // The restart of a system that was up is not one of the row.
+        restarts = stage == .completed ? 0 : restarts + 1
         stage = .nothing
         exits = [:]
         lastFailed = nil
+        faultIsOld = true
+        isShuttingDown = false
+    }
+
+    /// The runtime ended the run because Android kept restarting. Its message is
+    /// on the host's log, not on the console, so the restarts the diagnosis was
+    /// told of are counted, and the one that was refused.
+    public mutating func endInRestartLoop() {
+        if restartsInARow == nil { restartsInARow = restarts + 1 }
     }
 
     /// Android is up and its screen is shown: the log is let go.
@@ -143,6 +161,7 @@ public struct BootDiagnosis: Sendable {
     /// The line a report carries: "Last stage: zygote; service zygote failed".
     public var reportLine: String {
         "Last stage: \(furthest.reportName)" + (fault.map { "; " + $0.reportText } ?? "")
+            + (restartsInARow.map { "; restarted \($0) times in a row" } ?? "")
     }
 
     // MARK: Lines
@@ -151,22 +170,40 @@ public struct BootDiagnosis: Sendable {
         if let reached = Self.stage(in: line, after: stage), reached > stage {
             stage = reached
             furthest = max(furthest, reached)
-            if reached == .completed { fault = nil }
-        }
-        if let found = Self.fault(in: line) {
-            // The kernel's panic follows init's own reason, which says more.
-            if case .kernelPanic = found, fault != nil { return }
-            fault = found
-        } else if stage < .completed, fault == nil {
-            if let name = Self.failedExit(in: line) {
-                lastFailed = name
-                exits[name, default: 0] += 1
-                if exits[name, default: 0] >= Self.crashLimit { fault = .serviceFailed(name) }
-            } else if line.contains("'reboot_on_failure' option failed"), let lastFailed {
-                // init's line does not name the service; the one before it did.
-                fault = .serviceFailed(lastFailed)
+            if reached == .completed {
+                fault = nil
+                restartsInARow = nil
             }
         }
+        if let count = Self.restartLoop(in: line) { restartsInARow = count }
+        let isKnown = fault != nil && !faultIsOld
+        if let found = Self.fault(in: line) {
+            // The kernel's panic follows init's own reason, which says more.
+            if case .kernelPanic = found, isKnown { return }
+            // What init stops on its way down has not failed.
+            if case .serviceFailed = found, isKnown, isShuttingDown { return }
+            set(found)
+        } else if stage < .completed, !isKnown, !isShuttingDown {
+            if let name = Self.failedForGood(in: line) {
+                set(.serviceFailed(name))
+            } else if let name = Self.failedExit(in: line) {
+                lastFailed = name
+                exits[name, default: 0] += 1
+                if exits[name, default: 0] >= Self.crashLimit { set(.serviceFailed(name)) }
+            } else if line.contains("'reboot_on_failure' option failed"), let lastFailed {
+                // This form of init's line does not name the service; the one
+                // before it did.
+                set(.serviceFailed(lastFailed))
+            }
+        }
+        if line.contains("init: Got shutdown_command ") || line.contains("init: Entering shutdown mode") {
+            isShuttingDown = true
+        }
+    }
+
+    private mutating func set(_ fault: BootFault) {
+        self.fault = fault
+        faultIsOld = false
     }
 
     static func stage(in line: String, after current: BootStage) -> BootStage? {
@@ -191,7 +228,10 @@ public struct BootDiagnosis: Sendable {
             return .kernelPanic(String(line[range.upperBound...].prefix(160)))
         }
         guard line.contains("init: ") else { return nil }
-        if line.contains("Failed to mount required partitions") || line.contains("init: Failed to mount /") {
+        // The imported system's fstab names partitions few phones have, and init
+        // says of each that it goes on without it.
+        if line.contains("Failed to mount required partitions")
+            || line.contains("init: Failed to mount /") && !line.contains(", ignoring mount") {
             return .mountFailed
         }
         if line.contains("process with updatable components"),
@@ -202,15 +242,38 @@ public struct BootDiagnosis: Sendable {
         return nil
     }
 
+    /// The service that init restarts the system for: "init: Service netd1shot has
+    /// 'reboot_on_failure' option and failed, shutting down system."
+    static func failedForGood(in line: String) -> String? {
+        guard let start = line.range(of: "init: Service "),
+              let end = line.range(of: " has 'reboot_on_failure' option and failed", range: start.upperBound..<line.endIndex)
+        else { return nil }
+        let name = line[start.upperBound..<end.lowerBound].trimmingCharacters(in: CharacterSet(charactersIn: "'"))
+        return name.isEmpty || name.count > 64 ? nil : name
+    }
+
+    /// The runtime's last word on a system that keeps restarting: "Kernarium: the
+    /// guest restarted 8 times in a row, each before it finished booting ...".
+    static func restartLoop(in line: String) -> Int? {
+        guard line.hasPrefix("Kernarium: "), let start = line.range(of: "the guest restarted "),
+              let end = line.range(of: " times in a row", range: start.upperBound..<line.endIndex)
+        else { return nil }
+        return Int(line[start.upperBound..<end.lowerBound])
+    }
+
     /// The service of init's record that one ended by a signal or with an
-    /// error: "init: Service 'zygote' (pid 431) received signal 6".
+    /// error: "init: Service 'zygote' (pid 431) received signal 6", or
+    /// "received SIGABRT".
     static func failedExit(in line: String) -> String? {
         guard let name = quoted(in: line, after: "init: Service "),
-              line.contains(" received signal ") || line.contains(" exited with status ")
+              line.contains(" received signal ") || line.contains(" received SIG")
+                || line.contains(" exited with status ")
         else { return nil }
         // Signals 9 and 15 are init's own ways of stopping a service, and
         // status 0 is a service that has done its work.
-        for ending in [" exited with status 0", " received signal 9", " received signal 15"] {
+        for ending in [
+            " exited with status 0", " received signal 9", " received signal 15", " received SIGKILL", " received SIGTERM",
+        ] {
             guard let range = line.range(of: ending) else { continue }
             if range.upperBound == line.endIndex || !line[range.upperBound].isNumber { return nil }
         }

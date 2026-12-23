@@ -64,11 +64,85 @@ struct BootDiagnosisTests {
         }
     }
 
+    /// The lines of a real start of LineageOS 24, whose netd1shot aborted.
+    private let netd = [
+        "[   51.214077][    T1] init: Service 'netd1shot' (pid 476) received SIGABRT waiting took 1.463000 seconds",
+        "[   51.214237][    T1] init: Sending SIGKILL to service 'netd1shot' (pid 476) process group...",
+        "[   51.215668][    T1] init: Service netd1shot has 'reboot_on_failure' option and failed, shutting down system.",
+        "[   51.247695][    T1] init: Got shutdown_command 'reboot,netd1shot-fail' Calling HandlePowerctlMessage()",
+        "[   51.248863][    T1] init: Entering shutdown mode",
+        "[   52.222838][    T1] init: Service 'vold' (pid 241) received SIGKILL",
+        "[   52.223475][    T1] init: Service vold has 'reboot_on_failure' option and failed, shutting down system.",
+    ]
+
+    @Test func theServiceThatRestartsTheSystemIsNamedAndNotWhatIsStoppedForIt() {
+        #expect(diagnosis(boot.prefix(3) + netd).fault == .serviceFailed("netd1shot"))
+        #expect(diagnosis(boot.prefix(3) + [netd[2]]).reportLine == "Last stage: bpfloader; service netd1shot failed")
+        // A power-off or a restart that nothing failed for.
+        #expect(diagnosis(boot.prefix(3) + Array(netd.dropFirst(3))).fault == nil)
+        #expect(diagnosis(boot.prefix(3) + ["init: Service  has 'reboot_on_failure' option and failed"]).fault == nil)
+    }
+
+    @Test func signalsByNameCountAsThoseByNumber() {
+        func line(_ signal: String) -> String { "[ 30.0][ T1] init: Service 'zygote' (pid 431) received \(signal)" }
+        #expect(diagnosis(boot.prefix(4) + Array(repeating: line("SIGABRT"), count: 4)).fault == .serviceFailed("zygote"))
+        for calm in ["SIGKILL", "SIGTERM"] {
+            #expect(diagnosis(boot.prefix(4) + Array(repeating: line(calm), count: 9)).fault == nil)
+        }
+    }
+
+    @Test func aRowOfRestartsIsCountedOrReadFromTheRuntime() {
+        var result = BootDiagnosis()
+        for round in 1...8 {
+            for line in boot.prefix(3) + netd { result.feed(Data((line + "\n").utf8)) }
+            // The runtime refuses the eighth.
+            if round < 8 { result.beginBoot() }
+        }
+        #expect(result.restartsInARow == nil)
+        var told = result
+        told.feed(Data(("Kernarium: the guest restarted 8 times in a row, each before it finished booting or within "
+            + "15 s of booting; not booting it again\n").utf8))
+        result.endInRestartLoop()
+        for ended in [result, told] {
+            #expect(ended.restartsInARow == 8)
+            #expect(ended.fault == .serviceFailed("netd1shot"))
+            #expect(ended.reportLine
+                == "Last stage: bpfloader; service netd1shot failed; restarted 8 times in a row")
+        }
+        // Android itself cannot say it.
+        #expect(diagnosis(["init: the guest restarted 9 times in a row"]).restartsInARow == nil)
+    }
+
+    @Test func aBootThatCompletesEndsTheRow() {
+        var result = diagnosis(boot)
+        for _ in 0..<5 { result.beginBoot() }
+        result.endInRestartLoop()
+        #expect(result.restartsInARow == 5)
+        var fresh = BootDiagnosis()
+        fresh.beginBoot()
+        for line in boot { fresh.feed(Data((line + "\n").utf8)) }
+        fresh.beginBoot()
+        fresh.endInRestartLoop()
+        #expect(fresh.restartsInARow == 1)
+    }
+
+    @Test func aLaterBootsFaultReplacesTheEarlierOnes() {
+        var result = diagnosis(boot.prefix(3) + netd)
+        result.beginBoot()
+        #expect(result.fault == .serviceFailed("netd1shot"))
+        result.feed(Data("[    3.0] Kernel panic - not syncing: no init\n".utf8))
+        #expect(result.fault == .kernelPanic("no init"))
+    }
+
     @Test func thePanicIsQuotedAndDoesNotHideInitsReason() {
         let panic = "[    3.0] Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)"
         #expect(diagnosis([boot[0], panic]).fault == .kernelPanic("VFS: Unable to mount root fs on unknown-block(0,0)"))
         let mount = "[    2.0] init: Failed to mount required partitions early ..."
         #expect(diagnosis([boot[0], boot[1], mount, panic]).fault == .mountFailed)
+        // An optional partition that is not there is no fault.
+        let optional = "[    2.170223][    T1] init: Failed to mount /mi_ext, ignoring mount for no_fail partition"
+        #expect(diagnosis([boot[0], boot[1], optional]).fault == nil)
+        #expect(diagnosis(boot.prefix(2) + [optional, boot[2]] + netd).fault == .serviceFailed("netd1shot"))
     }
 
     @Test func aBootThatCompletesHasNoFaultAndKeepsNoLogOnceShown() {

@@ -4203,6 +4203,40 @@
         }
       }
     },
+    "Android restarted each time before it was up. Restarts in a row: %lld." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android se reinició cada vez antes de terminar de arrancar. Reinicios seguidos: %lld."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidは毎回、起動が完了する前に再起動しました。連続再起動回数：%lld。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android kaskart pasileido iš naujo, nebaigęs įsijungti. Paleidimų iš naujo iš eilės: %lld."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android每次都在启动完成前重新启动。连续重启次数：%lld。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android每次都在啟動完成前重新啟動。連續重新啟動次數：%lld。"
+          }
+        }
+      }
+    },
     "Android screen" : {
       "localizations" : {
         "es" : {

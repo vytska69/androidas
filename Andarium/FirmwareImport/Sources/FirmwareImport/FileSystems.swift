@@ -13,6 +13,17 @@ protocol FileSystem: AnyObject {
     func node(_ number: Int64) throws -> Node
     func isFolder(_ node: Node) -> Bool
     func contents(_ node: Node, limit: Int) throws -> [UInt8]
+    /// What to write to give a regular file, whose contents are `old`, other
+    /// contents of the same length. Unsupported where that cannot be done
+    /// without touching another file. The bytes from `room.lowerBound` on, up to
+    /// the source's end, are zero and belong to nothing.
+    func replace(_ node: Node, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work) throws -> [Edit]
+}
+
+/// Bytes to write at a place of a partition.
+struct Edit {
+    var offset: Int64
+    var bytes: [UInt8]
 }
 
 enum FileSystems {
@@ -44,6 +55,8 @@ protocol FolderReader: AnyObject {
     /// Nil when there is no such folder.
     func folder(_ path: String) throws -> [String]?
     func exists(_ path: String) throws -> Bool
+    /// See `FileSystem.replace`.
+    func replace(_ path: String, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work) throws -> [Edit]
 }
 
 private final class Reader<System: FileSystem>: FolderReader {
@@ -77,6 +90,29 @@ private final class Reader<System: FileSystem>: FolderReader {
     }
 
     func exists(_ path: String) throws -> Bool { try node(path) != nil }
+
+    func replace(
+        _ path: String, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work
+    ) throws -> [Edit] {
+        guard old.count == new.count, let node = try node(path) else {
+            throw FirmwareImportError.unsupported("file system")
+        }
+        return try system.replace(node, old, with: new, room: room, work: work)
+    }
+}
+
+/// The CRC-32C of ext4 and EROFS, which neither begins nor ends inverted.
+private func crc32c(_ seed: UInt32, _ bytes: some Sequence<UInt8>) -> UInt32 {
+    var value = seed
+    for byte in bytes {
+        value ^= UInt32(byte)
+        for _ in 0..<8 { value = value >> 1 ^ (value & 1 == 0 ? 0 : 0x82f6_3b78) }
+    }
+    return value
+}
+
+private func little(_ value: UInt32, _ count: Int) -> [UInt8] {
+    (0..<count).map { UInt8(truncatingIfNeeded: value >> UInt32(8 * $0)) }
 }
 
 /// The largest folder read whole.
@@ -86,13 +122,25 @@ private let folderLimit = 16 << 20
 
 private final class Ext4: FileSystem {
     struct Node {
+        var number: Int64
+        var place: Int64
         var mode: Int
+        var links: Int
         var size: Int64
         var flags: Int
         var map: Fields
+
+        var hasExtents: Bool { flags & 0x80000 != 0 }
+        var isInline: Bool { flags & 0x1000_0000 != 0 }
+        /// Compressed, encrypted or sealed with fs-verity: more than the data
+        /// would have to change.
+        var isPlain: Bool { flags & (0x4 | 0x800 | 0x10_0000) == 0 }
     }
 
     private static let what = "ext4"
+    /// The parts a file's tree may have where the whole file is read. A damaged
+    /// tree can name one block many times.
+    private static let budget = 20_000
     private let source: ByteSource
     private let block: Int64
     private let inodesPerGroup: Int64
@@ -101,10 +149,16 @@ private final class Ext4: FileSystem {
     private let descriptors: Int64
     private let inodes: Int64
     private let has64Bit: Bool
+    /// Android's tools can let files with the same blocks share them.
+    private let sharesBlocks: Bool
+    /// What the inodes' checksums begin with, where they have any.
+    private let checksumSeed: UInt32?
 
     init(_ source: ByteSource) throws {
         self.source = source
         let header = Fields(try source.bytes(at: 1024, count: 1024), Self.what)
+        let optional = try header.u32(100)
+        sharesBlocks = optional & 0x4000 != 0
         let shift = try header.u32(24)
         guard shift <= 6 else { throw header.damaged }
         block = 1024 << Int64(shift)
@@ -124,6 +178,10 @@ private final class Ext4: FileSystem {
             throw header.damaged
         }
         descriptors = (Int64(try header.u32(20)) + 1) * block
+        checksumSeed =
+            optional & 0x400 == 0
+            ? nil
+            : features & 0x2000 != 0 ? UInt32(try header.u32(0x270)) : crc32c(~0, try header.slice(104, 16))
     }
 
     func root() throws -> Node { try node(2) }
@@ -140,7 +198,8 @@ private final class Ext4: FileSystem {
         let size = Int64(try inode.u32(4)) | Int64(try inode.u32(108)) << 32
         guard size >= 0, size <= largestNumber else { throw inode.damaged }
         return Node(
-            mode: try inode.u16(0), size: size, flags: try inode.u32(32),
+            number: number, place: place, mode: try inode.u16(0), links: try inode.u16(26), size: size,
+            flags: try inode.u32(32),
             map: Fields(Array(try inode.slice(40, 60)), Self.what))
     }
 
@@ -148,23 +207,35 @@ private final class Ext4: FileSystem {
 
     func contents(_ node: Node, limit: Int) throws -> [UInt8] {
         guard node.size <= Int64(limit) else { throw FirmwareImportError.damaged(Self.what) }
-        // Data kept in the inode is for files of a few bytes.
-        guard node.flags & 0x1000_0000 == 0 else { throw FirmwareImportError.unsupported(Self.what) }
         var result = [UInt8](repeating: 0, count: Int(node.size))
         var left = node.size
-        func put(_ logical: Int64, _ physical: Int64, _ count: Int64) throws {
-            let start = try product(logical, block, Self.what)
+        func put(_ start: Int64, _ place: Int64, _ count: Int64) throws {
             guard start < node.size else { return }
-            let length = min(try product(count, block, Self.what), node.size - start)
+            let length = min(count, node.size - start)
             // No part of a file is there twice.
             guard length <= left else { throw FirmwareImportError.damaged(Self.what) }
             left -= length
-            let data = try source.bytes(at: try product(physical, block, Self.what), count: Int(length))
+            let data = try source.bytes(at: place, count: Int(length))
             result.replaceSubrange(Int(start)..<Int(start + length), with: data)
         }
-        // A damaged tree can name one block many times.
-        var budget = 20_000
-        if node.flags & 0x80000 != 0 {
+        try map(node, budget: Self.budget, put)
+        return result
+    }
+
+    /// Calls `body` with each part of a file: where it begins in the file and
+    /// in the source, and its length, which can go on past the file's end.
+    private func map(_ node: Node, budget: Int, _ body: (Int64, Int64, Int64) throws -> Void) throws {
+        if node.isInline {
+            for part in try inlineParts(node) { try body(part.start, part.place, part.count) }
+            return
+        }
+        func put(_ logical: Int64, _ physical: Int64, _ count: Int64) throws {
+            try body(
+                try product(logical, block, Self.what), try product(physical, block, Self.what),
+                try product(count, block, Self.what))
+        }
+        var budget = budget
+        if node.hasExtents {
             func walk(_ table: Fields, depth: Int) throws {
                 guard try table.u16(0) == 0xf30a, try table.u16(6) == depth else { throw table.damaged }
                 for index in 0..<(try table.u16(2)) {
@@ -211,13 +282,98 @@ private final class Ext4: FileSystem {
             }
             for index in 0..<15 { try walk(Int64(try node.map.u32(index * 4)), depth: max(0, index - 11)) }
         }
-        return result
+    }
+
+    /// A small file's parts in its inode: the 60 bytes where the map would be,
+    /// then the value of the attribute "system.data".
+    private func inlineParts(_ node: Node) throws -> [(start: Int64, place: Int64, count: Int64)] {
+        var result = [(start: Int64(0), place: node.place + 40, count: min(60, node.size))]
+        guard node.size > 60 else { return result }
+        let inode = Fields(try source.bytes(at: node.place, count: Int(inodeSize)), Self.what)
+        guard inodeSize > 128 else { throw inode.damaged }
+        let first = 128 + (try inode.u16(128)) + 4
+        guard try inode.u32(first - 4) == 0xea02_0000 else { throw inode.damaged }
+        var at = first
+        while try inode.u32(at) != 0 {
+            let length = try inode.u8(at)
+            if try inode.u8(at + 1) == 7, try inode.text(at + 16, length) == "data" {
+                let place = first + (try inode.u16(at + 2))
+                let count = try inode.u32(at + 8)
+                guard try inode.u32(at + 4) == 0, Int64(count) == node.size - 60 else { throw inode.damaged }
+                _ = try inode.slice(place, count)
+                result.append((60, node.place + Int64(place), Int64(count)))
+                return result
+            }
+            at += (16 + length + 3) & ~3
+        }
+        throw inode.damaged
+    }
+
+    func replace(
+        _ node: Node, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work
+    ) throws -> [Edit] {
+        let unsupported = FirmwareImportError.unsupported(Self.what)
+        guard node.mode & 0xf000 == 0x8000, node.isPlain, Int64(old.count) == node.size else { throw unsupported }
+        var edits: [Edit] = []
+        var blocks: Set<Int64> = []
+        try map(node, budget: Self.budget) { start, place, count in
+            guard start < node.size else { return }
+            let range = Int(start)..<Int(min(start + count, node.size))
+            for index in range where old[index] != new[index] {
+                let offset = place + Int64(index - range.lowerBound)
+                edits.append(Edit(offset: offset, bytes: [new[index]]))
+                blocks.insert(offset / block)
+            }
+        }
+        // A change in a hole has no place.
+        guard edits.count == zip(old, new).reduce(0, { $0 + ($1.0 == $1.1 ? 0 : 1) }) else { throw unsupported }
+        if node.isInline { return edits + (try checksum(node, edits)) }
+        // No checksum of ext4 covers a file's data.
+        if sharesBlocks, try isShared(blocks, besides: node, work: work) { throw unsupported }
+        return edits
+    }
+
+    /// Whether another file has any of the blocks: a look at every inode.
+    private func isShared(_ blocks: Set<Int64>, besides own: Node, work: Work) throws -> Bool {
+        for number in 1...max(1, inodes) where number != own.number {
+            try work.check()
+            let node = try node(number)
+            // Folders and files; a short link's target is where the map would be.
+            guard node.links > 0, !node.isInline, [0x4000, 0x8000].contains(node.mode & 0xf000) else { continue }
+            var isFound = false
+            try map(node, budget: 1 << 20) { _, place, count in
+                try work.check()
+                let run = place / block..<(place + count) / block
+                if !isFound { isFound = blocks.contains { run.contains($0) } }
+            }
+            if isFound { return true }
+        }
+        return false
+    }
+
+    /// The inode's checksum after the edits, which are in the inode.
+    private func checksum(_ node: Node, _ edits: [Edit]) throws -> [Edit] {
+        guard let checksumSeed else { return [] }
+        var bytes = try source.bytes(at: node.place, count: Int(inodeSize))
+        for edit in edits {
+            let at = Int(edit.offset - node.place)
+            bytes.replaceSubrange(at..<at + edit.bytes.count, with: edit.bytes)
+        }
+        let inode = Fields(bytes, Self.what)
+        // The upper half is there where the inode's larger part reaches it.
+        let isWhole = try inodeSize > 128 && inode.u16(128) >= 4
+        for at in isWhole ? [124, 130] : [124] { bytes.replaceSubrange(at..<at + 2, with: [0, 0]) }
+        let seed = crc32c(crc32c(checksumSeed, little(UInt32(node.number), 4)), try inode.slice(100, 4))
+        let value = little(crc32c(seed, bytes), 4)
+        return [Edit(offset: node.place + 124, bytes: Array(value[0..<2]))]
+            + (isWhole ? [Edit(offset: node.place + 130, bytes: Array(value[2..<4]))] : [])
     }
 
     func entries(_ node: Node) throws -> [String: Int64] {
         let data = Fields(try contents(node, limit: folderLimit), Self.what)
         var result: [String: Int64] = [:]
-        var at = 0
+        // In the inode the parent's number is in the place of "." and "..".
+        var at = node.isInline ? 4 : 0
         while at + 8 <= data.bytes.count {
             let length = try data.u16(at + 4)
             guard length >= 8, length % 4 == 0 else { throw data.damaged }
@@ -361,6 +517,44 @@ private final class Erofs: FileSystem {
             }
         }
         return result
+    }
+
+    /// A copy of the file in the room behind the image, for which the inode
+    /// becomes that of a flat file. It serves every layout, and what the file
+    /// had before, which others can share, stays as it is.
+    func replace(
+        _ node: Node, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work
+    ) throws -> [Edit] {
+        let start = roundUp(room.lowerBound, to: block)
+        let end = start + roundUp(Int64(new.count), to: block)
+        let header = Fields(try source.bytes(at: 1024, count: 128), Self.what)
+        // With other devices a block's number may not be a place in this one.
+        guard node.mode & 0xf000 == 0x8000, !new.isEmpty, end <= room.upperBound, try header.u16(86) == 0,
+            end >> Int64(blockBits) < 0xffff_ffff
+        else { throw FirmwareImportError.unsupported(Self.what) }
+        let format = try Fields(try source.bytes(at: node.place, count: 2), Self.what).u16(0)
+        var edits = [
+            Edit(offset: start, bytes: new),
+            // The layout is in bits 1 to 3; 0 is flat, without a tail behind the inode.
+            Edit(offset: node.place, bytes: little(UInt32(format & ~0xe), 2)),
+            Edit(offset: node.place + 16, bytes: little(UInt32(start >> Int64(blockBits)), 4)),
+        ]
+        // Bits 32 to 47 of a block's number; in a short inode mostly the links.
+        if format & 0x11 != 0 { edits.append(Edit(offset: node.place + 6, bytes: [0, 0])) }
+        edits.append(Edit(offset: 1024 + 36, bytes: little(UInt32(end >> Int64(blockBits)), 4)))
+        // The superblock's checksum covers its whole block, inodes there too.
+        if try header.u32(8) & 1 != 0 {
+            var bytes = try source.bytes(at: 1024, count: Int(block > 1024 ? block - 1024 : block))
+            for edit in edits {
+                for (index, byte) in edit.bytes.enumerated() {
+                    let at = edit.offset + Int64(index) - 1024
+                    if at >= 0, at < Int64(bytes.count) { bytes[Int(at)] = byte }
+                }
+            }
+            // As if it began with the magic number and an empty checksum.
+            edits.append(Edit(offset: 1024 + 4, bytes: little(crc32c(0x5045_b54a, bytes[8...]), 4)))
+        }
+        return edits
     }
 
     // MARK: Compressed files
