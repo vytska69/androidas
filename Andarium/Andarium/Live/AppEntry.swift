@@ -497,10 +497,10 @@ struct AppEntry {
                 throw error
             }
         }
-        let keys = adbKeyStore
+        let guestKeys = adbKeyStore
         model.firmware.eraseWithoutRuntime = {
             try await storage.erase()
-            keys.delete()
+            guestKeys.delete()
         }
         stateUpdateSource(on: model)
         announceWhatsNew(
