@@ -175,9 +175,17 @@ jobs:
               '${ro.boot.kernarium.adb_key}', f'"{key} ci"')
           assert changed.count(key) == 1 and 'kernarium.adb_key}' not in changed
           path.write_text(changed)
+          # The Simulator runs no VoiceOver, so the test's pack turns the added
+          # screen reader on without it.
+          path = pathlib.Path('Andarium/support-pack/init.screen-reader.rc')
+          text = path.read_text()
+          changed = text.replace(' && property:ro.boot.kernarium.screen_reader=1', '')
+          assert changed != text
+          path.write_text(changed)
           PY
           Andarium/scripts/make-support-pack.py --out "$RUNNER_TEMP/support"
           mv "$RUNNER_TEMP/rc" "$rc"
+          git checkout -- Andarium/support-pack/init.screen-reader.rc
           swift build -c release --package-path Andarium/FirmwareImport --scratch-path "$RUNNER_TEMP/import"
           rm -rf .build/andarium-system
           time "$RUNNER_TEMP/import/release/firmware-import" run --support "$RUNNER_TEMP/support" \
@@ -296,6 +304,15 @@ jobs:
             sh_ ps -A > out/ps.txt || true
             sh_ cat /proc/mounts > out/mounts.txt || true
             sh_ dumpsys SurfaceFlinger > out/surfaceflinger.txt || true
+            sh_ dumpsys accessibility > out/accessibility.txt || true
+            sh_ dumpsys audio > out/audio.txt || true
+            sh_ 'for k in enabled_accessibility_services tts_default_synth andarium_screen_reader_offered; do echo "$k=$(settings get secure $k)"; done' > out/screen-reader.txt || true
+            # Past the lock screen or the setup wizard: does an application open?
+            sh_ wm dismiss-keyguard || true
+            sh_ am start -W -a android.settings.SETTINGS > out/open-settings.txt 2>&1 || true
+            sleep 45
+            xcrun simctl io "$UDID" screenshot out/settings.png || true
+            sh_ dumpsys activity activities > out/activities.txt || true
             limited 120 adb -s "$serial" logcat -b all -d -v threadtime > out/logcat-final.txt || true
           fi
           log show --last 60m --predicate 'process == "Andarium"' --style compact > out/host-app.log 2>/dev/null || true
