@@ -11,6 +11,7 @@
       "Base",
       "es",
       "ja",
+      "lt",
       "zh-Hans",
       "zh-Hant",
     ],
@@ -19,6 +20,9 @@
     {
       "kind": "local",
       "path": "AndariumCore",
+    }, {
+      "kind": "local",
+      "path": "FirmwareImport",
     }, {
       "kind": "local",
       "path": "../GuestHost/Core",
@@ -113,8 +117,9 @@
         { "path": "../.build/kernarium-xcframeworks/KosmicKrisp.xcframework" },
       ],
     },
-    { "path": "../.build/andarium-system", "target-membership": [ "Andarium/resources" ] },
+    { "path": "../.build/andarium-support", "target-membership": [ "Andarium/resources" ] },
     { "path": "AndariumCore" },
+    { "path": "FirmwareImport" },
     { "path": "../GuestHost/Core" },
     {
       "kind": "group",
@@ -198,7 +203,7 @@
           "script": [
             "case \"$CONFIGURATION\" in Release|AltStore) ;; *) exit 0 ;; esac",
             "[ \"$ACTION\" = install ] || exit 0",
-            "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-embedded-artifacts.py\" --app \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" --android-release --kernel android --aot --acknowledgements &&",
+            "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-embedded-artifacts.py\" --app \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" --kernel android --aot --acknowledgements &&",
             "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-no-fexcore.py\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" &&",
             "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-no-x86-engine.py\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" &&",
             "/usr/bin/env python3 -B \"$SRCROOT/../scripts/check-no-aot-diagnostics.py\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\" &&",
@@ -210,6 +215,9 @@
       "package-product-members": [
         {
           "product-name": "AndariumCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "FirmwareImport",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "GuestHostCore",
@@ -365,6 +373,9 @@
       "package-product-members": [
         {
           "product-name": "AndariumCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "FirmwareImport",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "GuestHostCore",

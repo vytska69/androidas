@@ -150,6 +150,9 @@ protocol RuntimeDriver: AnyObject, OldAppsSource, AndroidAppsSource, JitDriver {
     func begin(guest: Guest, mode: StartMode, kind: BootKind)
     /// The boot screen no longer needs the live console quote.
     func bootScreenClosed()
+    /// What the console of the last start said of how far it got, with the
+    /// console itself until Android is up; nil before a start.
+    func bootDiagnosis() -> BootDiagnosis?
     /// The person stops the start under way, from the boot screen's notice
     /// for a slow start. A run that is under way has its guest asked to write
     /// its storage back (for `StopSettle.bound` at most), then is asked to
@@ -373,6 +376,7 @@ extension RuntimeDriver {
     func currentSessionRecord() -> SessionRecord? { nil }
     func retireRunRecord() {}
     func bootScreenClosed() {}
+    func bootDiagnosis() -> BootDiagnosis? { nil }
     var retiredAnEarlierRun: Bool { false }
     /// A driver with no guest has no values that tell an installation apart.
     func guestIdentifiers() -> GuestIdentifiers { .none }

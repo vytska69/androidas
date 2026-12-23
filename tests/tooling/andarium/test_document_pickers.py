@@ -3,7 +3,8 @@
 """Andarium opens the files a person picks as copies (Andarium/scripts/check-document-pickers.py).
 
 The application's sources must hold no SwiftUI fileImporter, no document picker
-made without `asCopy: true` outside Shared/CopyDocumentPicker.swift, and the
+made without `asCopy: true` outside Shared/CopyDocumentPicker.swift but for the
+firmware's (Shared/FirmwarePicker.swift), and the
 three call sites (Install APK, the file browser's Import and Send feedback's
 Files) must present the copy-mode picker. The first case reads this tree's
 sources; the others change one thing in a fixture copy of the call sites and the
@@ -86,6 +87,23 @@ class TheSources(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             result = check(Path(scratch) / "absent")
         self.assertEqual(result.returncode, 1)
+
+
+class Firmware(Tree):
+    PICKER = "let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: false)\n"
+
+    def test_the_firmware_picker_opens_the_originals(self) -> None:
+        self.add("Shared/FirmwarePicker.swift", self.PICKER)
+        self.add("Shared/FirmwareSheet.swift", "FirmwarePicker(isPresented: x) { _ in }\n")
+        self.accepted()
+
+    def test_a_second_picker_in_its_source_fails(self) -> None:
+        self.add("Shared/FirmwarePicker.swift", self.PICKER * 2)
+        self.refused("Shared/FirmwarePicker.swift:1", "asCopy: true")
+
+    def test_no_other_source_presents_it(self) -> None:
+        self.add("Shared/Third.swift", "FirmwarePicker(isPresented: x) { _ in }\n")
+        self.refused("Shared/Third.swift:1", "FirmwareSheet.swift")
 
 
 class FileImporter(Tree):

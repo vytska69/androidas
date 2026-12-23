@@ -281,6 +281,7 @@ final class VirtualMachineLaunchTests {
 
     @Test func aNamedVirtualMachinesModelHasItsOwnSenderCacheAndRecordFolders() throws {
         let work = try store.create(name: "Work")
+        try HostedSystem.lend(to: work.directory)
         VirtualMachineChoice(defaults: defaults).choose(work.id)
         defaults.set("Bank", forKey: "andarium.textMessageSender")
         let named = entry()
@@ -360,6 +361,7 @@ final class VirtualMachineLaunchTests {
         let games = try store.create(name: "Games")
         try saveGuest(in: work, rooted: true)
         try saveGuest(in: games, rooted: true)
+        for machine in [work, games] { try HostedSystem.lend(to: machine.directory) }
         let gamesSettings = try Data(contentsOf: GuestLocations(directory: games.directory).settings)
         func launch(_ machine: VirtualMachine) -> AppModel {
             VirtualMachineChoice(defaults: defaults).choose(machine.id)

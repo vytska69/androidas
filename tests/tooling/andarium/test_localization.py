@@ -88,6 +88,16 @@ def cue_strings(**line: str) -> dict:
     }
 
 
+def with_few(value):
+    """A Spanish localization as Lithuanian has it: each plural with the form for 2 to 9 too."""
+    if not isinstance(value, dict):
+        return value
+    made = {key: with_few(item) for key, item in value.items()}
+    if "one" in made and "other" in made:
+        made["few"] = made["other"]
+    return made
+
+
 class Tree:
     """A fixture repository: the paths the script reads, with one valid entry in each."""
 
@@ -256,17 +266,25 @@ class Tree:
                 }
             ],
         }
+        # Whether `write` adds the Lithuanian that must be there.
+        self.adds_partial = True
         self.sources = {"Andarium/Andarium/Shared/Dev.swift": 'Text(verbatim: "JIT")\n'}
         self.whats_new = [{"entries": [{"text": NOTE}]}]
         self.whats_new_jit = [{"build": 1, "entries": [{"text": JIT_NOTE}]}]
         self.project = (
-            '{ "localizations": { "development": "en", "supported": [ "Base", "es", "ja", "zh-Hans", "zh-Hant", ], },\n'
+            '{ "localizations": { "development": "en", "supported": [ "Base", "es", "ja", "lt", "zh-Hans", "zh-Hant", ], },\n'
             '  "targets": [ {\n  "name": "Andarium",\n  "id": "A1",\n  "settings": {\n'
             f'    "INFOPLIST_KEY_NSMicrophoneUsageDescription": "{PERMISSION}"\n  }} }},\n'
             '  { "name": "AndariumPreview",\n    "id": "A2", "settings": {} } ] }\n'
         )
 
     def write(self) -> pathlib.Path:
+        # Lithuanian is there in part: only where the English is not the key.
+        for file in self.files.values() if self.adds_partial else ():
+            for value in file["strings"].values():
+                localizations = value.get("localizations", {})
+                if "en" in localizations and "es" in localizations:
+                    localizations.setdefault("lt", with_few(localizations["es"]))
         for name, relative in self.script.CATALOGS.items():
             self.put(relative, json.dumps(self.files[name], ensure_ascii=False, indent=2))
         self.put(self.script.ENGLISH_ONLY, json.dumps(self.english_only, indent=2))
@@ -329,9 +347,30 @@ class CheckTests(unittest.TestCase):
     def test_andarium_has_the_four_languages_and_the_check_asks_for_each(self) -> None:
         self.assertEqual(self.script.ANDARIUM_LANGUAGES, ("ja", "zh-Hans", "zh-Hant", "es"))
         self.assertEqual(
-            set(self.script.PLURAL_CATEGORIES), {"en", *self.script.ANDARIUM_LANGUAGES}
+            set(self.script.PLURAL_CATEGORIES),
+            {"en", *self.script.ANDARIUM_LANGUAGES, *self.script.PARTIAL_LANGUAGES},
         )
-        self.assertEqual(set(self.script.RETIRED_TERMS), set(self.script.ANDARIUM_LANGUAGES))
+        self.assertEqual(
+            set(self.script.RETIRED_TERMS),
+            {*self.script.ANDARIUM_LANGUAGES, *self.script.PARTIAL_LANGUAGES},
+        )
+
+    def test_a_partial_language_is_asked_for_only_where_the_english_is_not_the_key(self) -> None:
+        self.assertEqual(self.script.PARTIAL_LANGUAGES, ("lt",))
+        strings = self.tree.files["Localizable"]["strings"]
+        self.assertNotIn("lt", strings["Virtual machine"]["localizations"])
+        self.assertEqual(self.problems(), [])
+        self.tree.adds_partial = False
+        del strings["storage.of"]["localizations"]["lt"]
+        self.assertFinds("has no lt translation, though its English is not its key")
+
+    def test_a_partial_language_follows_the_rules_where_it_has_a_value(self) -> None:
+        for value, words in (("Virtual machine", "is an English form"), ("Mašina %@", "")):
+            with self.subTest(value):
+                self.tree.string("Localizable", "Virtual machine")["localizations"]["lt"] = unit(
+                    value
+                )
+                self.assertFinds("(lt): " + words)
 
     def test_a_missing_spanish_translation_in_every_catalog(self) -> None:
         for name in self.tree.files:

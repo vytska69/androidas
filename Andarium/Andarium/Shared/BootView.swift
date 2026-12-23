@@ -274,7 +274,7 @@ struct BootView: View {
             }
 
             // Last, below every sentence the boot says of itself.
-            if NoGoogleNotice.showsOnBoot(kind, firstBootPending: model.bootStartedUnfinished) {
+            if !model.system.isImported, NoGoogleNotice.showsOnBoot(kind, firstBootPending: model.bootStartedUnfinished) {
                 NoGoogleBootNote()
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -333,6 +333,12 @@ struct BootView: View {
                     .monospacedDigit()
                     .foregroundStyle(Color.accentColor)
                     .accessibilityLabel(Text(verbatim: "\(stepTitle), \(Self.spoken(seconds))"))
+            }
+            // How far Android came, which the console says as it goes.
+            TimelineView(.periodic(from: startedAt, by: 5)) { _ in
+                if let diagnosis = model.driver?.bootDiagnosis(), diagnosis.furthest < .completed {
+                    BootDiagnosisView(diagnosis: diagnosis)
+                }
             }
             ViewThatFits(in: .horizontal) {
                 slowButtons(lineLimit: 1, axis: .horizontal)

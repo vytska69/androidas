@@ -71,9 +71,9 @@ public struct ReleaseLabel: Equatable, Sendable {
 
 extension SystemInfo {
     /// The revision of this system's release as the boot screens and the
-    /// update notices name it ("r20").
-    public var releaseRevision: String { ReleaseLabel.revision(of: release) }
+    /// update notices name it ("r20"); an imported firmware's own name.
+    public var releaseRevision: String { importedName ?? ReleaseLabel.revision(of: release) }
 
     /// The Info sheet's Build row.
-    public var buildLabel: String { ReleaseLabel.build(of: release) }
+    public var buildLabel: String { importedName ?? ReleaseLabel.build(of: release) }
 }

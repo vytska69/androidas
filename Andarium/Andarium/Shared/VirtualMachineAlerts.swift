@@ -46,10 +46,15 @@ struct VirtualMachineAlerts: ViewModifier {
                 String(localized: "Close and reopen Andarium"),
                 isPresented: present(\.choiceAlert),
                 presenting: switcher?.choiceAlert
-            ) { _ in
+            ) { choice in
+                if let made = choice.made, model.firmware.isOffered {
+                    Button("Choose firmware") { model.openFirmware(for: made, afterDialog: true) }
+                }
                 Button("OK", role: .cancel) {}
             } message: { choice in
-                Text(VirtualMachineWords.alertMessage(next: choice.next, inUse: choice.inUse).keepingTogether)
+                Text(([VirtualMachineWords.alertMessage(next: choice.next, inUse: choice.inUse)]
+                    + (choice.made != nil && model.firmware.isOffered ? [VirtualMachineWords.needsFirmware] : []))
+                    .joined(separator: "\n\n").keepingTogether)
             }
             .alert(
                 switcher?.pendingDelete.map { String(localized: "Delete “\($0.name)”?") } ?? "",

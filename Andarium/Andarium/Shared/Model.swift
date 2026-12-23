@@ -22,7 +22,7 @@ struct IncompleteStorage: Equatable {
 }
 
 enum SheetKind: String, Identifiable, Hashable, CaseIterable {
-    case create, resize, info, system, display, whatsNew, snapshots, profiles, appUpdate
+    case create, resize, info, system, display, whatsNew, snapshots, profiles, appUpdate, firmware
 
     var id: String { rawValue }
 }
@@ -179,6 +179,11 @@ final class AppModel {
     }
     /// The system this build of Andarium carries.
     var system: SystemInfo
+    /// The virtual machine in use has no Android system: Home offers to import
+    /// one and nothing else, and nothing can start or be set up.
+    var systemMissing = false
+    /// Choosing and importing a firmware (`FirmwareSheet`).
+    let firmware = FirmwareModel()
     /// Whether Android's media is passed through to iOS on this system
     /// (`MediaPassthrough`): the system's own answer, which a preview or a test
     /// that plays another sets.
@@ -1616,6 +1621,7 @@ final class AppModel {
         self.capabilities = capabilities
         self.createRequirementBytes = createRequirementBytes
         snapshots.app = self
+        firmware.app = self
         profiles.app = self
         jitCoordinator.host = self
         // The notes show an entry about a feature only where the feature's own
@@ -1842,6 +1848,7 @@ final class AppModel {
     }
 
     func create(_ guest: Guest) {
+        guard !systemMissing, !firmware.isWorking else { return }
         guard let driver else {
             #if ANDARIUM_PREVIEW
             if let refusal = previewSetUpRefusal {
@@ -1967,6 +1974,28 @@ final class AppModel {
             self.refreshPlan()
             self.refreshExistingStorage()
         }
+    }
+
+    /// What `erase` does, for the import of a system that cannot use the data
+    /// (`FirmwareModel`), which shows its own progress and says a failure
+    /// itself. `withoutRuntime` erases where the virtual machine has no driver yet.
+    func eraseForNewSystem(withoutRuntime: @MainActor () async throws -> Void) async throws {
+        await settlePortForwardingRequest()
+        persistTask?.cancel()
+        if let driver {
+            try await driver.erase(progress: { _ in })
+        } else {
+            try await withoutRuntime()
+        }
+        lifecycle.erase()
+        edgesGuestErased()
+        smsSender.forget()
+        textMessageNotice.reset()
+        forgetSnapshots()
+        androidAppsErased()
+        resizePreset = nil
+        restoredSnapshot = nil
+        notice = nil
     }
 
     /// Runs `work` behind the busy overlay, with a failure alert if it throws.
@@ -2434,6 +2463,29 @@ final class AppModel {
         BugReportSharing.present(file, finished: finished)
     }
 
+    /// Shares what the kernel and Android wrote during this start, as text. The
+    /// application's own folders are left out of it (`BootDiagnosis.log`).
+    func shareConsoleLog() {
+        guard let diagnosis = driver?.bootDiagnosis(), diagnosis.hasLog, !shareSheetUp else { return }
+        let text = """
+            Andarium \(system.appVersion)
+            \(system.buildLabel), Android \(system.version) (\(system.release))
+            \(system.kernel)
+            \(diagnosis.reportLine)
+
+
+            """ + diagnosis.log(hiding: diagnosticsContainers)
+        let file = BugReportStaging.directory.appendingPathComponent("andarium-console.txt")
+        do {
+            try FileManager.default.createDirectory(at: BugReportStaging.directory, withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file, options: .atomic)
+        } catch {
+            alert = AppAlert(title: String(localized: "The console log could not be shared"), message: error.localizedDescription)
+            return
+        }
+        share(file)
+    }
+
     /// The report is deleted on every outcome of the sheet.
     private func share(_ file: URL) {
         // A sheet asked for in this very turn is not up yet, and UIKit would
@@ -2751,6 +2803,8 @@ final class AppModel {
         // What a root action captured belongs to this start, or to none.
         let rootCaptured = rootActionCapture
         rootActionCapture = nil
+        // There is nothing to boot, or it is being replaced.
+        guard !systemMissing, !firmware.isWorking else { return }
         // Home's call to StikDebug is waiting for a debugger: no start goes
         // while it does, and nothing is written for one (`startWaitsForStikDebug`).
         guard !jitCoordinator.startWaitsForStikDebug else { return }
@@ -3871,10 +3925,12 @@ final class AppModel {
 
     /// The failure screen's copyable report.
     var runReport: String {
-        runEnd.report(
+        let report = runEnd.report(
             appVersion: system.appVersion, system: system, guest: guest, uptimeSeconds: runUptimeSeconds,
             entitlements: host.memoryEntitlements
         )
+        guard let diagnosis = driver?.bootDiagnosis(), diagnosis.furthest < .completed else { return report }
+        return report + "\n" + diagnosis.reportLine
     }
 }
 

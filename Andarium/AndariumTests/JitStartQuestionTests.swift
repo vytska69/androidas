@@ -43,7 +43,7 @@ struct JitStartQuestionTests {
     private func rig(_ standing: Standing = .noDebugger, policy: JitLaunchPolicy = .automatic) throws -> Rig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let systemDirectory = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let systemDirectory = try HostedSystem.folder()
         let release = try SystemFolder.release(in: systemDirectory)
         let storage = TwoDiskStorage(
             locations: GuestLocations(directory: directory), release: release.identity, releaseDirectory: systemDirectory)

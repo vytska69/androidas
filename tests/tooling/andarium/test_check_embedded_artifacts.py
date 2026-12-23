@@ -2159,53 +2159,16 @@ class BuildPhaseTests(unittest.TestCase):
             timeout=120,
         )
 
-    def test_the_phase_checks_the_app_for_the_accepted_release_and_kernel(self) -> None:
+    def test_the_phase_checks_the_app_for_the_accepted_kernel(self) -> None:
         self.assertIn("--app", self.script)
-        self.assertIn("--android-release", self.script)
+        # A person imports the Android system: the application carries none.
+        self.assertNotIn("--android-release", self.script)
         self.assertIn("--kernel android", self.script)
         self.assertIn("--aot", self.script)
         # And that its Acknowledgements are those of the accepted AOT artifact.
         self.assertIn("--aot --acknowledgements", self.script)
         # And that the application carries no AOT diagnostics build.
         self.assertIn("check-no-aot-diagnostics.py", self.script)
-
-    def test_a_staged_unsigned_proof_stops_a_release_archive_only(self) -> None:
-        fixture = Fixture(self.root)
-        staged = fixture.stage()
-        (staged / "release-manifest.json").write_text(json.dumps(fixture.proof_manifest()))
-        fixture.app = fixture.package()
-        self.assert_only_a_release_archive_refuses(fixture)
-
-    def test_a_proof_the_staging_script_stages_stops_the_same_build(self) -> None:
-        # The staging script's own output, not a manifest written to look like it.
-        import test_stage_system_image as staging
-
-        fixture = Fixture(self.root)
-        shutil.rmtree(fixture.repo / ".build/andarium-system")
-        proof = staging.make_proof(self.root / "proofs")
-        checkout = staging.make_checkout(self.root / "checkout")
-        result = staging.run_script(
-            checkout.script,
-            "--release",
-            str(proof),
-            "--unsigned-proof",
-            "--output",
-            str(fixture.repo / ".build/andarium-system"),
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        fixture.app = fixture.package()
-        self.assert_only_a_release_archive_refuses(fixture)
-
-    def assert_only_a_release_archive_refuses(self, fixture: Fixture) -> None:
-        for build in self.BUILDS:
-            with self.subTest(build):
-                result = self.run_phase(*build, fixture)
-                if build in self.CHECKED:
-                    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn("an unsigned proof image", result.stderr)
-                else:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(result.stderr, "")
 
     def test_an_aot_framework_stops_a_release_archive_only(self) -> None:
         # No AOT artifact is accepted, so no archive may carry the component;
@@ -2285,7 +2248,7 @@ class BuildPhaseTests(unittest.TestCase):
                     result = self.run_phase(*build, fixture)
                     self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_the_accepted_release_passes_the_phase_in_every_build(self) -> None:
+    def test_the_accepted_parts_pass_the_phase_in_every_build(self) -> None:
         fixture = Fixture(self.root)
         for build in self.BUILDS:
             with self.subTest(build):

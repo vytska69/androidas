@@ -48,6 +48,7 @@ struct ShutdownFlowTests {
             try FileManager.default.removeItem(at: directory)
         }
         defer { try? FileManager.default.removeItem(at: directory) }
+        try HostedSystem.lend(toInstance: "shutdown-flow")
         let entry = AppEntry.fromArguments()
         let model = entry.makeModel()
         try #require(model.alert == nil, "\(String(describing: model.alert))")

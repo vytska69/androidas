@@ -7,8 +7,8 @@ import os
 import TipKit
 import UIKit
 
-/// The device application's entry: the guest on disk, this device and the
-/// system Andarium carries, and what a harness launch asks for in the
+/// The device application's entry: the guest on disk with its system, this
+/// device, and what a harness launch asks for in the
 /// environment (`Andarium/README.md#automation`).
 struct AppEntry {
     var overrides: LaunchOverrides
@@ -207,8 +207,8 @@ struct AppEntry {
         try? Tips.configure([.displayFrequency(.immediate)])
     }
 
-    /// The model for this launch. A copy of Andarium without its system, or
-    /// with one it cannot read, still opens, and says so.
+    /// The model for this launch. A virtual machine without a system opens to
+    /// Home's Choose firmware, and one whose system cannot be read says so.
     @MainActor
     /// `freeSpace` is the space a run watches: the application's own reading
     /// (`freeStorageBytes`) unless a test supplies another.
@@ -223,7 +223,6 @@ struct AppEntry {
         let launch = overrides
         let bundle = Bundle.main
         let version = Self.appVersion(bundle)
-        let systemFolder = bundle.resourceURL?.appendingPathComponent(SystemFolder.name)
         let host = Self.hostDevice()
         // A UI test of the hardware keyboard and mouse opens the session with
         // no guest behind it.
@@ -233,24 +232,29 @@ struct AppEntry {
         }
 
         var problem: String?
-        var system = SystemInfo(
+        let locations = GuestLocations(directory: guestFolder)
+        // The system is the virtual machine's own (`MachineSystem`). What an
+        // import left half done is settled before anything reads it, for every
+        // virtual machine: only one runs, and it may never be another's turn.
+        let machineSystem = MachineSystem(directory: guestFolder)
+        let importRecovery = machineSystem.recover()
+        if let machineStore {
+            MachineSystem(directory: Self.guestDirectory()).recover()
+            for machine in (try? machineStore.list()) ?? [] { MachineSystem(directory: machine.directory).recover() }
+        }
+        var loaded: (info: SystemInfo, release: SystemFolder.Release)?
+        if FileManager.default.fileExists(atPath: machineSystem.folder.path) {
+            do {
+                loaded = try SystemFolder.load(machineSystem.folder, appVersion: version, packagedKernel: packagedKernel)
+                machineSystem.excludeFromBackup()
+            } catch {
+                problem = String(localized: "The Android system of this virtual machine cannot be used (\(error.localizedDescription)). Import it again.")
+            }
+        }
+        let system = loaded?.info ?? SystemInfo(
             version: "", release: "unknown", securityPatch: nil,
             kernel: "", architecture: "", appVersion: version
         )
-        var carried: SystemFolder.Release?
-        if let systemFolder {
-            do {
-                let manifest = try Data(contentsOf: systemFolder.appendingPathComponent(SystemFolder.manifest))
-                system = try SystemInfo(manifest: manifest, appVersion: version, packagedKernel: packagedKernel)
-                carried = try SystemFolder.release(in: systemFolder)
-            } catch {
-                problem = String(localized: "This copy of Andarium does not carry a usable system: \(error.localizedDescription)")
-            }
-        } else {
-            problem = String(localized: "This copy of Andarium does not carry a system.")
-        }
-
-        let locations = GuestLocations(directory: guestFolder)
         // An isolated test guest, and a virtual machine of the person's, keep
         // their own list of Android's apps beside their disks.
         if launch.instance != nil || target.machineID != nil {
@@ -260,12 +264,12 @@ struct AppEntry {
         }
         let storage = TwoDiskStorage(
             locations: locations,
-            release: carried?.identity ?? ReleaseIdentity(
+            release: loaded?.release.identity ?? ReleaseIdentity(
                 releaseID: "unavailable", buildFingerprint: "unavailable", buildNumber: BuildNumber.oldest, securityPatch: "",
                 systemDiskSHA256: String(repeating: "0", count: 64), dataLayout: 1, minimumGiB: 4, defaultGiB: 8,
                 maximumGiB: 64
             ),
-            releaseDirectory: systemFolder ?? locations.directory
+            releaseDirectory: machineSystem.folder
         )
         // What the last process left half done in the snapshots (a restore, a
         // create, a delete) is completed before the guest is read.
@@ -292,6 +296,7 @@ struct AppEntry {
             guest: guest, host: host, system: system, capabilities: Capabilities.device,
             createRequirementBytes: storage.createRequirementBytes
         )
+        model.systemMissing = loaded == nil
         if let id = target.machineID { model.smsSender = GuestSms.SenderMemory(defaults: defaults, owner: id) }
         model.machines = makeSwitcher(for: model)
         // An iPhone's guest follows the device's orientation; a harness launch
@@ -308,8 +313,6 @@ struct AppEntry {
         // without `ANDARIUM_JIT_DEBUGGER=1`) is offered no call to make.
         if model.jitAvailable { model.stikDebug = JitDebugger().offering(.live) }
         #endif
-        // The rulers offer no size the carried system's data disk would refuse.
-        model.releaseMaximumGiB = storage.release.maximumGiB
         // The resolution is the person's choice where they made one (a Retina
         // mode an earlier version stored is none), else the choice nearest 1.5
         // where the system holds this application to 4 GiB or less and the one
@@ -393,7 +396,15 @@ struct AppEntry {
             in: recordsDirectory, containers: Self.containerPaths(), endedOutOfForeground: closedInBackground,
             metricKit: installDirectory)
         ExitReports.shared.start(keepingIn: installDirectory)
-        if carried != nil {
+        // Gives the model the system and the runtime that boots it: at launch,
+        // and when an import has put a system in place, so that Andarium need
+        // not be opened again for it.
+        let recoveryFailure = snapshotRecoveryFailure
+        func attach(_ model: AppModel, carried: SystemFolder.Release, system: SystemInfo, storage: TwoDiskStorage) {
+            model.system = system
+            model.mediaPassthroughOffered = MediaPassthrough.isOffered(system: system)
+            // The rulers offer no size the system's data disk would refuse.
+            model.releaseMaximumGiB = storage.release.maximumGiB
             // A harness launch of an isolated instance may state the free space.
             let watched = launch.instance == nil
                 ? freeSpace : Self.harnessFreeSpace(in: locations.directory, fallback: freeSpace)
@@ -403,20 +414,22 @@ struct AppEntry {
             // The colour data's folder: the boot reads it and the planner asks the runtime
             // about it, and the planner's figure is the boot's only while they are one value.
             let calibration = installDirectory.appendingPathComponent("Camera", isDirectory: true)
-            let runtime = LiveRuntime(
+            let present = model.driver as? LiveRuntime
+            let runtime = present ?? LiveRuntime(
                 model: model, storage: storage, marker: marker, keyStore: adbKeyStore,
                 sessionRecord: sessionRecord,
                 cameraDirectory: calibration,
                 freeSpace: watched, environment: environment)
+            present?.adoptSystem(storage)
             // Root is offered only by a release that holds it; with none the
             // row is not shown and a start boots the release's own ramdisk.
-            runtime.rootRelease = carried?.root
-            model.rootAvailable = carried?.root != nil
+            runtime.rootRelease = carried.root
+            model.rootAvailable = carried.root != nil
             // "Start in safe mode" is offered only where the image turns the argument on.
-            model.rootSafeModeAvailable = carried?.root != nil && carried?.bootOptions.safeMode == true
-            runtime.bluetoothOffered = carried?.bootOptions.bluetooth == true
+            model.rootSafeModeAvailable = carried.root != nil && carried.bootOptions.safeMode
+            runtime.bluetoothOffered = carried.bootOptions.bluetooth
             // A release that names `edges` takes the screen's shape at boot: the start tells it (`AppModel.edgesToldAtBoot`).
-            model.releaseTakesEdgesAtBoot = carried?.bootOptions.edges == true
+            model.releaseTakesEdgesAtBoot = carried.bootOptions.edges
             // The boot that told it and did not reach Android's completion is remembered across a relaunch.
             model.edgesBootMarker = model.releaseTakesEdgesAtBoot
                 ? PauseMarker(url: recordsDirectory.appendingPathComponent("edges-boot.json")) : nil
@@ -424,12 +437,17 @@ struct AppEntry {
             // offers Bluetooth LE (`AppModel.bluetoothOffered`).
             model.bluetoothReleaseOffers = BluetoothFeature.offered(byRelease: runtime.bluetoothOffered)
             // Only a release that names the clipboard gives a run its bridge (`AppModel.clipboardOffered`).
-            runtime.clipboardOffered = carried?.bootOptions.clipboard == true
+            runtime.clipboardOffered = carried.bootOptions.clipboard
             runtime.speechOffered = system.supportsHostSpeech
             if Self.isPersonsLaunch(overrides: launch, environment: environment) {
                 runtime.observeSpeechCheck(appVersion: version)
             }
             model.clipboardOffered = runtime.clipboardOffered
+            model.systemMissing = false
+            guard present == nil else {
+                model.refreshPlan()
+                return
+            }
             model.driver = runtime
             // A start with root that the last session's record shows ended
             // before Android booted was found before there was a driver.
@@ -439,7 +457,7 @@ struct AppEntry {
                 LiveRuntime.cameraReservePlan(for: policy, calibration: calibration)
             }
             // The listing says why a restore that began last time is still not finished.
-            if let snapshotRecoveryFailure { runtime.snapshotRecoveryFailed(snapshotRecoveryFailure) }
+            if let recoveryFailure { runtime.snapshotRecoveryFailed(recoveryFailure) }
             model.fileBrowser = FileBrowserModel(backend: runtime.makeGuestFiles(hostFree: watched))
             model.refreshPlan()
             // Access the person took away while Andarium was closed takes the
@@ -459,14 +477,37 @@ struct AppEntry {
                 guard let model, model.phase == .home else { return }
                 model.prepareJitIfAttached(replacingGuest: launch.erase)
             }
+            // An import attaches after the first screen, whose appearance prepares for a launch.
+            if model.launchApplied { Task { await model.jitCoordinator.firstScreenAppeared() } }
             #endif
+        }
+        if let loaded { attach(model, carried: loaded.release, system: loaded.info, storage: storage) }
+        model.firmware.machine = machineSystem
+        model.firmware.wasInterrupted = importRecovery == .interrupted
+        model.firmware.adopt = { [weak model] in
+            guard let model else { return }
+            do {
+                let made = try SystemFolder.load(machineSystem.folder, appVersion: version, packagedKernel: packagedKernel)
+                attach(
+                    model, carried: made.release, system: made.info,
+                    storage: TwoDiskStorage(
+                        locations: locations, release: made.release.identity, releaseDirectory: machineSystem.folder))
+            } catch {
+                model.systemMissing = true
+                throw error
+            }
+        }
+        let keys = adbKeyStore
+        model.firmware.eraseWithoutRuntime = {
+            try await storage.erase()
+            keys.delete()
         }
         stateUpdateSource(on: model)
         announceWhatsNew(
             on: model, hasGuest: guest != nil, vCPUs: guest?.cores ?? host.processorCount)
         model.appUpdate = makeAppUpdate(on: model)
         if let problem {
-            model.alert = AppAlert(title: String(localized: "Andarium is incomplete"), message: problem)
+            model.alert = AppAlert(title: String(localized: "The virtual machine is incomplete"), message: problem)
         }
         return model
     }
@@ -565,6 +606,11 @@ struct AppEntry {
     @MainActor
     func applyDeferred(to model: AppModel) async {
         let launch = overrides
+        if model.systemMissing {
+            // A harness gives the virtual machine its system; without one there is nothing to do.
+            let files = FirmwareLaunch.files(in: ProcessInfo.processInfo.environment)
+            guard !files.isEmpty, await model.firmware.importStated(files) else { return }
+        }
         guard launch.start != nil || launch.erase else { return }
         if model.guest == nil {
             model.create(Self.launchGuest(launch, on: model))
@@ -783,14 +829,12 @@ enum DisplayOptionsStore {
     }
 }
 
-/// The release Andarium carries: the staged directory `andarium-system` in
-/// the application bundle (`Andarium/scripts/stage-system-image.py`), laid out
-/// as an installed Android release: `release-manifest.json`,
+/// The system of a virtual machine, as an import leaves it (`MachineSystem`),
+/// laid out as an installed Android release: `release-manifest.json`,
 /// `boot/kernel-command-line.txt`, `guest/system.img` (the read-only system
 /// disk) and `guest/partition-layout.json`. The runtime reads the directory
 /// itself; the application reads the release's identity.
 enum SystemFolder {
-    static let name = "andarium-system"
     static let manifest = "release-manifest.json"
     static let commandLine = "boot/kernel-command-line.txt"
     static let layout = "guest/partition-layout.json"
@@ -816,6 +860,15 @@ enum SystemFolder {
         var root: RootRelease?
         /// What the manifest says a start can take beyond the ordinary one.
         var bootOptions = ReleaseBootOptions()
+    }
+
+    /// What the screens say of the system, and what a start needs of it.
+    static func load(
+        _ folder: URL, appVersion: String, packagedKernel: String?
+    ) throws -> (info: SystemInfo, release: Release) {
+        let release = try release(in: folder)
+        let manifest = try Data(contentsOf: folder.appendingPathComponent(manifest))
+        return (try SystemInfo(manifest: manifest, appVersion: appVersion, packagedKernel: packagedKernel), release)
     }
 
     static func release(in folder: URL) throws -> Release {

@@ -21,6 +21,12 @@
             "value" : "%1$@ポート%2$@を開けませんでした。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nepavyko atidaryti %1$@ prievado %2$@."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -53,6 +59,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このデバイスでは%1$@ポート%2$@がすでに使用されています。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ prievadas %2$@ šiame įrenginyje jau naudojamas."
           }
         },
         "zh-Hans" : {
@@ -190,6 +202,30 @@
         "ja" : {
           "variations" : {
             "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld vCPU"
+                }
+              }
+            }
+          }
+        },
+        "lt" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld vCPU"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld vCPU"
+                }
+              },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -1194,6 +1230,12 @@
             "value" : "iOSでは、アプリによる%1$@ポート%2$@の使用は許可されていません。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS neleidžia programoms naudoti %1$@ prievado %2$@."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1541,6 +1583,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@、%2$@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
           }
         },
         "zh-Hans" : {
@@ -1892,6 +1940,12 @@
             "value" : "%1$@%2$@"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ %2$@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1952,6 +2006,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "TCP %@ → %@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TCP %1$@ → %2$@"
           }
         },
         "zh-Hans" : {
@@ -2016,6 +2076,12 @@
             "value" : "TCPとUDP、ポート%1$@からポート%2$@へ"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TCP ir UDP, iš prievado %1$@ į prievadą %2$@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2050,6 +2116,12 @@
             "value" : "TCP+UDP %@ → %@"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TCP+UDP %1$@ → %2$@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2082,6 +2154,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "TCP、ポート%1$@からポート%2$@へ"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TCP, iš prievado %1$@ į prievadą %2$@"
           }
         },
         "zh-Hans" : {
@@ -2372,6 +2450,12 @@
             "value" : "ストレージの空き容量が足りないため、仮想マシンを設定できません。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virtualiajai mašinai nustatyti neužtenka laisvos vietos."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2405,6 +2489,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "インストールには%2$@の空き容量が必要ですが、この%1$@には%3$@しかありません。“設定”＞“一般”＞“%4$@ストレージ”で容量を空けてください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Įdiegti reikia %2$@ laisvos vietos, o šiame įrenginyje (%1$@) yra %3$@. Atlaisvinkite vietos: „Nustatymai“ › „Bendra“ › „%4$@ saugykla“."
           }
         },
         "zh-Hans" : {
@@ -2501,34 +2591,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "這是僅用於發布的應用程式套件。請選擇.apk、.apks、.xapk或.apkm檔案。"
-          }
-        }
-      }
-    },
-    "This copy of Andarium does not carry a system." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta copia de Andarium no incluye una imagen del sistema."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このAndariumにはシステムが含まれていません。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此Andarium副本不含系统。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此Andarium拷貝不含系統。"
           }
         }
       }
@@ -2702,6 +2764,40 @@
         }
       }
     },
+    "This virtual machine has no Android system." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta máquina virtual no tiene sistema Android."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この仮想マシンにはAndroidシステムがありません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ši virtualioji mašina neturi Android sistemos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虚拟机没有Android系统。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虛擬機器沒有Android系統。"
+          }
+        }
+      }
+    },
     "This virtual machine was made by an earlier version and can't be started by this one. Erase it to set up a new one, or copy it off first with the Files app." : {
       "comment" : "Body of that alert. Files is the name of Apple's app; it is how the person copies the virtual machine out.",
       "localizations" : {
@@ -2837,6 +2933,12 @@
             "value" : "UDP %@ → %@"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UDP %1$@ → %2$@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2869,6 +2971,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "UDP、ポート%1$@からポート%2$@へ"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UDP, iš prievado %1$@ į prievadą %2$@"
           }
         },
         "zh-Hans" : {
@@ -3220,6 +3328,12 @@
             "value" : "“%1$@”がすでにUDPをAndroidのポート%2$@に転送しています。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ jau persiunčia UDP į Android prievadą %2$@."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3252,6 +3366,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%1$@”がこのデバイスの%2$@ポート%3$@をすでに使用しています。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ šiame įrenginyje jau naudoja %2$@ prievadą %3$@."
           }
         },
         "zh-Hans" : {

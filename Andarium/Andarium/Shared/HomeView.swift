@@ -19,7 +19,9 @@ struct HomeView: View {
                 let arrangement = HomeArrangement(size: geo.size)
                 let wide = arrangement != .narrow
                 Group {
-                    if model.guest != nil, let fold = model.fold,
+                    if model.systemMissing {
+                        NoSystemView()
+                    } else if model.guest != nil, let fold = model.fold,
                         let pages = HomePages(fold, frame: geo.frame(in: .global))
                     {
                         pagesLayout(pages)
@@ -71,6 +73,7 @@ struct HomeView: View {
             Group {
                 switch kind {
                 case .create: NewGuestSheet()
+                case .firmware: FirmwareSheet()
                 case .resize: ResizeSheet()
                 case .system: SystemSheet()
                 case .display: PresentedDisplaySheet(model: model)
@@ -169,6 +172,7 @@ struct HomeView: View {
                         developmentSections
                         guestSections
                     }
+                    SystemFirmwareCard()
                     EraseCard()
                         .id("erase")
                 }
@@ -215,6 +219,7 @@ struct HomeView: View {
             SystemSection()
             developmentSections
             guestSections
+            SystemFirmwareCard()
             EraseCard()
                 .id("erase")
         }
@@ -231,6 +236,7 @@ struct HomeView: View {
             SystemSection()
             developmentSections
             guestSections
+            SystemFirmwareCard()
             EraseCard()
                 .id("erase")
         }
@@ -251,6 +257,7 @@ struct HomeView: View {
             .frame(maxWidth: 520)
             VStack(spacing: 22) {
                 guestSections
+                SystemFirmwareCard()
                 EraseCard()
                     .id("erase")
             }
@@ -372,6 +379,9 @@ struct HomeView: View {
             )
         case .firstStart, .normal, .update:
             EmptyView()
+        }
+        if model.firmware.wasInterrupted {
+            InterruptedImportCard()
         }
         if let notice = model.notice {
             switch notice {
@@ -576,6 +586,11 @@ struct WelcomeView: View {
                 .frame(maxWidth: 400)
                 .padding(.top, 20)
             }
+            if model.firmware.wasInterrupted {
+                InterruptedImportCard()
+                    .frame(maxWidth: 400)
+                    .padding(.top, 20)
+            }
             if model.entitlementNoticeShowing != nil {
                 EntitlementNoticeCard()
                     .frame(maxWidth: 400)
@@ -597,6 +612,9 @@ struct WelcomeView: View {
             .buttonStyle(.glassProminent)
             .disabled(!model.host.runsGuestGraphics)
             .padding(.top, 28)
+            SystemFirmwareCard()
+                .frame(maxWidth: 400)
+                .padding(.top, 20)
             // A first start can be of another profile: the way to the others.
             ProfileLaunchCapsule()
                 .frame(maxWidth: 400)

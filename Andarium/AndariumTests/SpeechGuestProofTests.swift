@@ -28,13 +28,14 @@ struct SpeechGuestProofTests {
         try #require(!mode.isEmpty && mode.utf8.allSatisfy {
             (97...122).contains($0) || (48...57).contains($0) || $0 == 45
         })
-        let system = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let system = try HostedSystem.folder()
         let manifest = try Data(contentsOf: system.appendingPathComponent(SystemFolder.manifest))
         let metadata = try #require(JSONSerialization.jsonObject(with: manifest) as? [String: Any])
         try #require(metadata["acceptance"] as? String == "unsigned-proof")
         let directory = AppEntry.guestDirectory(instance: "speech-proof")
         // The runner supplies a fresh instance and reaps it after the test.
         try #require(!FileManager.default.fileExists(atPath: directory.appendingPathComponent(InstanceFiles.dataDisk).path))
+        try HostedSystem.lend(toInstance: "speech-proof")
 
         let entry = AppEntry.fromArguments()
         let model = entry.makeModel()

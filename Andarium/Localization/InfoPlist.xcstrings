@@ -21,6 +21,12 @@
             "value" : "Androidas"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidas"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -50,6 +56,12 @@
           }
         },
         "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium"
+          }
+        },
+        "lt" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andarium"
@@ -89,6 +101,12 @@
             "value" : "Andariumは、“Bluetooth LE”をオンにしたときだけBluetoothを使用し、仮想マシン内のアプリが使えるようにします。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium naudoja Bluetooth tik tada, kai įjungiate Bluetooth LE, kad juo galėtų naudotis virtualiosios mašinos programos."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -121,6 +139,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andariumは、“カメラ”をオンにしたときだけカメラを使用し、仮想マシン内のアプリが使えるようにします。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium naudoja kamerą tik tada, kai ją įjungiate, kad ja galėtų naudotis virtualiosios mašinos programos."
           }
         },
         "zh-Hans" : {
@@ -157,6 +181,12 @@
             "value" : "Andarium内で動作するアプリが、ローカルネットワーク上のデバイスに接続するために使用します。インターネットへのアクセスには必要ありません。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium veikiančios programos taip jungiasi prie jūsų vietinio tinklo įrenginių. Internetui to nereikia."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -191,6 +221,12 @@
             "value" : "Andariumは、“位置情報”をオンにしたときだけこのデバイスの位置情報を共有し、仮想マシン内のアプリが使えるようにします。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium bendrina šio įrenginio vietą tik tada, kai ją įjungiate, kad ja galėtų naudotis virtualiosios mašinos programos."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -223,6 +259,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andariumは、“マイク”をオンにしたときだけマイクから録音し、仮想マシン内のアプリが使えるようにします。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium įrašo iš mikrofono tik tada, kai jį įjungiate, kad juo galėtų naudotis virtualiosios mašinos programos."
           }
         },
         "zh-Hans" : {

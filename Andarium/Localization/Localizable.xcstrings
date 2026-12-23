@@ -129,6 +129,12 @@
             "value" : "この%2$@の空き容量%1$@"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisva %1$@ šiame įrenginyje (%2$@)"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -284,6 +290,74 @@
         }
       }
     },
+    "%@ is ready to start." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está listo para iniciarse."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を起動する準備ができました。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ paruošta paleisti."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@已准备好启动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@已準備好啟動。"
+          }
+        }
+      }
+    },
+    "%@ is ready. Next, set up the virtual machine." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está listo. Ahora configura la máquina virtual."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の準備ができました。次に仮想マシンを設定してください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ paruošta. Dabar nustatykite virtualiąją mašiną."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@已准备就绪。接下来，请设置虚拟机。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@已準備就緒。接下來，請設定虛擬機器。"
+          }
+        }
+      }
+    },
     "%@ is saving what it has and shutting down." : {
       "localizations" : {
         "es" : {
@@ -364,6 +438,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@是最大容量"
+          }
+        }
+      }
+    },
+    "%@ is the system of “%@” now. Close and reopen Andarium to use it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is the system of “%2$@” now. Close and reopen Andarium to use it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ es ahora el sistema de «%2$@». Cierra y vuelve a abrir Andarium para usarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@が「%2$@」のシステムになりました。使うにはAndariumを閉じて開き直してください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ dabar yra „%2$@“ sistema. Kad ją naudotumėte, uždarykite ir vėl atidarykite Andarium."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@现在是“%2$@”的系统。请关闭并重新打开Andarium以使用它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@現在是「%2$@」的系統。請關閉並重新開啟Andarium以使用它。"
           }
         }
       }
@@ -530,6 +644,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ · 空き容量%2$@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · laisva %2$@"
           }
         },
         "zh-Hans" : {
@@ -710,6 +830,30 @@
             }
           }
         },
+        "lt" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Liko %lld ženklas"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Liko %lld ženklai"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Liko %lld ženklų"
+                }
+              }
+            }
+          }
+        },
         "zh-Hans" : {
           "variations" : {
             "plural" : {
@@ -781,6 +925,30 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld文字超えています"
+                }
+              }
+            }
+          }
+        },
+        "lt" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ženklu per daug"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ženklais per daug"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ženklų per daug"
                 }
               }
             }
@@ -919,6 +1087,30 @@
             }
           }
         },
+        "lt" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elementas"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elementai"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elementų"
+                }
+              }
+            }
+          }
+        },
         "zh-Hans" : {
           "variations" : {
             "plural" : {
@@ -993,6 +1185,12 @@
             "value" : "%2$@にすでに同じ名前の項目が%1$lld件あります"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jau yra vietoje „%2$@“, pavadinimų: %1$lld"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1057,6 +1255,30 @@
             }
           }
         },
+        "lt" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld naujovė"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld naujovės"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld naujovių"
+                }
+              }
+            }
+          }
+        },
         "zh-Hans" : {
           "variations" : {
             "plural" : {
@@ -1103,6 +1325,12 @@
             "value" : "%2$lld件中%1$lld件が書き出されませんでした"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neeksportuota %1$lld iš %2$lld"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1137,6 +1365,12 @@
             "value" : "%2$lld件中%1$lld件が読み込まれませんでした"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neimportuota %1$lld iš %2$lld"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1169,6 +1403,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%2$lld件中%1$lld件目 · %3$@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld iš %2$lld · %3$@"
           }
         },
         "zh-Hans" : {
@@ -1237,6 +1477,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lldパーセント"
+          }
+        },
+        "lt" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld procentas"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld procentai"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld procentų"
+                }
+              }
+            }
           }
         },
         "zh-Hans" : {
@@ -1325,6 +1589,12 @@
             "value" : "%1$lld件を選択中 · %2$@"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasirinkta: %1$lld · %2$@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1385,6 +1655,30 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld件"
+                }
+              }
+            }
+          }
+        },
+        "lt" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld momentinė kopija"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld momentinės kopijos"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld momentinių kopijų"
                 }
               }
             }
@@ -2540,6 +2834,40 @@
         }
       }
     },
+    "An import takes about 10 to 30 minutes. Keep Andarium open until it ends; the screen stays on." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una importación tarda entre 10 y 30 minutos aproximadamente. Mantén Andarium abierto hasta que termine; la pantalla no se apaga."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込みにはおよそ10～30分かかります。終わるまでAndariumを開いたままにしてください。画面は消えません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importavimas trunka maždaug nuo 10 iki 30 minučių. Laikykite Andarium atidarytą, kol jis baigsis; ekranas neužges."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入大约需要10到30分钟。完成前请保持Andarium打开，屏幕不会熄灭。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入大約需要10到30分鐘。完成前請讓Andarium保持開啟，螢幕不會關閉。"
+          }
+        }
+      }
+    },
     "Andarium" : {
       "comment" : "The name of the app.",
       "localizations" : {
@@ -2565,6 +2893,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andarium"
+          }
+        }
+      }
+    },
+    "Andarium brings no Android of its own. Choose the firmware file of a phone, and its Android runs here." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium no trae ningún Android propio. Elige el archivo de firmware de un teléfono y su Android funcionará aquí."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AndariumにはAndroidが含まれていません。スマートフォンのファームウェアファイルを選ぶと、そのAndroidがここで動きます。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium savo Android neturi. Pasirinkite telefono programinės įrangos failą ir jo Android veiks čia."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium不自带Android。选择一部手机的固件文件，它的Android就会在这里运行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium不包含Android。選擇一支手機的韌體檔案，它的Android就會在這裡執行。"
           }
         }
       }
@@ -2683,34 +3045,6 @@
         }
       }
     },
-    "Andarium is incomplete" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Faltan componentes de Andarium"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Andariumが不完全です"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Andarium不完整"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Andarium不完整"
-          }
-        }
-      }
-    },
     "Andarium is not allowed to use Bluetooth. Turning this on offers to open Settings." : {
       "localizations" : {
         "es" : {
@@ -2823,6 +3157,108 @@
         }
       }
     },
+    "Andarium runs the Android system inside a firmware file, such as Xiaomi HyperOS or Samsung One UI. Download the full firmware from the maker first, then choose it here." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium ejecuta el sistema Android que hay dentro de un archivo de firmware, como Xiaomi HyperOS o Samsung One UI. Descarga primero el firmware completo del fabricante y luego elígelo aquí."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andariumは、Xiaomi HyperOSやSamsung One UIなどのファームウェアファイルに入っているAndroidシステムを動かします。先にメーカーから完全なファームウェアをダウンロードし、ここで選んでください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium paleidžia programinės įrangos faile esančią Android sistemą, pavyzdžiui, Xiaomi HyperOS arba Samsung One UI. Pirmiausia iš gamintojo atsisiųskite visą programinę įrangą, tada pasirinkite ją čia."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium运行固件文件中的Android系统，例如Xiaomi HyperOS或Samsung One UI。请先从厂商处下载完整固件，然后在这里选择。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium執行韌體檔案中的Android系統，例如Xiaomi HyperOS或Samsung One UI。請先從廠商下載完整韌體，然後在這裡選擇。"
+          }
+        }
+      }
+    },
+    "Andarium system" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistema de Andarium"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andariumのシステム"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium sistema"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium系统"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium系統"
+          }
+        }
+      }
+    },
+    "Andarium was closed before the import ended. What it had written was removed; the firmware file was not changed. Import it again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium se cerró antes de que terminara la importación. Lo que había escrito se ha eliminado; el archivo de firmware no ha cambiado. Impórtalo de nuevo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込みが終わる前にAndariumが閉じられました。書き込んだ分は削除され、ファームウェアファイルは変わっていません。もう一度読み込んでください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium buvo uždaryta importavimui nepasibaigus. Tai, kas buvo įrašyta, pašalinta; programinės įrangos failas nepakeistas. Importuokite dar kartą."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入完成前Andarium被关闭。已写入的内容已删除，固件文件没有改变。请重新导入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入完成前Andarium被關閉。已寫入的內容已刪除，韌體檔案沒有改變。請重新匯入。"
+          }
+        }
+      }
+    },
     "Android" : {
       "localizations" : {
         "es" : {
@@ -2847,6 +3283,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Android"
+          }
+        }
+      }
+    },
+    "Android %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android %@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android %@"
           }
         }
       }
@@ -3102,6 +3572,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Android無法關機"
+          }
+        }
+      }
+    },
+    "Android could not open the system’s partitions." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android no pudo abrir las particiones del sistema."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidがシステムのパーティションを開けませんでした。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android nepavyko atverti sistemos skaidinių."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android无法打开系统的分区。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android無法開啟系統的分割區。"
           }
         }
       }
@@ -3727,6 +4231,40 @@
         }
       }
     },
+    "Android started" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android se ha iniciado"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidが起動しました"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android pasileido"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android已启动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android已啟動"
+          }
+        }
+      }
+    },
     "Android stays clear of the bar at the bottom." : {
       "comment" : "The line under the Safe area choice of Screen area, on a display with no camera cutout (an iPad, the folding phone's inner display).",
       "localizations" : {
@@ -3885,6 +4423,12 @@
             "value" : "Androidバージョン"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android versija"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3895,6 +4439,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Android版本"
+          }
+        }
+      }
+    },
+    "Android was loading its network programs (bpfloader)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android estaba cargando sus programas de red (bpfloader)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidがネットワークプログラムを読み込み中でした（bpfloader）"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android įkėlinėjo savo tinklo programas (bpfloader)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在加载网络程序（bpfloader）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在載入網路程式（bpfloader）"
+          }
+        }
+      }
+    },
+    "Android was starting its app process (zygote)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android estaba iniciando su proceso de apps (zygote)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidがアプリのプロセスを起動中でした（zygote）"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android paleidinėjo savo programų procesą (zygote)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在启动应用进程（zygote）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在啟動App程序（zygote）"
+          }
+        }
+      }
+    },
+    "Android was starting its system services (system_server)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android estaba iniciando sus servicios del sistema (system_server)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidがシステムサービスを起動中でした（system_server）"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android paleidinėjo sistemos paslaugas (system_server)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在启动系统服务（system_server）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在啟動系統服務（system_server）"
           }
         }
       }
@@ -3979,6 +4625,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Android的無障礙設定"
+          }
+        }
+      }
+    },
+    "Android’s first process (init) started" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "se inició el primer proceso de Android (init)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidの最初のプロセス（init）が起動しました"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pasileido pirmasis Android procesas (init)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android的第一个进程（init）已启动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android的第一個程序（init）已啟動"
           }
         }
       }
@@ -4647,6 +5327,12 @@
             "value" : "アーキテクチャ"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Architektūra"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4862,6 +5548,40 @@
         }
       }
     },
+    "Before you import" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes de importar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込む前に"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prieš importuojant"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入之前"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入之前"
+          }
+        }
+      }
+    },
     "Bluetooth is restricted" : {
       "localizations" : {
         "es" : {
@@ -4988,6 +5708,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ビルド"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versija"
           }
         },
         "zh-Hans" : {
@@ -5187,6 +5913,12 @@
             "value" : "キャンセル"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atšaukti"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5241,6 +5973,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "キャンセル中…"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atšaukiama…"
           }
         },
         "zh-Hans" : {
@@ -5429,6 +6167,40 @@
         }
       }
     },
+    "Change Android system" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar el sistema Android"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidシステムを変更"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pakeisti Android sistemą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更换Android系统"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更換Android系統"
+          }
+        }
+      }
+    },
     "Change display settings" : {
       "comment" : "What VoiceOver says for the Change button of the Display row.",
       "localizations" : {
@@ -5514,6 +6286,40 @@
         }
       }
     },
+    "Checking the system" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobando el sistema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムを確認中"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tikrinama sistema"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查系统"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在檢查系統"
+          }
+        }
+      }
+    },
     "Checking…" : {
       "localizations" : {
         "es" : {
@@ -5538,6 +6344,176 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在檢查…"
+          }
+        }
+      }
+    },
+    "Choose a phone’s firmware" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige el firmware de un teléfono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートフォンのファームウェアを選択"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasirinkite telefono programinę įrangą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择手机固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇手機韌體"
+          }
+        }
+      }
+    },
+    "Choose and copy the file first" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir y copiar antes el archivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んでから先にファイルをコピー"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasirinkti ir pirma nukopijuoti failą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择并先拷贝文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇並先拷貝檔案"
+          }
+        }
+      }
+    },
+    "Choose another file" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir otro archivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のファイルを選択"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasirinkti kitą failą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择其他文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇其他檔案"
+          }
+        }
+      }
+    },
+    "Choose file" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir archivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを選択"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasirinkti failą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇檔案"
+          }
+        }
+      }
+    },
+    "Choose firmware" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir firmware"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアを選択"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasirinkti programinę įrangą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇韌體"
           }
         }
       }
@@ -5839,6 +6815,12 @@
             "value" : "閉じる"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uždaryti"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5865,6 +6847,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Andariumを閉じて開き直す"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uždarykite ir vėl atidarykite Andarium"
           }
         },
         "zh-Hans" : {
@@ -6147,6 +7135,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "レポートをコピー"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopijuoti ataskaitą"
           }
         },
         "zh-Hans" : {
@@ -6944,6 +7938,12 @@
             "value" : "“%2$@”から“%1$@”を削除しますか？"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ištrinti „%1$@“ iš „%2$@“?"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7211,6 +8211,40 @@
         }
       }
     },
+    "Details" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detalles"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Išsamiau"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "详细信息"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細資訊"
+          }
+        }
+      }
+    },
     "Developer" : {
       "localizations" : {
         "es" : {
@@ -7366,6 +8400,12 @@
             "value" : "閉じる"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uždaryti"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7449,6 +8489,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完了"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atlikta"
           }
         },
         "zh-Hans" : {
@@ -7692,6 +8738,40 @@
         }
       }
     },
+    "Erase data and import" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar los datos e importar"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データを消去して読み込む"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ištrinti duomenis ir importuoti"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "抹掉数据并导入"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除資料並匯入"
+          }
+        }
+      }
+    },
     "Erase virtual machine" : {
       "comment" : "Destructive button of the confirmation.",
       "localizations" : {
@@ -7801,6 +8881,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在清除虛擬機器"
+          }
+        }
+      }
+    },
+    "Everything in this virtual machine is erased: its apps, files, settings and snapshots. Another system cannot use them. This can’t be undone." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se borrará todo lo que hay en esta máquina virtual: sus apps, archivos, ajustes e instantáneas. Otro sistema no puede usarlos. Esta acción no se puede deshacer."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この仮想マシンのすべて（アプリ、ファイル、設定、スナップショット）が消去されます。別のシステムでは使えません。この操作は取り消せません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bus ištrinta viskas, kas yra šioje virtualiojoje mašinoje: programos, failai, nuostatos ir momentinės kopijos. Kita sistema jų naudoti negali. To atšaukti nepavyks."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虚拟机中的所有内容都会被抹掉：应用、文件、设置和快照。其他系统无法使用它们。此操作无法撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虛擬機器中的所有內容都會被清除：App、檔案、設定和快照。其他系統無法使用它們。此操作無法還原。"
           }
         }
       }
@@ -7976,6 +9090,40 @@
         }
       }
     },
+    "File" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案"
+          }
+        }
+      }
+    },
     "File browser" : {
       "comment" : "Browses the virtual machine's internal storage.",
       "localizations" : {
@@ -8029,6 +9177,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請先完成Android的設定，然後再打開「%@」。"
+          }
+        }
+      }
+    },
+    "Finishing" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminando"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仕上げ中"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baigiama"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在完成"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在完成"
+          }
+        }
+      }
+    },
+    "Firmware" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェア"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programinė įranga"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "韌體"
           }
         }
       }
@@ -9013,6 +10229,12 @@
             "value" : "読み込む"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importuoti"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9023,6 +10245,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "匯入"
+          }
+        }
+      }
+    },
+    "Import cancelled" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importación cancelada"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込みをキャンセルしました"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importavimas atšauktas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消导入"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消匯入"
+          }
+        }
+      }
+    },
+    "Import finished" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importación terminada"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込みが終わりました"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importavimas baigtas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入完成"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入完成"
+          }
+        }
+      }
+    },
+    "Import progress" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Progreso de la importación"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込みの進行状況"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importavimo eiga"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入进度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入進度"
           }
         }
       }
@@ -9041,6 +10365,12 @@
             "value" : "%@を読み込み中"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importuojama: %@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9051,6 +10381,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在匯入%@"
+          }
+        }
+      }
+    },
+    "Imports another firmware for this virtual machine. Its data is usually erased." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa otro firmware para esta máquina virtual. Normalmente se borran sus datos."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この仮想マシンに別のファームウェアを読み込みます。データは通常消去されます。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importuoja kitą programinę įrangą šiai virtualiajai mašinai. Jos duomenys paprastai ištrinami."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为此虚拟机导入其他固件。通常会抹掉它的数据。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "為此虛擬機器匯入其他韌體。通常會清除它的資料。"
           }
         }
       }
@@ -9537,6 +10901,40 @@
         }
       }
     },
+    "iOS copies the file to Andarium, which needs its size in free space." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS copia el archivo en Andarium, lo que requiere tanto espacio libre como ocupa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOSがファイルをAndariumにコピーします。ファイルと同じ空き容量が必要です。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS nukopijuos failą į Andarium; tam reikia tiek laisvos vietos, kiek failas užima."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS会将文件拷贝到Andarium，这需要与文件大小相同的可用空间。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS會將檔案拷貝到Andarium，這需要與檔案大小相同的可用空間。"
+          }
+        }
+      }
+    },
     "iOS gives only an approximate location. Activate the line under the title to see why." : {
       "localizations" : {
         "es" : {
@@ -9617,6 +11015,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "轉送到Android中的連接埠8080"
+          }
+        }
+      }
+    },
+    "It has no Android system yet. Choose a firmware for it now, or when it opens." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no tiene sistema Android. Elige un firmware para él ahora o cuando se abra."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだAndroidシステムがありません。ファームウェアは今、または開いたときに選んでください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jis dar neturi Android sistemos. Programinę įrangą pasirinkite dabar arba kai jis atsidarys."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它还没有Android系统。你可以现在为它选择固件，也可以等它打开时再选。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它還沒有Android系統。你可以現在為它選擇韌體，也可以等它開啟時再選。"
           }
         }
       }
@@ -9931,6 +11363,40 @@
         }
       }
     },
+    "Keep Andarium open and the device charged. The screen stays on." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén Andarium abierto y el dispositivo con batería. La pantalla no se apaga."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andariumを開いたままにし、充電も切らさないでください。画面は消えません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laikykite Andarium atidarytą, o įrenginį įkrautą. Ekranas neužges."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请保持Andarium打开并确保设备有电。屏幕不会熄灭。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請讓Andarium保持開啟並確保裝置有電。螢幕不會關閉。"
+          }
+        }
+      }
+    },
     "Keep Editing" : {
       "localizations" : {
         "es" : {
@@ -10031,6 +11497,12 @@
             "value" : "カーネル"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branduolys"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10041,6 +11513,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "核心"
+          }
+        }
+      }
+    },
+    "Kind" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "種類"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rūšis"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "种类"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "種類"
+          }
+        }
+      }
+    },
+    "Last stage reached: %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última etapa alcanzada: %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後に到達した段階：%@。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paskutinis pasiektas etapas: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "到达的最后阶段：%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "到達的最後階段：%@。"
           }
         }
       }
@@ -11198,6 +12738,12 @@
             "value" : "新規プロファイル"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naujas profilis"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -11349,6 +12895,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "尚無Android應用程式"
+          }
+        }
+      }
+    },
+    "No Android system yet" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay sistema Android"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidシステムがまだありません"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android sistemos dar nėra"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有Android系统"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "還沒有Android系統"
           }
         }
       }
@@ -11605,6 +13185,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此系統映像檔中沒有供Android使用的螢幕閱讀器"
+          }
+        }
+      }
+    },
+    "No screen reader was found in this firmware. VoiceOver cannot read inside Android, so Android may be silent." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró ningún lector de pantalla en este firmware. VoiceOver no puede leer dentro de Android, así que Android puede quedarse en silencio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファームウェアにはスクリーンリーダーが見つかりませんでした。VoiceOverはAndroidの中を読み上げられないため、Androidは無音になる可能性があります。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šioje programinėje įrangoje nerasta ekrano skaitytuvo. VoiceOver negali skaityti Android viduje, todėl Android gali tylėti."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此固件中没有找到屏幕阅读器。旁白无法朗读Android中的内容，因此Android可能没有语音。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此韌體中找不到螢幕閱讀器。旁白無法朗讀Android中的內容，因此Android可能沒有語音。"
           }
         }
       }
@@ -12820,6 +14434,74 @@
         }
       }
     },
+    "Opens Files to choose the firmware of a phone, whose Android then runs here." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre Archivos para elegir el firmware de un teléfono, cuyo Android funcionará aquí."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルアプリを開いてスマートフォンのファームウェアを選びます。そのAndroidがここで動きます。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atveria „Failus“ telefono programinei įrangai pasirinkti; tada jos Android veiks čia."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开“文件”以选择手机固件，其中的Android随后会在这里运行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟「檔案」以選擇手機韌體，其中的Android隨後會在這裡執行。"
+          }
+        }
+      }
+    },
+    "Opens Files." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre Archivos."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルアプリを開きます。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atveria „Failus“."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开“文件”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟「檔案」。"
+          }
+        }
+      }
+    },
     "Opens Power, volume, Back, Home and Settings" : {
       "localizations" : {
         "es" : {
@@ -12989,6 +14671,40 @@
         }
       }
     },
+    "Partition %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partición %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パーティション%@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skaidinys %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分区%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分割區%@"
+          }
+        }
+      }
+    },
     "Pause Android" : {
       "comment" : "A choice of Home's \"When you leave\": Android pauses while Andarium is out of the foreground.",
       "localizations" : {
@@ -13128,6 +14844,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "效能"
+          }
+        }
+      }
+    },
+    "Phone firmware" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmware de teléfono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートフォンのファームウェア"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefono programinė įranga"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手机固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手機韌體"
           }
         }
       }
@@ -13408,6 +15158,12 @@
             "value" : "オン"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Įjungta"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13442,6 +15198,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "オフにする"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Išjungti"
           }
         },
         "zh-Hans" : {
@@ -13669,6 +15431,12 @@
             "value" : "プロファイル"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profiliai"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13791,6 +15559,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在從Android讀取應用程式…"
+          }
+        }
+      }
+    },
+    "Reading the firmware" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leyendo el firmware"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアを読み取り中"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skaitoma programinė įranga"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在读取固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在讀取韌體"
           }
         }
       }
@@ -14045,6 +15847,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取代"
+          }
+        }
+      }
+    },
+    "Replace the system?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Reemplazar el sistema?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムを置き換えますか？"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pakeisti sistemą?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要替换系统吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要取代系統嗎？"
           }
         }
       }
@@ -15168,6 +17004,12 @@
             "value" : "仮想マシンを設定"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nustatyti virtualiąją mašiną"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15379,6 +17221,40 @@
         }
       }
     },
+    "Share console log" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir el registro de la consola"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンソールログを共有"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bendrinti konsolės žurnalą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享控制台日志"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享主控台記錄"
+          }
+        }
+      }
+    },
     "Shares this device’s location with Android now." : {
       "comment" : "VoiceOver hint of the Turn On button of the Location-is-off notice.",
       "localizations" : {
@@ -15404,6 +17280,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "立即與Android分享此裝置的位置。"
+          }
+        }
+      }
+    },
+    "Shares what the kernel and Android wrote during this start, as a text file." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparte lo que el kernel y Android escribieron durante este inicio, como archivo de texto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この起動中にカーネルとAndroidが書き出した内容をテキストファイルとして共有します。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bendrina tekstinį failą su tuo, ką per šį paleidimą išvedė branduolys ir Android."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以文本文件共享内核和Android在本次启动中写出的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以文字檔分享核心和Android在這次啟動中寫出的內容。"
           }
         }
       }
@@ -15517,6 +17427,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在螢幕上顯示"
+          }
+        }
+      }
+    },
+    "Show the import" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar la importación"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込みを表示"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rodyti importavimą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示导入"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示匯入"
           }
         }
       }
@@ -16160,6 +18104,12 @@
             "value" : "電話番号、または半角の英数字、記号、スペースで%lld文字以内の名前。€など一部の記号は2文字として数えます。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefono numeris arba ne ilgesnis kaip %lld ženklų vardas iš raidžių A–Z, skaitmenų, tarpų ir įprastų simbolių. Kai kurie simboliai, pavyzdžiui, €, skaičiuojami kaip du."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16194,6 +18144,12 @@
             "value" : "名前を短くするか、半角の英数字、記号、スペースだけを使ってください。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sutrumpinkite vardą arba naudokite tik raides A–Z, skaitmenis, tarpus ir įprastus simbolius."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16204,6 +18160,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請縮短名稱，或只使用英文字母、數字、空格和半形符號。"
+          }
+        }
+      }
+    },
+    "Space needed" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espacio necesario"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "必要な空き容量"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reikia vietos"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所需空间"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所需空間"
           }
         }
       }
@@ -16227,6 +18217,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%2$@中%1$@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ iš %2$@"
           }
         },
         "zh-Hans" : {
@@ -16972,6 +18968,12 @@
             "value" : "停止"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stabdyti"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17204,6 +19206,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@使用済み / %2$@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ iš %2$@"
           }
         },
         "zh-Hans" : {
@@ -17701,6 +19709,108 @@
         }
       }
     },
+    "The Android service %@ failed." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servicio de Android %@ falló."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidのサービス%@が失敗しました。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android paslauga %@ nepavyko."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android服务%@失败。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android服務%@失敗。"
+          }
+        }
+      }
+    },
+    "The Android system of this virtual machine cannot be used (%@). Import it again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El sistema Android de esta máquina virtual no se puede usar (%@). Impórtalo de nuevo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この仮想マシンのAndroidシステムは使用できません（%@）。もう一度読み込んでください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šios virtualiosios mašinos Android sistemos naudoti negalima (%@). Importuokite ją dar kartą."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虚拟机的Android系统无法使用（%@）。请重新导入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虛擬機器的Android系統無法使用（%@）。請重新匯入。"
+          }
+        }
+      }
+    },
+    "The Android version could not be read, so it is not known whether this firmware can start." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer la versión de Android, así que no se sabe si este firmware puede iniciarse."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidのバージョンを読み取れなかったため、このファームウェアが起動できるかはわかりません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nepavyko perskaityti Android versijos, todėl nežinoma, ar ši programinė įranga gali pasileisti."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取Android版本，因此不知道此固件能否启动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法讀取Android版本，因此不知道此韌體能否啟動。"
+          }
+        }
+      }
+    },
     "The app conflicts with an app that’s already installed." : {
       "localizations" : {
         "es" : {
@@ -17841,6 +19951,40 @@
         }
       }
     },
+    "The console log could not be shared" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo compartir el registro de la consola"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コンソールログを共有できませんでした"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nepavyko bendrinti konsolės žurnalo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法共享控制台日志"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法分享主控台記錄"
+          }
+        }
+      }
+    },
     "The data is back to the snapshot from %@." : {
       "localizations" : {
         "es" : {
@@ -17925,6 +20069,40 @@
         }
       }
     },
+    "The data of this virtual machine is still here, but its Android system is not. Import the Andarium system it used to keep the data. A phone’s firmware erases it." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los datos de esta máquina virtual siguen aquí, pero su sistema Android no. Para conservarlos, importa el sistema de Andarium que usaba. El firmware de un teléfono los borra."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この仮想マシンのデータは残っていますが、Androidシステムがありません。データを残すには、使っていたAndariumのシステムを読み込んでください。スマートフォンのファームウェアを読み込むとデータは消去されます。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šios virtualiosios mašinos duomenys tebėra, bet Android sistemos nėra. Kad duomenys išliktų, importuokite jos naudotą Andarium sistemą. Telefono programinė įranga duomenis ištrins."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虚拟机的数据还在，但它的Android系统不在了。要保留数据，请导入它原来使用的Andarium系统。导入手机固件会抹掉数据。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虛擬機器的資料還在，但它的Android系統不在了。若要保留資料，請匯入它原本使用的Andarium系統。匯入手機韌體會清除資料。"
+          }
+        }
+      }
+    },
     "The file changed while it was being copied." : {
       "localizations" : {
         "es" : {
@@ -17953,6 +20131,74 @@
         }
       }
     },
+    "The file could not be read. Try again, or let iOS copy it to Andarium first, which needs its size in free space." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer el archivo. Inténtalo de nuevo o deja que iOS lo copie antes en Andarium, lo que requiere tanto espacio libre como ocupa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを読み取れませんでした。もう一度試すか、先にiOSでAndariumへコピーしてください。コピーにはファイルと同じ空き容量が必要です。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failo perskaityti nepavyko. Bandykite dar kartą arba leiskite iOS pirma nukopijuoti jį į Andarium; tam reikia tiek laisvos vietos, kiek failas užima."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取文件。请重试，或让iOS先将它拷贝到Andarium，这需要与文件大小相同的可用空间。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法讀取檔案。請再試一次，或讓iOS先將它拷貝到Andarium，這需要與檔案大小相同的可用空間。"
+          }
+        }
+      }
+    },
+    "The file is damaged or not whole. Download it again and try once more." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El archivo está dañado o incompleto. Descárgalo de nuevo y vuelve a intentarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルが壊れているか、一部が欠けています。もう一度ダウンロードしてからやり直してください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failas sugadintas arba nepilnas. Atsisiųskite jį iš naujo ir bandykite dar kartą."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件已损坏或不完整。请重新下载后再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案已損毀或不完整。請重新下載後再試一次。"
+          }
+        }
+      }
+    },
     "The file isn’t a valid app." : {
       "localizations" : {
         "es" : {
@@ -17977,6 +20223,142 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此檔案不是有效的應用程式。"
+          }
+        }
+      }
+    },
+    "The firmware could not be imported" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo importar el firmware"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアを読み込めませんでした"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programinės įrangos importuoti nepavyko"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法导入固件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法匯入韌體"
+          }
+        }
+      }
+    },
+    "The firmware has no %@ partition, which Android needs to start. If it came as several files, choose them all together." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El firmware no tiene la partición %@, que Android necesita para iniciarse. Si venía en varios archivos, elígelos todos a la vez."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアに、Androidの起動に必要な%@パーティションがありません。複数のファイルに分かれている場合は、まとめてすべて選んでください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programinėje įrangoje nėra skaidinio %@, kurio Android reikia pasileisti. Jei ją sudaro keli failai, pasirinkite juos visus kartu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固件中没有Android启动所需的%@分区。如果固件由多个文件组成，请一次全部选中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "韌體中沒有Android啟動所需的%@分割區。如果韌體由多個檔案組成，請一次全部選取。"
+          }
+        }
+      }
+    },
+    "The firmware import was interrupted" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La importación del firmware se interrumpió"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファームウェアの読み込みが中断されました"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programinės įrangos importavimas nutrūko"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固件导入被中断"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "韌體匯入被中斷"
+          }
+        }
+      }
+    },
+    "The first start takes long, and a phone’s firmware may not start at all: it was not made for Andarium." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El primer inicio tarda mucho, y el firmware de un teléfono puede no iniciarse: no se hizo para Andarium."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初の起動には時間がかかります。スマートフォンのファームウェアはAndarium用に作られていないため、起動しないこともあります。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pirmasis paleidimas trunka ilgai, o telefono programinė įranga gali ir visai nepasileisti: ji sukurta ne Andarium."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首次启动需要较长时间。手机固件不是为Andarium制作的，可能完全无法启动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首次啟動需要較長時間。手機韌體不是為Andarium製作的，可能完全無法啟動。"
           }
         }
       }
@@ -18149,6 +20531,154 @@
         }
       }
     },
+    "The import needs %@ and %@ is free on this %@. Delete something and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The import needs %1$@ and %2$@ is free on this %3$@. Delete something and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La importación necesita %1$@ y en este %3$@ hay %2$@ libres. Elimina algo e inténtalo de nuevo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込みには%1$@が必要ですが、この%3$@の空き容量は%2$@です。何かを削除してからやり直してください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importuoti reikia %1$@, o šiame įrenginyje (%3$@) laisva %2$@. Ką nors ištrinkite ir bandykite dar kartą."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入需要%1$@，而此%3$@只有%2$@可用空间。请删除一些内容后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入需要%1$@，而這部%3$@只有%2$@可用空間。請刪除一些內容後再試一次。"
+          }
+        }
+      }
+    },
+    "The import needs %@ and %@ is free. Delete something and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The import needs %1$@ and %2$@ is free. Delete something and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La importación necesita %1$@ y hay %2$@ libres. Elimina algo e inténtalo de nuevo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込みには%1$@が必要ですが、空き容量は%2$@です。何かを削除してからやり直してください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importuoti reikia %1$@, o laisva %2$@. Ką nors ištrinkite ir bandykite dar kartą."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入需要%1$@，而可用空间只有%2$@。请删除一些内容后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入需要%1$@，而可用空間只有%2$@。請刪除一些內容後再試一次。"
+          }
+        }
+      }
+    },
+    "the kernel has written nothing yet" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el kernel aún no ha escrito nada"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カーネルからまだ何も出力されていません"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "branduolys dar nieko neišvedė"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内核还没有输出任何内容"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "核心還沒有輸出任何內容"
+          }
+        }
+      }
+    },
+    "The kernel stopped: %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El kernel se detuvo: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カーネルが停止しました：%@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branduolys sustojo: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内核已停止：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "核心已停止：%@"
+          }
+        }
+      }
+    },
     "The last attempt stopped: %@" : {
       "localizations" : {
         "es" : {
@@ -18173,6 +20703,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上次嘗試已停止：%@"
+          }
+        }
+      }
+    },
+    "the Linux kernel started, Android did not" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "se inició el kernel de Linux, pero no Android"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linuxカーネルは起動しましたが、Androidは起動していません"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux branduolys pasileido, o Android ne"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux内核已启动，Android没有启动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux核心已啟動，Android沒有啟動"
           }
         }
       }
@@ -18600,6 +21164,74 @@
         }
       }
     },
+    "The system could not be written to this device." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo escribir el sistema en este dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムをこのデバイスに書き込めませんでした。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistemos įrašyti į šį įrenginį nepavyko."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法将系统写入此设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法將系統寫入此裝置。"
+          }
+        }
+      }
+    },
+    "The system of this virtual machine is replaced." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se reemplazará el sistema de esta máquina virtual."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この仮想マシンのシステムが置き換えられます。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šios virtualiosios mašinos sistema bus pakeista."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虚拟机的系统会被替换。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虛擬機器的系統會被取代。"
+          }
+        }
+      }
+    },
     "The unfinished system image update ends." : {
       "comment" : "Added when restoring a snapshot ends the update that did not finish.",
       "localizations" : {
@@ -19019,6 +21651,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "虛擬機器正在建立錯誤報告。"
+          }
+        }
+      }
+    },
+    "The virtual machine is incomplete" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La máquina virtual está incompleta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仮想マシンが不完全です"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virtualioji mašina nepilna"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "虚拟机不完整"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "虛擬機器不完整"
           }
         }
       }
@@ -19471,6 +22137,40 @@
         }
       }
     },
+    "There is not enough space for both systems, so the old one is deleted first. If the import then fails, the virtual machine has no system until you import one." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay espacio para los dos sistemas, así que primero se elimina el antiguo. Si luego falla la importación, la máquina virtual se queda sin sistema hasta que importes uno."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "両方のシステムを置く空き容量がないため、先に古い方を削除します。その後読み込みに失敗すると、次に読み込むまで仮想マシンにはシステムがありません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abiem sistemoms vietos neužtenka, todėl senoji ištrinama pirma. Jei tada importuoti nepavyks, virtualioji mašina liks be sistemos, kol kurią nors importuosite."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空间不足以容纳两个系统，因此会先删除旧系统。如果随后导入失败，在你导入新系统之前，虚拟机将没有系统。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空間不足以容納兩個系統，因此會先刪除舊系統。如果隨後匯入失敗，在你匯入新系統之前，虛擬機器將沒有系統。"
+          }
+        }
+      }
+    },
     "There’s no virtual machine. Install the app in a new one to use this icon." : {
       "localizations" : {
         "es" : {
@@ -19495,6 +22195,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒有虛擬機器。在新虛擬機器中安裝該應用程式後即可使用此圖像。"
+          }
+        }
+      }
+    },
+    "These partitions are missing: %@. Some features may not work, or Android may not start." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faltan estas particiones: %@. Puede que algunas funciones no vayan o que Android no se inicie."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のパーティションがありません：%@。一部の機能が使えないか、Androidが起動しない可能性があります。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trūksta šių skaidinių: %@. Kai kurios funkcijos gali neveikti arba Android gali nepasileisti."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少以下分区：%@。某些功能可能无法使用，或者Android可能无法启动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缺少以下分割區：%@。某些功能可能無法使用，或者Android可能無法啟動。"
           }
         }
       }
@@ -19835,6 +22569,40 @@
         }
       }
     },
+    "This can take a few minutes for a large file, and longer if it is still in iCloud." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con un archivo grande puede tardar unos minutos, y más si todavía está en iCloud."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大きなファイルでは数分かかることがあります。まだiCloudにある場合はさらに時間がかかります。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didelį failą skaityti gali užtrukti kelias minutes, o ilgiau, jei jis dar iCloud."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大文件可能需要几分钟；如果文件仍在iCloud中，则需要更长时间。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大型檔案可能需要幾分鐘；如果檔案仍在iCloud中，則需要更長時間。"
+          }
+        }
+      }
+    },
     "This can take several minutes." : {
       "localizations" : {
         "es" : {
@@ -19891,58 +22659,36 @@
         }
       }
     },
-    "This copy of Andarium does not carry a system." : {
+    "This copy of Andarium does not carry the parts an imported system needs. Install Andarium again." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta copia de Andarium no incluye una imagen del sistema."
+            "value" : "Esta copia de Andarium no incluye las partes que necesita un sistema importado. Vuelve a instalar Andarium."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このAndariumにはシステムが含まれていません。"
+            "value" : "このAndariumには、読み込んだシステムに必要な部品が含まれていません。Andariumをもう一度インストールしてください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šioje Andarium kopijoje nėra importuotai sistemai reikalingų dalių. Įdiekite Andarium iš naujo."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此Andarium副本不含系统。"
+            "value" : "此Andarium副本不含导入的系统所需的部件。请重新安装Andarium。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此Andarium拷貝不含系統。"
-          }
-        }
-      }
-    },
-    "This copy of Andarium does not carry a usable system: %@" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta copia de Andarium no incluye una imagen del sistema utilizable: %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このAndariumには使用可能なシステムが含まれていません: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此Andarium副本不含可用的系统：%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此Andarium拷貝不含可用的系統：%@"
+            "value" : "此Andarium拷貝不含匯入的系統所需的元件。請重新安裝Andarium。"
           }
         }
       }
@@ -20231,6 +22977,182 @@
         }
       }
     },
+    "This file holds only the changes from one version to the next. Choose the full firmware (full OTA) instead." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo solo contiene los cambios de una versión a la siguiente. Elige el firmware completo (full OTA)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルには、あるバージョンから次のバージョンへの差分しか入っていません。完全なファームウェア（full OTA）を選んでください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šiame faile yra tik pakeitimai iš vienos versijos į kitą. Pasirinkite visą programinę įrangą (full OTA)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件只包含从一个版本到下一个版本的更改。请改选完整固件（full OTA）。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此檔案只包含從一個版本到下一個版本的變更。請改選完整韌體（full OTA）。"
+          }
+        }
+      }
+    },
+    "This file is encrypted, and Andarium cannot open it. Choose the decrypted firmware." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo está cifrado y Andarium no puede abrirlo. Elige el firmware descifrado."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルは暗号化されているため、Andariumでは開けません。暗号化が解除されたファームウェアを選んでください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šis failas užšifruotas, ir Andarium jo atverti negali. Pasirinkite iššifruotą programinę įrangą."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件已加密，Andarium无法打开。请选择已解密的固件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此檔案已加密，Andarium無法開啟。請選擇已解密的韌體。"
+          }
+        }
+      }
+    },
+    "This file is not a phone firmware that Andarium knows. Choose the whole file the phone’s maker offers: a ZIP, TGZ, TAR.MD5 or IMG file." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo no es un firmware de teléfono que Andarium conozca. Elige el archivo completo que ofrece el fabricante: ZIP, TGZ, TAR.MD5 o IMG."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルは、Andariumが対応しているスマートフォンのファームウェアではありません。メーカーが提供するZIP、TGZ、TAR.MD5、IMGのいずれかのファイルをそのまま選んでください。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šis failas nėra Andarium žinoma telefono programinė įranga. Pasirinkite visą gamintojo siūlomą failą: ZIP, TGZ, TAR.MD5 arba IMG."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件不是Andarium认识的手机固件。请选择手机厂商提供的完整文件：ZIP、TGZ、TAR.MD5或IMG文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此檔案不是Andarium認識的手機韌體。請選擇手機廠商提供的完整檔案：ZIP、TGZ、TAR.MD5或IMG檔案。"
+          }
+        }
+      }
+    },
+    "This firmware is made for Android API level %lld. Andarium is made for level %lld, so it may not start." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This firmware is made for Android API level %1$lld. Andarium is made for level %2$lld, so it may not start."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este firmware está hecho para el nivel de API de Android %1$lld. Andarium está hecho para el nivel %2$lld, así que puede que no se inicie."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファームウェアはAndroid APIレベル%1$lld用です。Andariumはレベル%2$lld用のため、起動しない可能性があります。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ši programinė įranga skirta Android API %1$lld lygiui. Andarium skirta %2$lld lygiui, todėl ji gali nepasileisti."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此固件适用于Android API级别%1$lld。Andarium适用于级别%2$lld，因此它可能无法启动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此韌體適用於Android API級別%1$lld。Andarium適用於級別%2$lld，因此它可能無法啟動。"
+          }
+        }
+      }
+    },
+    "This firmware uses something Andarium does not support yet." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este firmware usa algo que Andarium todavía no admite."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファームウェアは、Andariumがまだ対応していないものを使っています。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ši programinė įranga naudoja tai, ko Andarium dar nepalaiko."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此固件使用了Andarium尚不支持的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此韌體使用了Andarium尚未支援的內容。"
+          }
+        }
+      }
+    },
     "This isn’t an Android app that Andarium can open." : {
       "localizations" : {
         "es" : {
@@ -20311,6 +23233,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此系統映像檔中沒有供Android使用的螢幕閱讀器。"
+          }
+        }
+      }
+    },
+    "This virtual machine has no system now." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta máquina virtual no tiene sistema ahora."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この仮想マシンには現在システムがありません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ši virtualioji mašina dabar sistemos neturi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虚拟机现在没有系统。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此虛擬機器現在沒有系統。"
           }
         }
       }
@@ -20610,6 +23566,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再試行"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bandyti dar kartą"
           }
         },
         "zh-Hans" : {
@@ -21338,6 +24300,40 @@
         }
       }
     },
+    "Unknown" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desconocida"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不明"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nežinoma"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未知"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未知"
+          }
+        }
+      }
+    },
     "Up" : {
       "localizations" : {
         "es" : {
@@ -21874,6 +24870,40 @@
         }
       }
     },
+    "Warnings" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Advertencias"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Įspėjimai"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        }
+      }
+    },
     "What’s New" : {
       "localizations" : {
         "es" : {
@@ -22208,6 +25238,12 @@
             "value" : "“%1$@”はすでに%2$@にあります"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ jau yra vietoje „%2$@“"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22241,6 +25277,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%1$@”は“%2$@”にあります"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ yra „%2$@“"
           }
         },
         "zh-Hans" : {
@@ -22391,6 +25433,12 @@
             "value" : "次にAndariumを開くと“%1$@”が起動します。それまでは“%2$@”を使い続けます。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ pasileis kitą kartą atidarius Andarium. Iki tol Andarium naudoja „%2$@“."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22458,6 +25506,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "約%@"
+          }
+        }
+      }
+    },
+    "ZIP, TGZ, TAR.MD5 and IMG files work. If the firmware came as several files, choose them all together. The file stays where it is and is only read." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sirven los archivos ZIP, TGZ, TAR.MD5 e IMG. Si el firmware venía en varios archivos, elígelos todos a la vez. El archivo se queda donde está y solo se lee."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ZIP、TGZ、TAR.MD5、IMGファイルが使えます。ファームウェアが複数のファイルに分かれている場合は、まとめてすべて選んでください。ファイルは元の場所に残り、読み取るだけです。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tinka ZIP, TGZ, TAR.MD5 ir IMG failai. Jei programinę įrangą sudaro keli failai, pasirinkite juos visus kartu. Failas lieka savo vietoje ir yra tik skaitomas."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以使用ZIP、TGZ、TAR.MD5和IMG文件。如果固件由多个文件组成，请一次全部选中。文件保留在原处，仅供读取。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以使用ZIP、TGZ、TAR.MD5和IMG檔案。如果韌體由多個檔案組成，請一次全部選取。檔案保留在原處，僅供讀取。"
           }
         }
       }

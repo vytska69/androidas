@@ -8,12 +8,17 @@ in Shared/Feedback/SendFeedbackSheet.swift) present the copy-mode picker of
 Shared/CopyDocumentPicker.swift in every build
 (Andarium/README.md#configurations): Files hands over copies in the
 application's own temporary folder, so the guest never holds a security-scoped
-URL into someone else's storage. This reads the application's sources and
-fails when:
+URL into someone else's storage.
+
+One picker opens the originals: the firmware's (Shared/FirmwarePicker.swift). A
+phone's firmware has no room twice on many devices, the application alone reads
+it, and the guest never sees it. This reads the application's sources and fails
+when:
 
   - any source calls SwiftUI's fileImporter, which has no copy mode;
-  - a source other than CopyDocumentPicker.swift creates a document picker
-    without `asCopy: true`;
+  - a source other than CopyDocumentPicker.swift creates a document picker, but
+    for FirmwarePicker.swift, which creates one;
+  - a document picker is made without `asCopy: true`, but for that one;
   - CopyDocumentPicker.swift does not create its picker with `asCopy: true`, or
     does not define documentCopyPicker; or
   - one of the three call sites presents no documentCopyPicker.
@@ -39,9 +44,13 @@ CALL_SITES = (
     "Shared/Feedback/SendFeedbackSheet.swift",
 )
 PRESENTER = "Shared/CopyDocumentPicker.swift"
+# The one that opens the originals, and the one source that may present it.
+FIRMWARE_PICKER = "Shared/FirmwarePicker.swift"
+FIRMWARE_SHEET = "Shared/FirmwareSheet.swift"
 
 IN_PLACE_IMPORTER = re.compile(r"\bfileImporter\s*\(")
 DOCUMENT_PICKER = re.compile(r"\bUIDocumentPickerViewController(?:\s*\.\s*init)?\s*\(")
+FIRMWARE_PICKER_CALL = re.compile(r"\bFirmwarePicker\s*\(")
 COPY_PICKER_CALL = re.compile(r"\.\s*documentCopyPicker\s*\(")
 COPY_PICKER_DEFINITION = re.compile(r"\bfunc\s+documentCopyPicker\s*\(")
 AS_COPY = re.compile(r"\basCopy\s*:\s*true\b")
@@ -127,7 +136,16 @@ def problems(sources: dict[str, str]) -> list[str]:
                 f"{name}:{line_of(text, match.start())}: fileImporter opens the files in "
                 "place; present documentCopyPicker (Shared/CopyDocumentPicker.swift)"
             )
-        for match in DOCUMENT_PICKER.finditer(text):
+        if name != FIRMWARE_SHEET:
+            for match in FIRMWARE_PICKER_CALL.finditer(text):
+                found.append(
+                    f"{name}:{line_of(text, match.start())}: the firmware picker opens the files in "
+                    f"place; only {FIRMWARE_SHEET} presents it"
+                )
+        pickers = list(DOCUMENT_PICKER.finditer(text))
+        if name == FIRMWARE_PICKER and len(pickers) == 1:
+            continue
+        for match in pickers:
             arguments = call_arguments(text, match.end() - 1)
             if not AS_COPY.search(arguments):
                 found.append(
