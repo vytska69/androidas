@@ -1,3 +1,7 @@
+> [!NOTE]
+> This is a modified version of [imxieyi/Kernarium](https://github.com/imxieyi/Kernarium), started from its release Andarium 1.3. Its author neither made nor supports it.
+> The aim is to start other Android systems than the bundled one. [`ipa.yml`](.github/workflows/ipa.yml) builds the application on GitHub's Mac.
+
 Kernarium
 ===
 

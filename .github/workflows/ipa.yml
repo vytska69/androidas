@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Builds the application for iPhone and iPad on GitHub's Mac, without a
+# signing identity, and publishes it as the rolling release "ipa-latest".
+# The kernel, the Android system and its ahead-of-time code are the accepted
+# prebuilt ones of the upstream release named below, checked by SHA-256.
+name: IPA
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM: https://github.com/imxieyi/Kernarium/releases/download/andarium-1.3
+  KERNEL: android-6.18-arm64-4k-20261213-k61867r2-android-arm64
+  KERNEL_SHA256: d1f2a03df395d528777b5b27108cddfade53f17ffc939dbb902a1aac9a0b0eee
+  SYSTEM: lineage24-mainline6.18-4k-20261214-los24-r39
+  SYSTEM_SHA256: a582da30c0959f20a898adb488bb3ec63cd4c6ead4516b1ee4e8b30dbd9e483d
+  AOT_SHA256: db2fe32e7d048d72fcbe4980aa557b2ada9e11ccc1563634557d0f972cd92c74
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 300
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tools
+        run: |
+          sw_vers; xcodebuild -version; df -h / | tail -1; sysctl -n hw.ncpu hw.memsize
+          brew list --formula > "$RUNNER_TEMP/have"
+          for f in autoconf automake libtool bison flex pkgconf ninja rsync; do
+            grep -qx "$f" "$RUNNER_TEMP/have" || brew install --quiet "$f"
+          done
+          python3 -m venv .build/gpu-tools-venv
+          .build/gpu-tools-venv/bin/pip install --quiet meson mako packaging pyyaml
+          echo "$PWD/.build/gpu-tools-venv/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+
+      # The two prefixes take long to build and change only with their recipes.
+      - name: Restore the libraries
+        id: libraries
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/dependencies
+          key: ios-libraries-1-${{ hashFiles('dependencies/**') }}
+
+      - name: Build the libraries
+        if: steps.libraries.outputs.cache-hit != 'true'
+        run: |
+          jobs=$(sysctl -n hw.ncpu)
+          dependencies/prepare.sh --product ios-network
+          dependencies/build-ios-network.sh --platform ios --jobs "$jobs"
+          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+          dependencies/build-apple-gpu.sh --platform ios --jobs "$jobs"
+
+      - name: Save the libraries
+        if: steps.libraries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/dependencies
+          key: ios-libraries-1-${{ hashFiles('dependencies/**') }}
+
+      - name: Prebuilt kernel and Android
+        run: |
+          mkdir -p .build/kernel/artifacts "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
+          fetch() {
+            curl -fsSL --retry 5 -o "$RUNNER_TEMP/$1" "$UPSTREAM/$1"
+            echo "$2  $RUNNER_TEMP/$1" | shasum -a 256 -c -
+          }
+          fetch "$KERNEL.tar.gz" "$KERNEL_SHA256"
+          fetch "$SYSTEM.tar.gz" "$SYSTEM_SHA256"
+          fetch "$SYSTEM-aot.tar.gz" "$AOT_SHA256"
+          tar -xzf "$RUNNER_TEMP/$KERNEL.tar.gz" -C .build/kernel/artifacts
+          tar -xzf "$RUNNER_TEMP/$SYSTEM.tar.gz" -C "$RUNNER_TEMP/system"
+          tar -xzf "$RUNNER_TEMP/$SYSTEM-aot.tar.gz" -C "$RUNNER_TEMP/aot"
+          rm "$RUNNER_TEMP"/*.tar.gz
+          ls .build/kernel/artifacts "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
+          # Each archive holds one directory.
+          python3 -B android/lineage-24/tools/install-release.py \
+            --source "$(echo "$RUNNER_TEMP"/system/*)" --aot-artifact "$(echo "$RUNNER_TEMP"/aot/*)"
+          rm -rf "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
+          Andarium/scripts/stage-system-image.py
+
+      - name: Runtime
+        run: |
+          cmake --preset kernarium-ios-device-android
+          cmake --build --preset kernarium-ios-device-android
+          Kernarium/scripts/package-ios-frameworks.sh --runtimes android
+
+      - name: Application
+        run: |
+          set -o pipefail
+          xcodebuild -project Andarium/Andarium.xcodeproj -scheme Andarium -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath .build/derived \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build \
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*entitle|BUILD|^\*\*" || {
+              tail -80 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+
+      # AltStore signs again with the person's own account. It reads from the
+      # ad-hoc signature which entitlements the application asks for.
+      - name: Package
+        run: |
+          app=.build/derived/Build/Products/Release-iphoneos/Andarium.app
+          mkdir -p out/Payload
+          cp -R "$app" out/Payload/
+          find out/Payload/Andarium.app/Frameworks -maxdepth 1 -name '*.framework' -exec codesign -f -s - {} \;
+          codesign -f -s - --entitlements Andarium/Config/Andarium.entitlements out/Payload/Andarium.app
+          codesign --verify --deep --strict out/Payload/Andarium.app
+          codesign -d --entitlements - out/Payload/Andarium.app
+          plutil -p out/Payload/Andarium.app/Info.plist | grep -E "CFBundle(Identifier|DisplayName|Version|ShortVersionString)|MinimumOSVersion"
+          ls out/Payload/Andarium.app/Frameworks
+          (cd out && zip -qry -1 Androidas.ipa Payload && rm -rf Payload && ls -l && shasum -a 256 Androidas.ipa)
+
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          Android on iPhone and iPad (iOS 26, A14 or later). Not signed: install it with AltStore.
+          A modified version of [Andarium](https://github.com/imxieyi/Kernarium) by imxieyi, not made or supported by its author.
+          Build $GITHUB_RUN_NUMBER, source code: commit $GITHUB_SHA of this repository (GPL-2.0-or-later).
+          EOF
+          gh release view ipa-latest >/dev/null 2>&1 ||
+            gh release create ipa-latest --title "Newest build" --notes "Being built"
+          gh release upload ipa-latest out/Androidas.ipa --clobber
+          gh release edit ipa-latest --notes-file "$RUNNER_TEMP/notes.md"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/ipa-latest" -f sha="$GITHUB_SHA" -F force=true --jq .ref
