@@ -1,0 +1,253 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Boots the UNCHANGED Android system of the upstream release in the iOS
+# Simulator on GitHub's Mac and keeps the logs and screenshots.
+#
+# Why the Simulator and not uml-darwin-android17: the macOS launcher renders
+# with KosmicKrisp, which needs Metal 4, and a hosted Mac is a virtual machine
+# whose GPU was reported without it (the "Metal" step prints the answer).
+# The Simulator runtime renders on the CPU (llvmpipe and lavapipe).
+# The automation runtime is used because only it can switch adb's
+# authorization prompt off (KERNARIUM_ANDROID_ADB_AUTH=0, loopback only).
+#
+name: Boot test
+
+on:
+  workflow_dispatch:
+    inputs:
+      memory_mib:
+        description: Guest memory in MiB (at least 1536, a multiple of 64)
+        default: '2048'
+      cpus:
+        description: Guest processors
+        default: '3'
+      boot_minutes:
+        description: Minutes to wait for sys.boot_completed
+        default: '40'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: boot-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UPSTREAM: https://github.com/imxieyi/Kernarium/releases/download/andarium-1.3
+  KERNEL: android-6.18-arm64-4k-20261213-k61867r2-android-arm64
+  KERNEL_SHA256: d1f2a03df395d528777b5b27108cddfade53f17ffc939dbb902a1aac9a0b0eee
+  SYSTEM: lineage24-mainline6.18-4k-20261214-los24-r39
+  SYSTEM_SHA256: a582da30c0959f20a898adb488bb3ec63cd4c6ead4516b1ee4e8b30dbd9e483d
+  AOT_SHA256: db2fe32e7d048d72fcbe4980aa557b2ada9e11ccc1563634557d0f972cd92c74
+  SIMULATOR: iPad Pro 11-inch (M5)
+  ADB_PORT: '15555'
+
+jobs:
+  boot:
+    runs-on: xcode-27
+    timeout-minutes: 300
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Metal
+        continue-on-error: true
+        run: |
+          cat > "$RUNNER_TEMP/metal.swift" <<'SWIFT'
+          import Metal
+          let d = MTLCreateSystemDefaultDevice()
+          print("device:", d?.name ?? "none", "metal4:", d?.supportsFamily(.metal4) ?? false)
+          SWIFT
+          xcrun --sdk macosx swiftc -o "$RUNNER_TEMP/metal" "$RUNNER_TEMP/metal.swift"
+          "$RUNNER_TEMP/metal"
+
+      - name: Tools
+        run: |
+          sw_vers; xcodebuild -version; df -h / /System/Volumes/Data; sysctl hw.ncpu hw.memsize
+          brew list --formula > "$RUNNER_TEMP/have"
+          for f in autoconf automake libtool pkgconf ninja rsync; do
+            grep -qx "$f" "$RUNNER_TEMP/have" || brew install --quiet "$f"
+          done
+          python3 -m venv .build/gpu-tools-venv
+          .build/gpu-tools-venv/bin/pip install --quiet meson mako packaging pyyaml
+          echo "$PWD/.build/gpu-tools-venv/bin" >> "$GITHUB_PATH"
+          echo "$HOME/Library/Android/sdk/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Restore the network libraries
+        id: network
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/dependencies/ios-simulator-arm64/network
+          key: sim-network-1-${{ hashFiles('dependencies/**') }}
+      - name: Build the network libraries
+        if: steps.network.outputs.cache-hit != 'true'
+        run: |
+          dependencies/prepare.sh --product ios-network
+          dependencies/build-ios-network.sh --platform ios-simulator --jobs "$(sysctl -n hw.ncpu)"
+      - name: Save the network libraries
+        if: steps.network.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/dependencies/ios-simulator-arm64/network
+          key: sim-network-1-${{ hashFiles('dependencies/**') }}
+
+      # Mesa's software renderers; builds LLVM first, so the first run is long.
+      - name: Restore the graphics libraries
+        id: gpu
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
+          key: sim-gpu-1-${{ hashFiles('dependencies/**') }}
+      - name: Build the graphics libraries
+        if: steps.gpu.outputs.cache-hit != 'true'
+        run: |
+          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+          dependencies/prepare.sh --archive-manifest dependencies/llvm/archives.tsv
+          dependencies/build-apple-gpu.sh --platform ios-simulator --jobs "$(sysctl -n hw.ncpu)"
+      - name: Save the graphics libraries
+        if: steps.gpu.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-simulator-arm64
+          key: sim-gpu-1-${{ hashFiles('dependencies/**') }}
+
+      - name: Prebuilt kernel and Android
+        run: |
+          mkdir -p .build/kernel/artifacts "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
+          fetch() {
+            curl -fsSL --retry 5 -o "$RUNNER_TEMP/$1" "$UPSTREAM/$1"
+            echo "$2  $RUNNER_TEMP/$1" | shasum -a 256 -c -
+          }
+          fetch "$KERNEL.tar.gz" "$KERNEL_SHA256"
+          fetch "$SYSTEM.tar.gz" "$SYSTEM_SHA256"
+          fetch "$SYSTEM-aot.tar.gz" "$AOT_SHA256"
+          tar -xzf "$RUNNER_TEMP/$KERNEL.tar.gz" -C .build/kernel/artifacts
+          tar -xzf "$RUNNER_TEMP/$SYSTEM.tar.gz" -C "$RUNNER_TEMP/system"
+          tar -xzf "$RUNNER_TEMP/$SYSTEM-aot.tar.gz" -C "$RUNNER_TEMP/aot"
+          rm "$RUNNER_TEMP"/*.tar.gz
+          python3 -B android/lineage-24/tools/install-release.py \
+            --source "$(echo "$RUNNER_TEMP"/system/*)" --aot-artifact "$(echo "$RUNNER_TEMP"/aot/*)"
+          rm -rf "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
+          Andarium/scripts/stage-system-image.py
+
+      - name: Runtime
+        run: |
+          cmake --preset kernarium-ios-simulator-android-automation
+          cmake --build --preset kernarium-ios-simulator-android-automation
+          Kernarium/scripts/package-ios-frameworks.sh --sdk simulator --runtimes android --android-automation
+
+      # Signed to run locally (the default): the Simulator's keychain needs it.
+      - name: Application
+        run: |
+          set -o pipefail
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, os, sys
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              if runtime.endswith("iOS-27-2"):
+                  for d in devices:
+                      if d["name"] == os.environ["SIMULATOR"]:
+                          print(d["udid"]); sys.exit()
+          sys.exit("no such Simulator device")')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcodebuild -project Andarium/Andarium.xcodeproj -scheme Andarium -configuration Debug \
+            -destination "platform=iOS Simulator,id=$udid" -derivedDataPath .build/derived build \
+            > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || {
+              grep -E "error:|BUILD" "$RUNNER_TEMP/xcodebuild.log" | tail -40
+              tail -60 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          df -h /System/Volumes/Data
+
+      - name: Boot Android
+        env:
+          MEMORY_MIB: ${{ inputs.memory_mib }}
+          CPUS: ${{ inputs.cpus }}
+          BOOT_MINUTES: ${{ inputs.boot_minutes }}
+        run: |
+          mkdir -p out
+          app=.build/derived/Build/Products/Debug-iphonesimulator/Andarium.app
+          bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
+          echo "BUNDLE=$bundle" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl install "$UDID" "$app"
+          # simctl hands SIMCTL_CHILD_* to the application without the prefix.
+          export SIMCTL_CHILD_ANDARIUM_START=normal
+          export SIMCTL_CHILD_ANDARIUM_GUEST_INSTANCE=ci-boot
+          export SIMCTL_CHILD_ANDARIUM_JIT=0
+          export SIMCTL_CHILD_ANDARIUM_HAPTICS=0
+          export SIMCTL_CHILD_KERNARIUM_EXECUTION_ENGINE=gadgets
+          export SIMCTL_CHILD_KERNARIUM_VCPU_COUNT="$CPUS"
+          export SIMCTL_CHILD_KERNARIUM_GUEST_MEMORY_MIB="$MEMORY_MIB"
+          export SIMCTL_CHILD_KERNARIUM_AUDIO_OUTPUT=null
+          export SIMCTL_CHILD_KERNARIUM_ANDROID_ADB_AUTH=0
+          export SIMCTL_CHILD_KERNARIUM_HOST_FORWARD="tcp:127.0.0.1:$ADB_PORT-5555"
+          start=$SECONDS
+          nohup xcrun simctl launch --console "$UDID" "$bundle" > out/console.log 2>&1 < /dev/null &
+          serial=127.0.0.1:$ADB_PORT
+          # macOS has no timeout(1).
+          limited() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          logcat=
+          connected=
+          booted=
+          next_shot=0
+          while [ $((SECONDS - start)) -lt $((BOOT_MINUTES * 60)) ]; do
+            limited 10 adb connect "$serial" > /dev/null 2>&1 || true
+            if [ "$(limited 10 adb -s "$serial" get-state 2>/dev/null || true)" = device ]; then
+              [ -n "$connected" ] || { connected=$((SECONDS - start)); echo "adb after $connected s"; }
+              if [ -z "$logcat" ] || ! kill -0 "$logcat" 2>/dev/null; then
+                nohup adb -s "$serial" logcat -b all -v threadtime >> out/logcat.txt 2>&1 < /dev/null &
+                logcat=$!
+              fi
+              if [ "$(limited 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then
+                booted=$((SECONDS - start)); break
+              fi
+            fi
+            if [ "$SECONDS" -ge "$next_shot" ]; then
+              next_shot=$((SECONDS + 60))
+              limited 30 xcrun simctl io "$UDID" screenshot "out/screen-$((SECONDS - start)).png" > /dev/null 2>&1 || true
+              { echo "== $((SECONDS - start)) s"; sysctl vm.swapusage; memory_pressure -Q; } >> out/host-memory.txt 2>&1 || true
+            fi
+            if grep -aqE "runtime returned|Kernel panic" out/console.log; then
+              echo "the guest ended or panicked"; break
+            fi
+            sleep 5
+          done
+          printf 'adb_seconds=%s\nboot_completed_seconds=%s\n' "$connected" "$booted" | tee out/result.txt
+          cat out/result.txt >> "$GITHUB_STEP_SUMMARY"
+          [ -n "$booted" ]
+
+      - name: Collect
+        if: always() && env.UDID != ''
+        run: |
+          mkdir -p out
+          serial=127.0.0.1:$ADB_PORT
+          limited() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          xcrun simctl io "$UDID" screenshot out/simulator-final.png || true
+          sh_() { limited 120 adb -s "$serial" shell "$@"; }
+          if [ "$(limited 10 adb -s "$serial" get-state 2>/dev/null || true)" = device ]; then
+            limited 60 adb -s "$serial" exec-out screencap -p > out/android-final.png || true
+            sh_ getprop > out/getprop.txt || true
+            sh_ ps -A > out/ps.txt || true
+            sh_ cat /proc/mounts > out/mounts.txt || true
+            sh_ dumpsys SurfaceFlinger > out/surfaceflinger.txt || true
+            limited 120 adb -s "$serial" logcat -b all -d -v threadtime > out/logcat-final.txt || true
+          fi
+          log show --last 60m --predicate 'process == "Andarium"' --style compact > out/host-app.log 2>/dev/null || true
+          cp ~/Library/Logs/DiagnosticReports/*ndarium* out/ 2>/dev/null || true
+          cp "$RUNNER_TEMP/xcodebuild.log" out/ 2>/dev/null || true
+          tail -60 out/console.log || true
+          df -h /System/Volumes/Data
+          [ -z "${BUNDLE:-}" ] || xcrun simctl terminate "$UDID" "$BUNDLE" || true
+          xcrun simctl shutdown "$UDID" || true
+
+      # On a public repository anyone signed in can download this.
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-${{ github.run_number }}
+          path: out
+          retention-days: 7
+          if-no-files-found: warn
