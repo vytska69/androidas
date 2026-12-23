@@ -38,42 +38,54 @@ jobs:
         with:
           fetch-depth: 0
 
+      # bison and flex stay Apple's: build-apple-gpu.sh adapts Mesa to them, and does not when it sees a newer bison.
       - name: Tools
         run: |
           sw_vers; xcodebuild -version; df -h / | tail -1; sysctl -n hw.ncpu hw.memsize
           brew list --formula > "$RUNNER_TEMP/have"
-          for f in autoconf automake libtool bison flex pkgconf ninja rsync; do
+          for f in autoconf automake libtool pkgconf ninja rsync; do
             grep -qx "$f" "$RUNNER_TEMP/have" || brew install --quiet "$f"
           done
           python3 -m venv .build/gpu-tools-venv
           .build/gpu-tools-venv/bin/pip install --quiet meson mako packaging pyyaml
           echo "$PWD/.build/gpu-tools-venv/bin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
 
-      # The two prefixes take long to build and change only with their recipes.
-      - name: Restore the libraries
-        id: libraries
+      # The libraries take long to build and change only with their recipes; each is kept as soon as it is ready.
+      - name: Restore the network libraries
+        id: network
         uses: actions/cache/restore@v4
         with:
-          path: .build/dependencies
-          key: ios-libraries-1-${{ hashFiles('dependencies/**') }}
-
-      - name: Build the libraries
-        if: steps.libraries.outputs.cache-hit != 'true'
+          path: .build/dependencies/ios-device-arm64/network
+          key: network-1-${{ hashFiles('dependencies/**') }}
+      - name: Build the network libraries
+        if: steps.network.outputs.cache-hit != 'true'
         run: |
-          jobs=$(sysctl -n hw.ncpu)
           dependencies/prepare.sh --product ios-network
-          dependencies/build-ios-network.sh --platform ios --jobs "$jobs"
-          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
-          dependencies/build-apple-gpu.sh --platform ios --jobs "$jobs"
-
-      - name: Save the libraries
-        if: steps.libraries.outputs.cache-hit != 'true'
+          dependencies/build-ios-network.sh --platform ios --jobs "$(sysctl -n hw.ncpu)"
+      - name: Save the network libraries
+        if: steps.network.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: .build/dependencies
-          key: ios-libraries-1-${{ hashFiles('dependencies/**') }}
+          path: .build/dependencies/ios-device-arm64/network
+          key: network-1-${{ hashFiles('dependencies/**') }}
+
+      - name: Restore the graphics libraries
+        id: gpu
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
+          key: gpu-1-${{ hashFiles('dependencies/**') }}
+      - name: Build the graphics libraries
+        if: steps.gpu.outputs.cache-hit != 'true'
+        run: |
+          dependencies/prepare.sh --product apple-gpu-vulkan-experiment
+          dependencies/build-apple-gpu.sh --platform ios --jobs "$(sysctl -n hw.ncpu)"
+      - name: Save the graphics libraries
+        if: steps.gpu.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .build/dependencies/apple-gpu-vulkan-experiment/ios-device-arm64
+          key: gpu-1-${{ hashFiles('dependencies/**') }}
 
       - name: Prebuilt kernel and Android
         run: |
