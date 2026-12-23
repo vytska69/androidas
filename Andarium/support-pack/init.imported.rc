@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# What an imported Android needs beyond the vendor partition of the release:
+# the host's interfaces that the release has in its own system.
+
+# A stock adbd knows no host key on the kernel command line, and nobody can
+# answer its "Allow USB debugging" prompt before a screen reader runs. The host
+# application passes the public key it keeps for this virtual machine at every
+# start; without one nothing is written, and adbd keeps asking for every other
+# key. The system's own script has made the directory by now. The framework reads
+# the file into its key store and writes it again with the keys a person allowed.
+on post-fs-data && property:ro.boot.kernarium.adb_key=*
+    write /data/misc/adb/adb_keys ${ro.boot.kernarium.adb_key}
+    chown system shell /data/misc/adb/adb_keys
+    chmod 0640 /data/misc/adb/adb_keys
+
+# The release's adbd reports a connected host, which keeps Android from
+# suspending while the network cannot wake it. A stock adbd reports nothing.
+on property:sys.boot_completed=1 && property:ro.boot.kernarium.adb_key=*
+    start suspend_blocker
+
+# Xiaomi's own fstab lays the partition mi_ext over product, system and
+# system_ext like this. A directory that is missing on either side fails its own
+# mount and nothing else, so this does nothing on another system.
+on fs
+    mount overlay overlay /system/app ro lowerdir=/product/pangu/system/app:/system/app,userxattr
+    mount overlay overlay /system/priv-app ro lowerdir=/product/pangu/system/priv-app:/system/priv-app,userxattr
+    mount overlay overlay /system/framework ro lowerdir=/product/pangu/system/framework:/system/framework,userxattr
+    mount overlay overlay /system/etc/permissions ro lowerdir=/product/pangu/system/etc/permissions:/system/etc/permissions,userxattr
+    mount overlay overlay /product/overlay ro lowerdir=/mnt/vendor/mi_ext/product/overlay:/product/overlay,userxattr
+    mount overlay overlay /product/app ro lowerdir=/mnt/vendor/mi_ext/product/app:/product/app,userxattr
+    mount overlay overlay /product/priv-app ro lowerdir=/mnt/vendor/mi_ext/product/priv-app:/product/priv-app,userxattr
+    mount overlay overlay /product/lib ro lowerdir=/mnt/vendor/mi_ext/product/lib:/product/lib,userxattr
+    mount overlay overlay /product/lib64 ro lowerdir=/mnt/vendor/mi_ext/product/lib64:/product/lib64,userxattr
+    mount overlay overlay /product/bin ro lowerdir=/mnt/vendor/mi_ext/product/bin:/product/bin,userxattr
+    mount overlay overlay /product/framework ro lowerdir=/mnt/vendor/mi_ext/product/framework:/product/framework,userxattr
+    mount overlay overlay /product/media ro lowerdir=/mnt/vendor/mi_ext/product/media:/product/media,userxattr
+    mount overlay overlay /product/opcust ro lowerdir=/mnt/vendor/mi_ext/product/opcust:/product/opcust,userxattr
+    mount overlay overlay /product/data-app ro lowerdir=/mnt/vendor/mi_ext/product/data-app:/product/data-app,userxattr
+    mount overlay overlay /product/usr ro lowerdir=/mnt/vendor/mi_ext/product/usr:/product/usr,userxattr
+    mount overlay overlay /product/etc/sysconfig ro lowerdir=/mnt/vendor/mi_ext/product/etc/sysconfig:/product/etc/sysconfig,userxattr
+    mount overlay overlay /product/etc/permissions ro lowerdir=/mnt/vendor/mi_ext/product/etc/permissions:/product/etc/permissions,userxattr
+    mount overlay overlay /product/etc/precust_theme ro lowerdir=/mnt/vendor/mi_ext/product/etc/precust_theme:/product/etc/precust_theme,userxattr
+    mount overlay overlay /product/etc/preferred-apps ro lowerdir=/mnt/vendor/mi_ext/product/etc/preferred-apps:/product/etc/preferred-apps,userxattr
+    mount overlay overlay /product/etc/security ro lowerdir=/mnt/vendor/mi_ext/product/etc/security:/product/etc/security,userxattr
+    mount overlay overlay /system/app ro lowerdir=/mnt/vendor/mi_ext/system/app:/system/app,userxattr
+    mount overlay overlay /system/priv-app ro lowerdir=/mnt/vendor/mi_ext/system/priv-app:/system/priv-app,userxattr
+    mount overlay overlay /system/etc/sysconfig ro lowerdir=/mnt/vendor/mi_ext/system/etc/sysconfig:/system/etc/sysconfig,userxattr
+    mount overlay overlay /system/etc/permissions ro lowerdir=/mnt/vendor/mi_ext/system/etc/permissions:/system/etc/permissions,userxattr
+    mount overlay overlay /system_ext/etc/permissions ro lowerdir=/mnt/vendor/mi_ext/system_ext/etc/permissions:/system_ext/etc/permissions,userxattr

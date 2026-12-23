@@ -49,6 +49,10 @@ import application_executable  # noqa: E402
 sys.path.insert(0, str(REPOSITORY / "Andarium/scripts"))
 import acknowledgements as generator  # noqa: E402
 
+# The synthetic release of the support pack's own tests, and the pack's script.
+sys.path.insert(0, str(REPOSITORY / "tests/tooling/andarium"))
+import test_make_support_pack as packs  # noqa: E402
+
 
 RELEASE_ID = "20261201-los24-r99"
 # The system partition digest the staged layout states, which the AOT blob of
@@ -430,6 +434,22 @@ class Fixture:
         (framework / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": FRAMEWORK}))
         self.write_info(app)
         return app
+
+    def support(self) -> Path:
+        """An application without an Android system: the accepted release, installed with real
+        partitions, the pack made of it, and the pack in the application in place of the system."""
+        directory = (
+            self.repo / ".build/android/releases" / f"lineage24-mainline6.18-4k-{RELEASE_ID}"
+        )
+        packs.make_release(directory, manifest=self.manifest())
+        pack = self.repo / ".build/andarium-support"
+        shutil.rmtree(pack, ignore_errors=True)
+        pack.mkdir(parents=True)
+        packs.packer.make(directory, pack)
+        for name in ("andarium-system", "andarium-support"):
+            shutil.rmtree(self.app / name, ignore_errors=True)
+        shutil.copytree(pack, self.app / "andarium-support")
+        return directory
 
     @staticmethod
     def write_info(app: Path, **info: object) -> None:
@@ -1513,6 +1533,28 @@ class AotTests(unittest.TestCase):
         self.passes(result)
         self.assertIn("the packaged AOT blob is made from the packaged system", result.stdout)
 
+    def test_without_a_system_the_blob_is_compared_with_the_installed_release(self) -> None:
+        self.accept("yes")
+        self.package_aot()
+        shutil.rmtree(self.fixture.app / "andarium-system")
+        arguments = [sys.executable, "-B", str(SCRIPT), "--repository", str(self.repo)] + [
+            "--aot",
+            "--app",
+            str(self.fixture.app),
+        ]
+        result = subprocess.run(arguments, check=False, capture_output=True, text=True, timeout=120)
+        self.passes(result)
+        self.assertIn("made from the installed accepted release", result.stdout)
+        manifest = (
+            self.repo
+            / ".build/android/releases"
+            / f"lineage24-mainline6.18-4k-{RELEASE_ID}"
+            / "release-manifest.json"
+        )
+        manifest.write_text(manifest.read_text() + "\n")
+        result = subprocess.run(arguments, check=False, capture_output=True, text=True, timeout=120)
+        self.fails(result, "was not made from the installed accepted release")
+
     def test_a_staged_proof_is_compared_by_both_manifests_it_is_named_by(self) -> None:
         # A proof is refused in an archive in any case; the blob comparison is the
         # launcher's, so a proof is named as the launcher names it: by the manifest
@@ -2114,6 +2156,71 @@ def build_phase(name: str, project_file: Path = PROJECT) -> dict:
     return found[0]
 
 
+class SupportTests(unittest.TestCase):
+    """--android-support: the application carries the accepted release's support pack and no system."""
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.fixture = Fixture(self.root)
+        self.release = self.fixture.support()
+
+    def run_check(self, app: bool = True, decision: str | None = None):
+        environment = {
+            key: value for key, value in os.environ.items() if key != "PENDING_INPUTS_DECISION"
+        }
+        if decision is not None:
+            environment["PENDING_INPUTS_DECISION"] = decision
+        command = [sys.executable, "-B", str(SCRIPT), "--repository", str(self.fixture.repo)]
+        command += ["--android-support", *(["--app", str(self.fixture.app)] if app else [])]
+        return subprocess.run(
+            command,
+            env=environment,
+            check=False,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+    def fails(self, result, *needles: str) -> None:
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        for needle in needles:
+            self.assertIn(needle, result.stderr)
+
+    def test_the_accepted_releases_pack_passes(self) -> None:
+        for app in (True, False):
+            result = self.run_check(app)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_an_application_with_a_system_fails(self) -> None:
+        (self.fixture.app / "andarium-system").mkdir()
+        self.fails(self.run_check(), "the application carries an Android system")
+
+    def test_a_staged_pack_that_is_not_the_releases_fails(self) -> None:
+        with (self.fixture.repo / ".build/andarium-support/vendor.img").open("ab") as image:
+            image.write(b"more")
+        self.fails(self.run_check(), "the staged support pack is not the one", "vendor.img")
+        shutil.rmtree(self.fixture.repo / ".build/andarium-support")
+        self.fails(self.run_check(), "the staged support pack is not the one", "make-support-pack")
+
+    def test_a_packaged_pack_that_is_not_the_staged_one_fails(self) -> None:
+        packaged = self.fixture.app / "andarium-support"
+        (packaged / "odm.img").unlink()
+        self.fails(self.run_check(), "the packaged support pack is not the staged one", "odm.img")
+        shutil.rmtree(packaged)
+        self.fails(self.run_check(), "the packaged support pack is unreadable")
+
+    def test_a_release_that_is_not_installed_fails(self) -> None:
+        shutil.rmtree(self.release)
+        self.fails(self.run_check(), "is not installed here")
+
+    def test_a_changed_release_input_waits_for_a_decision(self) -> None:
+        write(self.fixture.repo, "android/lineage-24/overlay/product.mk", "PRODUCT=2\n")
+        commit(self.fixture.repo, "change an input")
+        self.fails(self.run_check(), "is behind this commit")
+        self.assertEqual(self.run_check(decision=RELEASE_ID).returncode, 0)
+
+
 class BuildPhaseTests(unittest.TestCase):
     """An archive of Release or AltStore runs the check; no other build does."""
 
@@ -2132,6 +2239,11 @@ class BuildPhaseTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         script = build_phase("Check embedded artifacts")["script"]
         self.script = script if isinstance(script, str) else "\n".join(script)
+
+    def fixture(self) -> Fixture:
+        fixture = Fixture(self.root)
+        fixture.support()
+        return fixture
 
     def run_phase(self, configuration: str, action: str, fixture: Fixture):
         # The phase's own text, with the checker named by path and the
@@ -2161,7 +2273,7 @@ class BuildPhaseTests(unittest.TestCase):
 
     def test_the_phase_checks_the_app_for_the_accepted_release_and_kernel(self) -> None:
         self.assertIn("--app", self.script)
-        self.assertIn("--android-release", self.script)
+        self.assertIn("--android-support", self.script)
         self.assertIn("--kernel android", self.script)
         self.assertIn("--aot", self.script)
         # And that its Acknowledgements are those of the accepted AOT artifact.
@@ -2169,48 +2281,28 @@ class BuildPhaseTests(unittest.TestCase):
         # And that the application carries no AOT diagnostics build.
         self.assertIn("check-no-aot-diagnostics.py", self.script)
 
-    def test_a_staged_unsigned_proof_stops_a_release_archive_only(self) -> None:
-        fixture = Fixture(self.root)
-        staged = fixture.stage()
-        (staged / "release-manifest.json").write_text(json.dumps(fixture.proof_manifest()))
-        fixture.app = fixture.package()
-        self.assert_only_a_release_archive_refuses(fixture)
-
-    def test_a_proof_the_staging_script_stages_stops_the_same_build(self) -> None:
-        # The staging script's own output, not a manifest written to look like it.
-        import test_stage_system_image as staging
-
-        fixture = Fixture(self.root)
-        shutil.rmtree(fixture.repo / ".build/andarium-system")
-        proof = staging.make_proof(self.root / "proofs")
-        checkout = staging.make_checkout(self.root / "checkout")
-        result = staging.run_script(
-            checkout.script,
-            "--release",
-            str(proof),
-            "--unsigned-proof",
-            "--output",
-            str(fixture.repo / ".build/andarium-system"),
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        fixture.app = fixture.package()
-        self.assert_only_a_release_archive_refuses(fixture)
-
-    def assert_only_a_release_archive_refuses(self, fixture: Fixture) -> None:
+    def test_an_android_system_in_the_application_stops_a_release_archive_only(self) -> None:
+        fixture = self.fixture()
+        shutil.copytree(fixture.repo / ".build/andarium-system", fixture.app / "andarium-system")
         for build in self.BUILDS:
             with self.subTest(build):
                 result = self.run_phase(*build, fixture)
                 if build in self.CHECKED:
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn("an unsigned proof image", result.stderr)
+                    self.assertIn("the application carries an Android system", result.stderr)
                 else:
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stderr, "")
 
+    def test_the_project_packages_the_pack_and_no_system(self) -> None:
+        project = (REPOSITORY / "Andarium/Andarium.xcodeproj/project.xcproj").read_text()
+        self.assertIn('"path": "../.build/andarium-support"', project)
+        self.assertNotIn("andarium-system", project)
+
     def test_an_aot_framework_stops_a_release_archive_only(self) -> None:
         # No AOT artifact is accepted, so no archive may carry the component;
         # a build that is not an archive is not checked.
-        fixture = Fixture(self.root)
+        fixture = self.fixture()
         framework = fixture.app / "Frameworks" / f"{AOT_FRAMEWORK}.framework"
         framework.mkdir(parents=True)
         (framework / AOT_FRAMEWORK).write_bytes(macho({"__text": b"x" * 64}))
@@ -2237,7 +2329,7 @@ class BuildPhaseTests(unittest.TestCase):
     def test_the_example_follow_handle_stops_a_release_archive_only(self) -> None:
         # Debug builds, the Preview and an ordinary Release build keep a fixture
         # handle usable; the archive refuses it.
-        fixture = Fixture(self.root)
+        fixture = self.fixture()
         fixture.write_info(fixture.app, AndariumFollowXHandle="Example_Handle")
         for build in self.BUILDS:
             with self.subTest(build):
@@ -2251,7 +2343,7 @@ class BuildPhaseTests(unittest.TestCase):
 
     def test_a_build_host_path_stops_a_release_archive_only(self) -> None:
         # The same phase holds the executable to the paths of the machine that built it.
-        fixture = Fixture(self.root)
+        fixture = self.fixture()
         fixture.write_info(fixture.app, CFBundleExecutable="Andarium")
         (fixture.app / "Andarium").write_bytes(macho({"__text": b"/Users/NAME/work/file.c\0"}))
         for build in self.BUILDS:
@@ -2268,7 +2360,7 @@ class BuildPhaseTests(unittest.TestCase):
         # same action, and both produce what is handed out: the phase checks both,
         # so an explicit install refuses the example handle too (no archive
         # variable is set here, as for an explicit install).
-        fixture = Fixture(self.root)
+        fixture = self.fixture()
         fixture.write_info(fixture.app, AndariumFollowXHandle="example_handle")
         for configuration in ("Release", "AltStore"):
             with self.subTest(configuration):
@@ -2277,7 +2369,7 @@ class BuildPhaseTests(unittest.TestCase):
                 self.assertIn("example handle", result.stderr)
 
     def test_an_archive_with_no_follow_handle_or_the_developers_own_passes(self) -> None:
-        fixture = Fixture(self.root)
+        fixture = self.fixture()
         for info in ({}, {"AndariumFollowXHandle": ""}, {"AndariumFollowXHandle": "a_developer"}):
             fixture.write_info(fixture.app, **info)
             for build in self.CHECKED:
@@ -2286,7 +2378,7 @@ class BuildPhaseTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_the_accepted_release_passes_the_phase_in_every_build(self) -> None:
-        fixture = Fixture(self.root)
+        fixture = self.fixture()
         for build in self.BUILDS:
             with self.subTest(build):
                 result = self.run_phase(*build, fixture)

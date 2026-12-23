@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Make the support pack Andarium carries: the vendor side of a virtual machine.
+
+The application bundles no Android system. A person imports firmware, and the
+application writes a system disk from it and from this pack, which comes from the
+accepted release:
+
+  init_boot.img  first-stage init, with an fstab that also takes ext4 and the
+                 extra partitions of phone makers;
+  recovery.img   the release's, unchanged;
+  vendor.img     the release's, unchanged;
+  odm.img        the release's with the files of Andarium/support-pack/ added and
+                 the precompiled SELinux policy of the release's system left out;
+  empty.img      an EROFS image without a file, for a partition the firmware
+                 does not have;
+  kernel-command-line.txt  the release's, unchanged;
+  support.json   the contents and what a system disk must hold.
+
+First-stage init waits for every partition its fstab names and gives up without
+one of them, `nofail` or not: `nofail` covers a mount that fails, not a partition
+that is missing (AOSP init/block_dev_initializer.cpp, InitDevices). So the disk
+must have every name that support.json lists in `partitions` or
+`optional_partitions` and system, system_ext and product; the writer uses
+empty.img for each one the firmware lacks.
+
+The same release gives the same pack, byte for byte. `--verify` makes it again
+and compares.
+"""
+
+from __future__ import annotations
+
+__import__("sys").dont_write_bytecode = True
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import stat
+import struct
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+for _tools in (
+    ROOT / "android/lineage-24/tools",
+    ROOT / "kernel/common/artifacts",
+    HERE,
+):
+    sys.path.insert(0, str(_tools))
+import android_image  # noqa: E402
+import contract_checks  # noqa: E402
+import small_erofs  # noqa: E402
+
+SOURCES = ROOT / "Andarium/support-pack"
+DEFAULT_ACCEPTANCE = ROOT / "android/lineage-24/metadata/accepted-release.env"
+DEFAULT_RELEASES = ROOT / ".build/android/releases"
+DEFAULT_OUTPUT = ROOT / ".build/andarium-support"
+SCHEMA = 1
+DESCRIPTION = "support.json"
+COMMAND_LINE = "kernel-command-line.txt"
+COPIED = ("recovery", "vendor")
+SYSTEM_LABEL = b"u:object_r:system_file:s0"
+FSTAB = "first_stage_ramdisk/system/etc/fstab.uml"
+BY_NAME = "/dev/block/by-name/"
+FILESYSTEMS = ("erofs", "ext4")
+REQUIRED_SYSTEM = "system"
+REPLACEABLE = ("system_ext", "product")
+# Partitions of phone makers and where their systems expect them. /mnt/vendor is
+# a directory first-stage init makes; every other mount point has to exist in the
+# imported system's root, which is read-only, and is skipped where it does not.
+OPTIONAL = {
+    "mi_ext": ("/mnt/vendor/mi_ext", "/mi_ext"),
+    "my_product": ("/my_product",),
+    "my_engineering": ("/my_engineering",),
+    "my_company": ("/my_company",),
+    "my_carrier": ("/my_carrier",),
+    "my_region": ("/my_region",),
+    "my_heytap": ("/my_heytap",),
+    "my_stock": ("/my_stock",),
+    "my_preload": ("/my_preload",),
+    "my_bigball": ("/my_bigball",),
+    "my_manifest": ("/my_manifest",),
+    "prism": ("/prism",),
+    "optics": ("/optics",),
+}
+# Properties the release sets in product or system_ext, which an imported system
+# replaces, and whose lack the virtual hardware does not survive: a call into the
+# audio HAL takes longer than the default watchdog allows, and the HAL has no MMAP.
+# A property here must have a label that the vendor's init may set.
+ODM_PROPERTIES = {
+    "aaudio.mmap_exclusive_policy": "1",
+    "aaudio.mmap_policy": "1",
+    "audio.timecheck.second_chance_duration_ms": "200000",
+    "audio.timecheck.timeout_duration_ms": "300000",
+}
+PRECOMPILED = "etc/selinux/precompiled_sepolicy"
+
+
+class PackError(Exception):
+    pass
+
+
+def load_json(path: Path) -> dict:
+    return contract_checks.load_json_object(path, PackError)
+
+
+def patched_fstab(original: bytes) -> bytes:
+    """The release's first-stage fstab with the lines of the imported partitions.
+
+    First-stage init tries consecutive lines of one mount point in order until one
+    mounts, so the EROFS line and the ext4 line of a partition stay together. A
+    system that holds product or system_ext in itself has a link in their place or
+    a skip_mount.cfg; the link fails the mount, which nofail lets pass.
+    """
+    lines = []
+    replaced = []
+    for line in original.decode("utf-8").splitlines():
+        fields = line.split()
+        name = fields[0].removeprefix(BY_NAME) if fields else ""
+        if name not in (REQUIRED_SYSTEM, *REPLACEABLE):
+            lines.append(line)
+            continue
+        if fields[1:] != [f"/{name}", "erofs", "ro", "wait,first_stage_mount"]:
+            raise PackError(f"the release's fstab mounts {name} in an unknown way: {line}")
+        flags = fields[4] + ("" if name == REQUIRED_SYSTEM else ",nofail")
+        lines += [f"{fields[0]} {fields[1]} {kind} ro {flags}" for kind in FILESYSTEMS]
+        replaced.append(name)
+    if sorted(replaced) != sorted((REQUIRED_SYSTEM, *REPLACEABLE)):
+        raise PackError(
+            f"the release's fstab does not mount each system partition once: {replaced}"
+        )
+    lines.append(
+        "# Partitions of phone makers; an empty image stands for each one a firmware lacks."
+    )
+    for name, mount_points in OPTIONAL.items():
+        for mount_point in mount_points:
+            lines += [
+                f"{BY_NAME}{name} {mount_point} {kind} ro wait,first_stage_mount,nofail"
+                for kind in FILESYSTEMS
+            ]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def replace_in_newc(archive: bytes, name: str, change) -> bytes:
+    """An uncompressed newc archive with one file's bytes changed and every other
+    byte before the trailer kept."""
+    header = android_image.NEWC_HEADER_SIZE
+    offset = 0
+    found = None
+    while True:
+        head = archive[offset : offset + header]
+        if len(head) != header or head[:6] != b"070701":
+            raise PackError("the ramdisk is not an uncompressed newc archive")
+        size, name_size = int(head[54:62], 16), int(head[94:102], 16)
+        entry = archive[offset + header : offset + header + name_size - 1].decode("utf-8")
+        start = offset + android_image.align4(header + name_size)
+        end = start + android_image.align4(size)
+        if entry == "TRAILER!!!":
+            break
+        if entry == name:
+            if found is not None:
+                raise PackError(f"the ramdisk holds {name} twice")
+            found = (offset, start, size, end)
+        offset = end
+    if any(archive[end:]):
+        raise PackError("the ramdisk has data after its trailer")
+    if found is None:
+        raise PackError(f"the ramdisk has no {name}")
+    offset, start, size, after = found
+    data = change(archive[start : start + size])
+    new = (
+        archive[: offset + 54]
+        + f"{len(data):08x}".encode("ascii")
+        + archive[offset + 62 : start]
+        + data
+        + bytes(-len(data) % 4)
+        + archive[after:end]
+    )
+    return new + bytes(-len(new) % 256)
+
+
+def patched_init_boot(image: bytes) -> bytes:
+    """The kernel-less boot image v4 with the fstab of its ramdisk replaced."""
+    page = android_image.BOOT_PAGE_SIZE
+    if image[:8] != b"ANDROID!" or len(image) <= page:
+        raise PackError("init_boot is not an Android boot image")
+    kernel, ramdisk, _, header = struct.unpack_from("<4I", image, 8)
+    version = struct.unpack_from("<I", image, 40)[0]
+    signature = struct.unpack_from("<I", image, 1580)[0]
+    if (kernel, header, version, signature) != (0, 1584, 4, 0):
+        raise PackError("init_boot is not an unsigned version 4 image without a kernel")
+    if any(image[page + ramdisk :]):
+        raise PackError("init_boot has data after its ramdisk")
+    archive = replace_in_newc(image[page : page + ramdisk], FSTAB, patched_fstab)
+    head = bytearray(image[:page])
+    struct.pack_into("<I", head, 12, len(archive))
+    return bytes(head) + archive + bytes(-len(archive) % page)
+
+
+def patched_odm(image: bytes) -> bytes:
+    """The odm image with the pack's script, policy and properties."""
+    nodes = small_erofs.read(image)
+    # The policy compiled for the release's own system matches no other, and init
+    # would load it, without the rules added here, for a system with the same hashes.
+    nodes = {path: node for path, node in nodes.items() if not path.startswith(PRECOMPILED)}
+    policy, properties = "etc/selinux/odm_sepolicy.cil", "etc/build.prop"
+    for path in ("etc", policy, properties):
+        if path not in nodes:
+            raise PackError(f"the release's odm has no {path}")
+    if nodes[policy].data is None or nodes[properties].data is None:
+        raise PackError("a file of the release's odm that the pack changes is compressed")
+
+    def file_like(path: str, mode: int, data: bytes | None) -> small_erofs.Node:
+        near = nodes[path]
+        return small_erofs.Node(mode, 0, 0, near.mtime, dict(near.xattrs), data)
+
+    def grown(path: str, more: bytes) -> small_erofs.Node:
+        node = nodes[path]
+        return file_like(path, node.mode, (node.data or b"").rstrip(b"\n") + b"\n" + more)
+
+    values = "".join(f"{name}={value}\n" for name, value in sorted(ODM_PROPERTIES.items()))
+    for name in ODM_PROPERTIES:
+        if re.search(rf"^{re.escape(name)}=".encode(), nodes[properties].data, re.MULTILINE):
+            raise PackError(f"the release's odm sets {name} itself")
+    script = "etc/init/init.imported.rc"
+    if script in nodes:
+        raise PackError(f"the release's odm has a {script}")
+    nodes[policy] = grown(policy, (SOURCES / "odm_sepolicy.cil").read_bytes())
+    nodes[properties] = grown(
+        properties, f"# from Andarium/scripts/make-support-pack.py\n{values}".encode()
+    )
+    nodes.setdefault("etc/init", file_like("etc", stat.S_IFDIR | 0o755, None))
+    nodes[script] = file_like(
+        "etc", stat.S_IFREG | 0o644, (SOURCES / "init.imported.rc").read_bytes()
+    )
+    return small_erofs.write(nodes)
+
+
+def empty_image() -> bytes:
+    root = small_erofs.Node(stat.S_IFDIR | 0o755, xattrs={"security.selinux": SYSTEM_LABEL})
+    return small_erofs.write({"": root})
+
+
+def extract(release: Path, partitions: dict[str, dict], name: str, output: Path) -> None:
+    """Copies a partition out of the system disk, against the layout's digest."""
+    entry = partitions.get(name)
+    if entry is None:
+        raise PackError(f"the release has no partition {name}")
+    digest = hashlib.sha256()
+    with (release / "guest/system.img").open("rb") as disk, output.open("wb") as copy:
+        disk.seek(entry["start_bytes"])
+        left = entry["image_bytes"]
+        while left:
+            block = disk.read(min(left, 1 << 22))
+            if not block:
+                raise PackError(f"the system disk ends inside {name}")
+            digest.update(block)
+            copy.write(block)
+            left -= len(block)
+    if digest.hexdigest() != entry["sha256"]:
+        raise PackError(f"{name} does not match the digest in the release's layout")
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 22), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def make(release: Path, output: Path) -> dict:
+    """Writes the pack into the empty directory `output`; returns its description."""
+    manifest = load_json(release / "release-manifest.json")
+    if manifest.get("acceptance") != "accepted":
+        raise PackError("the release is not accepted")
+    android = manifest.get("android")
+    if not isinstance(android, dict):
+        raise PackError("the release's manifest has no android section")
+    layout = load_json(release / "guest/partition-layout.json")
+    try:
+        partitions = {entry["name"]: entry for entry in layout["system_disk"]["partitions"]}
+        for name in COPIED:
+            extract(release, partitions, name, output / f"{name}.img")
+        for name, change in (("init_boot", patched_init_boot), ("odm", patched_odm)):
+            path = output / f"{name}.img"
+            extract(release, partitions, name, path)
+            path.write_bytes(change(path.read_bytes()))
+    except (KeyError, TypeError) as error:
+        raise PackError(f"the release's partition layout lacks {error}") from error
+    except small_erofs.ErofsError as error:
+        raise PackError(f"the release's odm: {error}") from error
+    (output / "empty.img").write_bytes(empty_image())
+    shutil.copyfile(release / "boot" / COMMAND_LINE, output / COMMAND_LINE)
+    names = ("init_boot", "recovery", "vendor", "odm", "empty")
+    description = {
+        "schema": SCHEMA,
+        "source_release_id": manifest.get("release_id"),
+        "sdk": android.get("sdk"),
+        "vendor_api": android.get("vendor_api_level"),
+        "partitions": [
+            {
+                "name": name,
+                "file": f"{name}.img",
+                "size": (output / f"{name}.img").stat().st_size,
+                "sha256": sha256_file(output / f"{name}.img"),
+            }
+            for name in names
+        ],
+        "optional_partitions": list(OPTIONAL),
+    }
+    for key in ("source_release_id", "sdk", "vendor_api"):
+        if not description[key]:
+            raise PackError(f"the release's manifest does not state {key}")
+    (output / DESCRIPTION).write_text(json.dumps(description, indent=2) + "\n", encoding="utf-8")
+    return description
+
+
+def pack_files(pack: Path) -> dict[str, tuple[int, str]]:
+    """Name, size and digest of everything in a pack, which holds plain files only."""
+    if pack.is_symlink() or not pack.is_dir():
+        raise PackError(f"{pack} is not a directory")
+    result = {}
+    for path in sorted(pack.iterdir()):
+        if path.is_symlink() or not path.is_file():
+            raise PackError(f"{path} is not a plain file")
+        result[path.name] = (path.stat().st_size, sha256_file(path))
+    return result
+
+
+def differences(ours: dict, theirs: dict) -> list[str]:
+    return sorted(
+        name for name in ours.keys() | theirs.keys() if ours.get(name) != theirs.get(name)
+    )
+
+
+def verify(release: Path, pack: Path) -> None:
+    """The pack is what the release and this checkout make."""
+    with tempfile.TemporaryDirectory(prefix="andarium-support.") as scratch:
+        make(release, Path(scratch))
+        differing = differences(pack_files(Path(scratch)), pack_files(pack))
+    if differing:
+        raise PackError(f"{pack} is not the pack of this release: {', '.join(differing)}")
+
+
+def accepted_release(acceptance: Path, releases: Path) -> Path:
+    values = contract_checks.parse_assignments(acceptance, PackError)
+    return releases / values["LINEAGE24_ACCEPTED_DIRECTORY_NAME"]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--release", type=Path, help="the installed release (default: the accepted one)"
+    )
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT, help="the pack's directory")
+    parser.add_argument("--verify", action="store_true", help="check the pack at --out instead")
+    options = parser.parse_args(argv)
+    try:
+        release = options.release or accepted_release(DEFAULT_ACCEPTANCE, DEFAULT_RELEASES)
+        if options.verify:
+            verify(release, options.out)
+            print(f"{options.out} is the pack of {release.name}")
+            return 0
+        options.out.parent.mkdir(parents=True, exist_ok=True)
+        scratch = Path(tempfile.mkdtemp(prefix=f".{options.out.name}.", dir=options.out.parent))
+        try:
+            description = make(release, scratch)
+            scratch.chmod(0o755)
+            if options.out.is_symlink() or options.out.is_file():
+                raise PackError(f"{options.out} is not a directory")
+            if options.out.exists():
+                shutil.rmtree(options.out)
+            scratch.rename(options.out)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+    except (OSError, KeyError, ValueError, PackError) as error:
+        print(f"make-support-pack.py: {error}", file=sys.stderr)
+        return 1
+    total = sum(entry["size"] for entry in description["partitions"])
+    print(f"{options.out}: support pack of {description['source_release_id']}, {total} bytes")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

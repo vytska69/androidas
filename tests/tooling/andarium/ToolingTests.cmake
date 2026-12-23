@@ -11,6 +11,16 @@ uml_add_tooling_test(
     TIMEOUT 120
 )
 
+# The support pack is what an application without an Android system carries: the
+# release's vendor side, changed so that imported firmware boots with it.
+uml_add_tooling_test(
+    NAME andarium-make-support-pack
+    COMMAND ${Python3_EXECUTABLE} -B
+        ${PROJECT_SOURCE_DIR}/tests/tooling/andarium/test_make_support_pack.py
+    LABELS andarium;android
+    TIMEOUT 120
+)
+
 # The tools' reading of a release's identity (staging, the archive check) agrees
 # with the launcher's on every manifest of the shared table.
 uml_add_tooling_test(
@@ -128,7 +138,7 @@ uml_add_tooling_test(
     NAME andarium-embedded-artifacts
     COMMAND ${Python3_EXECUTABLE} -B
         ${PROJECT_SOURCE_DIR}/tests/tooling/andarium/test_check_embedded_artifacts.py
-        CheckTests ConfigParityTests BuildPhaseTests
+        CheckTests SupportTests ConfigParityTests BuildPhaseTests
     LABELS andarium;android;package
     TIMEOUT 240
 )

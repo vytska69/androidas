@@ -29,6 +29,14 @@ Android release (--android-release):
     since the release was built; a descriptor that records no IDs fails as
     unverifiable.
 
+Android support pack (--android-support), what Andarium carries in place of a system:
+  - the staged pack (.build/andarium-support) is what
+    Andarium/scripts/make-support-pack.py makes of the accepted release as
+    installed below .build/android/releases, byte for byte;
+  - with --app, the packaged pack (andarium-support) is the staged one, and the
+    application carries no Android system (andarium-system);
+  - the input paths of the release are checked as for --android-release.
+
 Deckarium image release (--deckarium-image):
   - the descriptor tools/rootfs/steam-x86_64/metadata/accepted-release.env names
     a release. A tree that accepted none fails: an application that carries the
@@ -77,7 +85,9 @@ AOT artifact (--aot):
     and the system partition digest in its header are the packaged system's own
     (release-manifest.json and guest/partition-layout.json), the values the
     runtime compares at launch, so an archive never carries a blob the
-    application would not run;
+    application would not run. An application without a system carries the blob
+    for a person who imports the accepted release, so it is compared with that
+    release as installed;
   - the artifact installed below .build/android/aot is the one the descriptor
     names, and every file its blob is a function of (tools/aot, the decode
     partitions, the library list) equals what it was built with: a changed
@@ -184,6 +194,11 @@ ACKNOWLEDGEMENTS_FROM = "generated_from"
 ACKNOWLEDGEMENTS_LICENCES = "aot_licences_sha256"
 ACKNOWLEDGEMENTS_GENERATOR = "Andarium/scripts/acknowledgements.py"
 PACKAGED_SYSTEM = "andarium-system"
+STAGED_SUPPORT = ".build/andarium-support"
+PACKAGED_SUPPORT = "andarium-support"
+SUPPORT_PACKER = "Andarium/scripts/make-support-pack.py"
+# What the pack is made of besides the release.
+SUPPORT_SOURCES = (SUPPORT_PACKER, "Andarium/scripts/small_erofs.py", "Andarium/support-pack")
 MANIFEST = "release-manifest.json"
 LAYOUT = "guest/partition-layout.json"
 SYSTEM_DISK = "guest/system.img"
@@ -694,14 +709,23 @@ def is_accepted(manifest, release_id):
     )
 
 
-def check_android(repo, report, staged_root, app):
+def accepted_android(repo, report):
+    """The accepted release's descriptor, its ID and its input paths, or None after a report."""
     try:
         descriptor = descriptor_of(repo, ANDROID_DESCRIPTOR)
         release_id = descriptor["LINEAGE24_ACCEPTED_RELEASE_ID"]
         paths = release_inputs.input_paths(repo / release_inputs.LIST_RELATIVE)
     except (ValueError, KeyError, release_inputs.InputError) as error:
         report.error("the Android release descriptor or its input list is unreadable", str(error))
+        return None
+    return descriptor, release_id, paths
+
+
+def check_android(repo, report, staged_root, app):
+    accepted = accepted_android(repo, report)
+    if accepted is None:
         return
+    descriptor, release_id, paths = accepted
     label = f"the Android release {release_id}"
 
     installed = installed_release(repo, report, descriptor, release_id)
@@ -732,7 +756,68 @@ def check_android(repo, report, staged_root, app):
             check_root_files(
                 report, packaged, packaged_manifest, installed[1], f"the packaged system ({label})"
             )
+    check_release_inputs(repo, report, descriptor, release_id, paths)
 
+
+def load_support_packer():
+    """The support pack's script, read from the checkout that runs this check."""
+    specification = importlib.util.spec_from_file_location(
+        "make_support_pack", HERE / SUPPORT_PACKER
+    )
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    return module
+
+
+def check_support(repo, report, app):
+    """The staged and the packaged support pack are the accepted release's, and
+    the application carries no Android system."""
+    accepted = accepted_android(repo, report)
+    if accepted is None:
+        return
+    descriptor, release_id, paths = accepted
+    if app is not None and os.path.lexists(app / PACKAGED_SYSTEM):
+        report.error(
+            "the application carries an Android system",
+            f"{app / PACKAGED_SYSTEM}: a person imports the system; the application holds "
+            f"only {PACKAGED_SUPPORT}",
+        )
+    if installed_release(repo, report, descriptor, release_id) is not None:
+        packer = load_support_packer()
+        release = repo / INSTALLED_RELEASES / descriptor["LINEAGE24_ACCEPTED_DIRECTORY_NAME"]
+        staged = repo / STAGED_SUPPORT
+        try:
+            packer.verify(release, staged)
+        except (OSError, ValueError, packer.PackError) as error:
+            report.error(
+                f"the staged support pack is not the one of the Android release {release_id}",
+                f"{error}; make it with {SUPPORT_PACKER}",
+            )
+        else:
+            report.note(f"the staged support pack is made of the Android release {release_id}")
+            if app is not None:
+                check_packaged_support(report, packer, staged, app / PACKAGED_SUPPORT)
+    check_release_inputs(repo, report, descriptor, release_id, paths)
+
+
+def check_packaged_support(report, packer, staged, packaged):
+    try:
+        differing = packer.differences(packer.pack_files(staged), packer.pack_files(packaged))
+    except (OSError, packer.PackError) as error:
+        report.error("the packaged support pack is unreadable", str(error))
+        return
+    if differing:
+        report.error(
+            "the packaged support pack is not the staged one",
+            f"{packaged} differs in {', '.join(differing)}; package from the staged pack in the same run",
+        )
+    else:
+        report.note("the packaged support pack is the staged one")
+
+
+def check_release_inputs(repo, report, descriptor, release_id, paths):
+    """The release was built from the inputs on this commit."""
+    label = f"the Android release {release_id}"
     recorded_text = descriptor.get(INPUT_TREES_KEY)
     if recorded_text is None:
         schema = descriptor.get("LINEAGE24_ACCEPTED_SCHEMA")
@@ -952,18 +1037,24 @@ def check_deckarium(repo, report, staged, app, acknowledgements=False, release=T
 # -------------------------------------------------------------------- AOT --
 
 
-def check_blob_release(report, app, blob):
-    """The packaged blob is the one the packaged system selects at launch:
+def check_blob_release(report, app, blob, installed):
+    """The packaged blob is the one the packaged system selects at launch, or,
+    in an application without a system, the one the accepted release (as
+    `installed`) selects once a person imports it:
     the runtime runs the component only when the release the blob names (its
     ID, manifest digest and system partition digest) is the release it boots,
     which the staged system's own files state. Anything else would archive an
     application that silently runs without it."""
-    if any(is_link_or_file(app / PACKAGED_SYSTEM / relative) for relative in ("", "guest")):
+    if os.path.lexists(app / PACKAGED_SYSTEM):
+        system, name = app / PACKAGED_SYSTEM, "the packaged system"
+    else:
+        system, name = installed, "the installed accepted release"
+    if any(is_link_or_file(system / relative) for relative in ("", "guest")):
         # A link to the packaged system is reported by the Android check, which
         # runs only with --android-release; nothing is read through it here.
         report.error(
-            "the packaged AOT blob cannot be compared with the packaged system",
-            f"{app / PACKAGED_SYSTEM} or its guest/ is a link or a file, not a real directory",
+            f"the packaged AOT blob cannot be compared with {name}",
+            f"{system} or its guest/ is a link or a file, not a real directory",
         )
         return
     try:
@@ -973,20 +1064,18 @@ def check_blob_release(report, app, blob):
         release_artifact.check_blob_format(magic.decode("ascii", "replace"), version)
         # The identity the launcher states: the manifest's own digest, and for
         # a staged proof the staged-from manifest's as well.
-        booted = runtime_release_identity.read_identity(app / PACKAGED_SYSTEM)
+        booted = runtime_release_identity.read_identity(system)
     except (release_artifact.ArtifactError, runtime_release_identity.IdentityError) as error:
-        report.error(
-            "the packaged AOT blob cannot be compared with the packaged system", str(error)
-        )
+        report.error(f"the packaged AOT blob cannot be compared with {name}", str(error))
         return
     differing = runtime_release_identity.differing(booted, named)
     if differing:
         report.error(
-            "the packaged AOT blob was not made from the packaged system, so the application would run without it",
-            f"{', '.join(differing)} differ between the blob's header and {PACKAGED_SYSTEM}",
+            f"the packaged AOT blob was not made from {name}, so the application would run without it",
+            f"{', '.join(differing)} differ between the blob's header and {system.name}",
         )
     else:
-        report.note("the packaged AOT blob is made from the packaged system")
+        report.note(f"the packaged AOT blob is made from {name}")
 
 
 def check_acknowledgements(repo, report, app, installed, description, label):
@@ -1140,7 +1229,7 @@ def check_aot(repo, report, app, acknowledgements=False):
                 )
             else:
                 report.note(f"the packaged AOT framework is the blob of {label}")
-                check_blob_release(report, app, blob)
+                check_blob_release(report, app, blob, repo / INSTALLED_RELEASES / release_directory)
 
     installed = repo / INSTALLED_AOT / release_directory
     if not installed.is_dir():
@@ -1555,13 +1644,18 @@ def main(argv=None):
     parser.add_argument(
         "--app",
         type=Path,
-        help="the built application, whose packaged system and runtimes are checked",
+        help="the built application, whose packaged system or support pack and runtimes are checked",
     )
     parser.add_argument(
         "--staged", type=Path, help=f"the staged system (default: <repository>/{STAGED_SYSTEM})"
     )
     parser.add_argument(
         "--android-release", action="store_true", help="check the accepted Android release"
+    )
+    parser.add_argument(
+        "--android-support",
+        action="store_true",
+        help="check the support pack an application without an Android system carries",
     )
     parser.add_argument(
         "--deckarium-image", action="store_true", help="check the accepted Deckarium image release"
@@ -1601,11 +1695,15 @@ def main(argv=None):
     options = parser.parse_args(argv)
     if (
         not options.android_release
+        and not options.android_support
         and not options.deckarium_image
         and not options.kernel
         and not options.aot
     ):
-        parser.error("name an artifact: --android-release, --deckarium-image, --kernel or --aot")
+        parser.error(
+            "name an artifact: --android-release, --android-support, --deckarium-image, "
+            "--kernel or --aot"
+        )
     if options.acknowledgements and not (options.aot or options.deckarium_image):
         parser.error(
             "--acknowledgements compares with the AOT artifact or Deckarium image: "
@@ -1625,7 +1723,9 @@ def main(argv=None):
         return report.finish()
 
     covered = []
-    if options.android_release:
+    if options.android_support:
+        covered += SUPPORT_SOURCES
+    if options.android_release or options.android_support:
         covered += [ANDROID_DESCRIPTOR, release_inputs.LIST_RELATIVE]
         try:
             covered += release_inputs.input_paths(repo / release_inputs.LIST_RELATIVE)
@@ -1686,6 +1786,8 @@ def main(argv=None):
     if options.android_release:
         staged = options.staged if options.staged is not None else repo / STAGED_SYSTEM
         check_android(repo, report, staged, options.app)
+    if options.android_support:
+        check_support(repo, report, options.app)
     release = options.configuration == "Release"
     if deckarium_notices:
         boot_pending = deckarium_acknowledgements.BOOT_BASE_PENDING

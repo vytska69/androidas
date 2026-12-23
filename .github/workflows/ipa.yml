@@ -2,8 +2,11 @@
 #
 # Builds the application for iPhone and iPad on GitHub's Mac, without a
 # signing identity, and publishes it as the rolling release "ipa-latest".
-# The kernel, the Android system and its ahead-of-time code are the accepted
-# prebuilt ones of the upstream release named below, checked by SHA-256.
+# The application carries no Android system: a person imports firmware. The
+# kernel, the vendor side of the virtual machine (the support pack) and the
+# ahead-of-time code of the upstream release's Android are the accepted prebuilt
+# ones named below, checked by SHA-256. The ahead-of-time code runs only with
+# that release, once it is imported.
 name: IPA
 
 on:
@@ -109,7 +112,7 @@ jobs:
           python3 -B android/lineage-24/tools/install-release.py \
             --source "$(echo "$RUNNER_TEMP"/system/*)" --aot-artifact "$(echo "$RUNNER_TEMP"/aot/*)"
           rm -rf "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
-          Andarium/scripts/stage-system-image.py
+          Andarium/scripts/make-support-pack.py
 
       - name: Runtime
         run: |
@@ -131,6 +134,11 @@ jobs:
       - name: Package
         run: |
           app=.build/derived/Build/Products/Release-iphoneos/Andarium.app
+          Andarium/scripts/make-support-pack.py --verify --out "$app/andarium-support"
+          if [ -e "$app/andarium-system" ] || [ -n "$(find "$app" -name system.img)" ]; then
+            echo "the application carries an Android system"; exit 1
+          fi
+          du -sk "$app"/andarium-support "$app"/Frameworks/*.framework
           mkdir -p out/Payload
           cp -R "$app" out/Payload/
           find out/Payload/Andarium.app/Frameworks -maxdepth 1 -name '*.framework' -exec codesign -f -s - {} \;
@@ -148,6 +156,7 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/notes.md" <<EOF
           Android on iPhone and iPad (iOS 26, A14 or later). Not signed: install it with AltStore.
+          No operating system is included: the application asks for the file of an Android 17 firmware.
           A modified version of [Andarium](https://github.com/imxieyi/Kernarium) by imxieyi, not made or supported by its author.
           Build $GITHUB_RUN_NUMBER, source code: commit $GITHUB_SHA of this repository (GPL-2.0-or-later).
           EOF
