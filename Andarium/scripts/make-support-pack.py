@@ -12,6 +12,9 @@ accepted release:
   vendor.img     the release's, unchanged;
   odm.img        the release's with the files of Andarium/support-pack/ added and
                  the precompiled SELinux policy of the release's system left out;
+  odm_screen_reader.img  the same with the release's TalkBack and eSpeak NG in
+                 /odm/app and what turns them on, for a firmware that has no
+                 screen reader; it takes the place of odm;
   empty.img      an EROFS image without a file, for a partition the firmware
                  does not have;
   kernel-command-line.txt  the release's, unchanged;
@@ -33,14 +36,17 @@ from __future__ import annotations
 __import__("sys").dont_write_bytecode = True
 
 import argparse
+import contextlib
 import hashlib
 import json
+import mmap
 import re
 import shutil
 import stat
 import struct
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -96,6 +102,26 @@ ODM_PROPERTIES = {
     "aaudio.mmap_policy": "1",
     "audio.timecheck.second_chance_duration_ms": "200000",
     "audio.timecheck.timeout_duration_ms": "300000",
+}
+# The release's screen reader, its speech engine and the engine's library, which
+# the package manager expects beside the application, by their place in the odm
+# image. /odm/app is one of the directories it scans in every system (AOSP
+# PackagePartitions.java), and the label is the one of the platform's own
+# file_contexts for it, which applications and the package manager may read. The
+# files precompiled for the release's own system are left out.
+READER = "odm_screen_reader"
+READER_SOURCE = "product"
+READER_FILES = {
+    "app/TalkBack/TalkBack.apk": "app/TalkBack/TalkBack.apk",
+    "app/eSpeakNG/eSpeakNG.apk": "app/eSpeakNG/eSpeakNG.apk",
+    "app/eSpeakNG/lib/arm64/libttsespeak.so": "lib64/libttsespeak.so",
+}
+READER_LABEL = b"u:object_r:vendor_app_file:s0"
+# The licences of the release's product partition, the applications' among them.
+READER_NOTICE = ("etc/NOTICE-screen-reader.xml.gz", "etc/NOTICE.xml.gz")
+READER_START = {
+    "etc/init/init.screen-reader.rc": "init.screen-reader.rc",
+    "etc/screen-reader.sh": "screen-reader.sh",
 }
 PRECOMPILED = "etc/selinux/precompiled_sepolicy"
 
@@ -201,8 +227,40 @@ def patched_init_boot(image: bytes) -> bytes:
     return bytes(head) + archive + bytes(-len(archive) % page)
 
 
-def patched_odm(image: bytes) -> bytes:
-    """The odm image with the pack's script, policy and properties."""
+class Window:
+    """The bytes of one partition in the mapped system disk."""
+
+    def __init__(self, disk: mmap.mmap, start: int, size: int) -> None:
+        self.disk, self.start, self.size = disk, start, size
+
+    def __getitem__(self, part: slice) -> bytes:
+        first, last = max(part.start or 0, 0), min(part.stop, self.size)
+        return self.disk[self.start + first : self.start + last] if first < last else b""
+
+
+def reader_files(product: Window) -> dict[str, small_erofs.Node]:
+    """What the odm image for a firmware without a screen reader adds: the files
+    are copied as the product partition stores them, without unpacking them."""
+    files = {}
+    for path, source in READER_FILES.items():
+        node = small_erofs.take(product, source)
+        if node.kind != stat.S_IFREG or node.data is None and node.stored is None:
+            raise PackError(f"the release's {READER_SOURCE} has no usable {source}")
+        files[path] = replace(node, xattrs={"security.selinux": READER_LABEL})
+        for parent in map(str, Path(path).parents[:-1]):
+            files[parent] = small_erofs.Node(
+                stat.S_IFDIR | 0o755,
+                mtime=node.mtime,
+                xattrs={"security.selinux": READER_LABEL},
+            )
+    path, source = READER_NOTICE
+    files[path] = small_erofs.take(product, source)
+    return files
+
+
+def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None) -> bytes:
+    """The odm image with the pack's script, policy and properties, and with the
+    screen reader where one is given."""
     nodes = small_erofs.read(image)
     # The policy compiled for the release's own system matches no other, and init
     # would load it, without the rules added here, for a system with the same hashes.
@@ -237,6 +295,14 @@ def patched_odm(image: bytes) -> bytes:
     nodes[script] = file_like(
         "etc", stat.S_IFREG | 0o644, (SOURCES / "init.imported.rc").read_bytes()
     )
+    if reader is not None:
+        for path, source in READER_START.items():
+            reader[path] = file_like("etc", stat.S_IFREG | 0o644, (SOURCES / source).read_bytes())
+        path = READER_NOTICE[0]
+        reader[path] = replace(reader[path], xattrs=dict(nodes["etc"].xattrs))
+        if taken := sorted(nodes.keys() & reader.keys()):
+            raise PackError(f"the release's odm has a {taken[0]}")
+        nodes |= reader
     return small_erofs.write(nodes)
 
 
@@ -245,24 +311,40 @@ def empty_image() -> bytes:
     return small_erofs.write({"": root})
 
 
-def extract(release: Path, partitions: dict[str, dict], name: str, output: Path) -> None:
-    """Copies a partition out of the system disk, against the layout's digest."""
-    entry = partitions.get(name)
-    if entry is None:
+def partition(partitions: dict[str, dict], name: str) -> dict:
+    if name not in partitions:
         raise PackError(f"the release has no partition {name}")
+    return partitions[name]
+
+
+def extract(release: Path, entry: dict, output: Path | None) -> None:
+    """Copies a partition out of the system disk, against the layout's digest;
+    without an output it is only checked."""
+    name = entry["name"]
     digest = hashlib.sha256()
-    with (release / "guest/system.img").open("rb") as disk, output.open("wb") as copy:
+    with (release / "guest/system.img").open("rb") as disk:
         disk.seek(entry["start_bytes"])
         left = entry["image_bytes"]
-        while left:
-            block = disk.read(min(left, 1 << 22))
-            if not block:
-                raise PackError(f"the system disk ends inside {name}")
-            digest.update(block)
-            copy.write(block)
-            left -= len(block)
+        with contextlib.nullcontext() if output is None else output.open("wb") as copy:
+            while left:
+                block = disk.read(min(left, 1 << 22))
+                if not block:
+                    raise PackError(f"the system disk ends inside {name}")
+                digest.update(block)
+                if copy is not None:
+                    copy.write(block)
+                left -= len(block)
     if digest.hexdigest() != entry["sha256"]:
         raise PackError(f"{name} does not match the digest in the release's layout")
+
+
+def screen_reader(release: Path, entry: dict) -> dict[str, small_erofs.Node]:
+    extract(release, entry, None)
+    with (
+        (release / "guest/system.img").open("rb") as disk,
+        mmap.mmap(disk.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
+    ):
+        return reader_files(Window(mapped, entry["start_bytes"], entry["image_bytes"]))
 
 
 def sha256_file(path: Path) -> str:
@@ -285,18 +367,24 @@ def make(release: Path, output: Path) -> dict:
     try:
         partitions = {entry["name"]: entry for entry in layout["system_disk"]["partitions"]}
         for name in COPIED:
-            extract(release, partitions, name, output / f"{name}.img")
-        for name, change in (("init_boot", patched_init_boot), ("odm", patched_odm)):
+            extract(release, partition(partitions, name), output / f"{name}.img")
+        reader = screen_reader(release, partition(partitions, READER_SOURCE))
+        for name in ("init_boot", "odm"):
             path = output / f"{name}.img"
-            extract(release, partitions, name, path)
-            path.write_bytes(change(path.read_bytes()))
+            extract(release, partition(partitions, name), path)
+            original = path.read_bytes()
+            if name == "odm":
+                path.write_bytes(patched_odm(original))
+                (output / f"{READER}.img").write_bytes(patched_odm(original, reader))
+            else:
+                path.write_bytes(patched_init_boot(original))
     except (KeyError, TypeError) as error:
         raise PackError(f"the release's partition layout lacks {error}") from error
     except small_erofs.ErofsError as error:
-        raise PackError(f"the release's odm: {error}") from error
+        raise PackError(f"the release's images: {error}") from error
     (output / "empty.img").write_bytes(empty_image())
     shutil.copyfile(release / "boot" / COMMAND_LINE, output / COMMAND_LINE)
-    names = ("init_boot", "recovery", "vendor", "odm", "empty")
+    names = ("init_boot", "recovery", "vendor", "odm", READER, "empty")
     description = {
         "schema": SCHEMA,
         "source_release_id": manifest.get("release_id"),

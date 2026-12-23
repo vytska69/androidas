@@ -149,6 +149,15 @@ system disk is made for imported firmware (Android 17 or later).
   system (init compiles the imported system's at boot) and adds the files of
   [`support-pack/`](support-pack): the host's adb key for a stock adbd, the
   wake lock of a connected host, and Xiaomi's overlays of `mi_ext`.
+- `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
+  NG in `/odm/app`, their files as the release stores and signs them, and their
+  licences. The import puts it in the place of `odm.img` for a firmware that has
+  no screen reader, and a firmware that has one is left as it is. The first time
+  such a system starts with VoiceOver on
+  (`androidboot.kernarium.screen_reader=1`),
+  [`screen-reader.sh`](support-pack/screen-reader.sh) turns TalkBack on for the
+  foreground user as soon as Android has booted, without adb; afterwards the
+  person's own choice stands.
 
 An imported system must have `system/etc/selinux/mapping/202604.cil` and
 `system/etc/selinux/plat_sepolicy_genfs_202604.cil` (the vendor's API level);
@@ -604,7 +613,8 @@ authorized via `android_adb_public_key`.
   without being forgotten. Under VoiceOver with no reader on, a card offers to
   turn one on; declining holds for this run or for this guest. During Android's
   setup the display's hint says setup needs the built-in reader
-  ([Android README](../android/lineage-24/README.md#accessibility)).
+  ([Android README](../android/lineage-24/README.md#accessibility)). TalkBack is
+  the open-source build, Google's or Samsung's (`ScreenReader.services`).
 - **Create bug report and Install APK.** Bug reports append container-scrubbed
   session and MetricKit records under `andarium/` (`BugReportAttachments`).
   Single APKs stream with host/guest space and 4 GiB checks, prompting once for

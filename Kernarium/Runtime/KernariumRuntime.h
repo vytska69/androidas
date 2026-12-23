@@ -18,8 +18,10 @@
  * 60 adds the x86-64 guest flavour; 61 adds the image boot request's
  * fields to the boot request; 62 adds set_memory_planning_limit at the
  * end of the table; 63 adds port forwarding; 64 adds the image data layout
- * to the boot request; 65 adds the image data layout mismatch result. */
-#define KERNARIUM_RUNTIME_API_VERSION 65U
+ * to the boot request; 65 adds the image data layout mismatch result;
+ * 66 adds KERNARIUM_RUNTIME_ANDROID_HOST_SCREEN_READER to the Android host
+ * options. */
+#define KERNARIUM_RUNTIME_API_VERSION 66U
 
 #if defined(__OBJC__)
 @class MTKView;
@@ -115,6 +117,10 @@ enum {
      * without the bit it starts neither, as an image that has none does. The
      * bit is the run's: every boot of a run states it alike. */
     KERNARIUM_RUNTIME_ANDROID_HOST_CLIPBOARD = 1u << 5,
+    /* The device's own screen reader is on (runtime API 66). An image that the
+     * application added a screen reader to then turns it on at its first
+     * start; without the bit, and in any other image, nothing happens. */
+    KERNARIUM_RUNTIME_ANDROID_HOST_SCREEN_READER = 1u << 6,
 };
 
 /* What the camera does for an Android guest this run (runtime API 37), the

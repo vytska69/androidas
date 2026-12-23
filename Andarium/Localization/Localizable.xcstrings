@@ -23079,6 +23079,40 @@
         }
       }
     },
+    "This firmware has no screen reader, so Andarium adds TalkBack with the eSpeak NG voice. If VoiceOver is on when you start Android, TalkBack turns on by itself." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este firmware no tiene lector de pantalla, así que Andarium añade TalkBack con la voz eSpeak NG. Si VoiceOver está activado al iniciar Android, TalkBack se activa solo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファームウェアにはスクリーンリーダーがないため、AndariumがTalkBackとeSpeak NGの音声を追加します。VoiceOverがオンの状態でAndroidを起動すると、TalkBackは自動的にオンになります。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šioje programinėje įrangoje nėra ekrano skaitytuvo, todėl Andarium prideda TalkBack su eSpeak NG balsu. Jei paleidžiant Android įjungta VoiceOver, TalkBack įsijungia automatiškai."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此固件没有屏幕阅读器，因此Andarium会添加TalkBack和eSpeak NG语音。如果启动Android时旁白已打开，TalkBack会自动打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此韌體沒有螢幕閱讀器，因此Andarium會加入TalkBack和eSpeak NG語音。如果啟動Android時旁白已開啟，TalkBack會自動開啟。"
+          }
+        }
+      }
+    },
     "This firmware is made for Android API level %lld. Andarium is made for level %lld, so it may not start." : {
       "localizations" : {
         "en" : {

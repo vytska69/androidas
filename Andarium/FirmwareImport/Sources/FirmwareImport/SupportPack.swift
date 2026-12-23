@@ -12,6 +12,8 @@ struct SupportPack {
     var sdk: Int
     var vendorAPI: Int
     var images: [String: Image]
+    /// The odm image that has a screen reader too, for a firmware without one.
+    var odmWithReader: Image? { images["odm_screen_reader"] }
     var commandLine: [UInt8]
     /// Partitions of phone makers that the pack's fstab names. First-stage init
     /// stops without one of them, so the disk has every one, empty if need be.

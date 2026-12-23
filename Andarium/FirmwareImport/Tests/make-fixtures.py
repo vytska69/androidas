@@ -393,6 +393,8 @@ def support_pack(folder: Path, work: Path) -> None:
         "recovery": RANDOM.randbytes(65536),
         "vendor": erofs(work / "vendor.img", write(work / "vendor", filler(5))),
         "odm": erofs(work / "odm.img", write(work / "odm", filler(2))),
+        # Not a multiple of the alignment on purpose, and larger than odm.
+        "odm_screen_reader": RANDOM.randbytes(300_000),
         "empty": erofs(work / "empty.img", empty),
     }
     partitions = []

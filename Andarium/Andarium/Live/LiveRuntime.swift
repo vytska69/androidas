@@ -1110,7 +1110,7 @@ final class LiveRuntime: RuntimeDriver {
         let hostFeatures = Self.hostFeatures(
             hapticsAvailable: hapticsAvailable, followsDeviceOrientation: model?.followsDeviceOrientation == true,
             compassAvailable: motion.compassAvailable, highRefresh: asksForHighRefresh, bluetooth: bluetoothRequested,
-            clipboard: clipboardRequested)
+            clipboard: clipboardRequested, screenReader: model?.voiceOverRunning() == true)
         let stylusRequested = stylus != nil
         let cameraMode = cameraBootMode()
         let cameraPath = cameraDirectory.map { Self.prepareCalibrationDirectory($0) }?.path
@@ -1278,12 +1278,14 @@ final class LiveRuntime: RuntimeDriver {
     /// device orientation to follow, where the guest follows it, a magnetic
     /// field, on a device that can give one, a 120 Hz display, where the
     /// person asked for it and the screen can show it, Bluetooth, where the
-    /// run asked for it (`BluetoothStart`), and the clipboard, where the
-    /// release offers it: a run states it once, and every boot of the run
-    /// carries it alike.
+    /// run asked for it (`BluetoothStart`), the clipboard, where the
+    /// release offers it, and VoiceOver, where it runs, which has a firmware
+    /// that the import added a screen reader to turn it on: a run states it
+    /// once, and every boot of the run carries it alike.
     nonisolated static func hostFeatures(
         hapticsAvailable: Bool, followsDeviceOrientation: Bool = false, compassAvailable: Bool = false,
-        highRefresh: Bool = false, bluetooth: Bool = false, clipboard: Bool = false
+        highRefresh: Bool = false, bluetooth: Bool = false, clipboard: Bool = false,
+        screenReader: Bool = false
     ) -> UInt32 {
         (hapticsAvailable ? UInt32(KERNARIUM_RUNTIME_ANDROID_HOST_HAPTICS) : 0)
             | (followsDeviceOrientation ? UInt32(KERNARIUM_RUNTIME_ANDROID_HOST_ORIENTATION) : 0)
@@ -1291,6 +1293,7 @@ final class LiveRuntime: RuntimeDriver {
             | (highRefresh ? UInt32(KERNARIUM_RUNTIME_ANDROID_HOST_HIGH_REFRESH) : 0)
             | (bluetooth ? UInt32(KERNARIUM_RUNTIME_ANDROID_HOST_BLUETOOTH) : 0)
             | (clipboard ? UInt32(KERNARIUM_RUNTIME_ANDROID_HOST_CLIPBOARD) : 0)
+            | (screenReader ? UInt32(KERNARIUM_RUNTIME_ANDROID_HOST_SCREEN_READER) : 0)
     }
 
     /// The camera mode the boot request states. iOS may have changed the

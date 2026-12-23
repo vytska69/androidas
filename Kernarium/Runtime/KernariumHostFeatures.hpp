@@ -67,6 +67,13 @@ inline constexpr Feature features[] = {
      * bit unset) runs an Android that opens no clipboard connection. */
     {"clipboard", KERNARIUM_RUNTIME_ANDROID_HOST_CLIPBOARD,
      "androidboot.kernarium.clipboard=", "1"},
+    /* The person uses the device's screen reader: the odm image that an import
+     * adds a screen reader with turns it on once when
+     * ro.boot.kernarium.screen_reader is true
+     * (Andarium/support-pack/init.screen-reader.rc), so a person who sees (the
+     * bit unset) is not met by speech. */
+    {"screen-reader", KERNARIUM_RUNTIME_ANDROID_HOST_SCREEN_READER,
+     "androidboot.kernarium.screen_reader=", "1"},
 };
 
 [[nodiscard]] constexpr bool singleBit(std::uint32_t value) noexcept

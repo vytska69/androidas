@@ -54,6 +54,8 @@ enum FirmwareWords {
             String(localized: "These partitions are missing: \(ListWords.join(names)). Some features may not work, or Android may not start.")
         case .noScreenReader:
             String(localized: "No screen reader was found in this firmware. VoiceOver cannot read inside Android, so Android may be silent.")
+        case .screenReaderAdded:
+            String(localized: "This firmware has no screen reader, so Andarium adds TalkBack with the eSpeak NG voice. If VoiceOver is on when you start Android, TalkBack turns on by itself.")
         }
     }
 

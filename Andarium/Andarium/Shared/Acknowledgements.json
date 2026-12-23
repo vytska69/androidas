@@ -343,6 +343,65 @@
    "requires_root": true
   },
   {
+   "frameworks": [],
+   "components": [],
+   "licenses": [
+    "apache-2.0",
+    "lgpl-2.1",
+    "gpl-3.0"
+   ],
+   "texts": [
+    {
+     "title": "Source code",
+     "text": "The source code of TalkBack is available at https://github.com/google/talkback, at the commit 229212fdf5842191d0a93fc95d9ca1423b346866. The changes it is built with are available at https://github.com/imxieyi/Kernarium, in dependencies/patches/talkback."
+    }
+   ],
+   "id": "talkback",
+   "group": "system",
+   "name": "TalkBack",
+   "copyright": "Google LLC, and the liblouis and BRLTTY contributors for the braille support",
+   "license": "Apache License 2.0; braille support GNU LGPL v2.1 or later and GNU GPL v2 or later",
+   "spdx": "Apache-2.0 AND LGPL-2.1-or-later AND GPL-2.0-or-later"
+  },
+  {
+   "frameworks": [],
+   "components": [],
+   "licenses": [
+    "gpl-3.0"
+   ],
+   "texts": [
+    {
+     "title": "Source code",
+     "text": "The source code of eSpeak NG is available at https://github.com/espeak-ng/espeak-ng, at the commit 688cb60368d6e0998f3632af8d1c3c2ad4191fc2. The changes it is built with are available at https://github.com/imxieyi/Kernarium, in dependencies/patches/espeak-ng."
+    }
+   ],
+   "id": "espeak-ng",
+   "group": "system",
+   "name": "eSpeak NG",
+   "copyright": "Reece H. Dunn, Jonathan Duddington and the eSpeak NG contributors",
+   "license": "GNU GPL v3 or later",
+   "spdx": "GPL-3.0-or-later"
+  },
+  {
+   "frameworks": [],
+   "components": [],
+   "licenses": [
+    "apache-2.0"
+   ],
+   "texts": [
+    {
+     "title": "Source code",
+     "text": "The source code of Sonic is available at https://github.com/waywardgeek/sonic, at the commit b93885dcb70aae50c6f76b0fe4e0868f029a077e."
+    }
+   ],
+   "id": "sonic",
+   "group": "system",
+   "name": "Sonic",
+   "copyright": "Bill Cox",
+   "license": "Apache License 2.0",
+   "spdx": "Apache-2.0"
+  },
+  {
    "frameworks": [
     "MesaEGL",
     "MesaGallium",

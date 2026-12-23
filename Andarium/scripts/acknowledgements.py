@@ -39,6 +39,12 @@ is the GPL-2.0 text shared with the
 kernel. Each page says where the source of both is available: the Magisk
 project, at the tag of the version the release carries (MAGISK_VERSION).
 
+TalkBack, eSpeak NG and Sonic: every Android release carries them, and so does
+the support pack, which adds them to an imported firmware without a screen
+reader. Their pages name the sources that
+android/lineage-24/third_party/accessibility/metadata.env pins and where the
+changes to them are.
+
 Coverage is measured against what the application embeds: the frameworks in
 Andarium/Andarium.xcodeproj and the components of the iOS device prefixes'
 contracts under dependencies/platforms. A project lists the frameworks and
@@ -111,6 +117,14 @@ MAGISK_SOURCE_NOTICE = (
     f"({MAGISK_VERSION}), is available from the Magisk project at {MAGISK_SOURCE}, at the tag "
     f"{MAGISK_VERSION}."
 )
+
+# The sources of the screen reader and its voice, as
+# android/lineage-24/third_party/accessibility/metadata.env pins them, and where
+# the changes that the release builds them with are published.
+CHANGES_SOURCE = "https://github.com/imxieyi/Kernarium"
+TALKBACK_SOURCE = ("https://github.com/google/talkback", "229212fdf5842191d0a93fc95d9ca1423b346866")
+ESPEAK_NG_SOURCE = ("https://github.com/espeak-ng/espeak-ng", "688cb60368d6e0998f3632af8d1c3c2ad4191fc2")
+SONIC_SOURCE = ("https://github.com/waywardgeek/sonic", "b93885dcb70aae50c6f76b0fe4e0868f029a077e")
 
 # Two upstream projects' own copies of the GPL-3.0 text: (source, path). They
 # must agree byte for byte.
@@ -501,9 +515,55 @@ def projects(texts: Texts, notices: list[dict[str, str]], llvm: dict, blake3: st
             licenses=["gpl-2.0"],
             texts=[{"title": "Source code", "text": MAGISK_SOURCE_NOTICE}],
         ),
+        *screen_reader_projects(),
         *host_projects(texts, blake3, mesa_holders=MESA_HOLDERS, gvdb_license="gvdb-lgpl-2.1"),
         *firmware_projects(),
         llvm,
+    ]
+
+
+def screen_reader_projects() -> list[dict]:
+    """The screen reader and the voice that Android has, or that an import adds."""
+    def source(name: str, pin: tuple[str, str], series: str | None = None) -> dict[str, str]:
+        text = f"The source code of {name} is available at {pin[0]}, at the commit {pin[1]}."
+        if series:
+            text += (f" The changes it is built with are available at {CHANGES_SOURCE}, "
+                     f"in dependencies/patches/{series}.")
+        return {"title": "Source code", "text": text}
+
+    return [
+        project_entry(
+            id="talkback",
+            group="system",
+            name="TalkBack",
+            copyright="Google LLC, and the liblouis and BRLTTY contributors for the braille support",
+            license="Apache License 2.0; braille support GNU LGPL v2.1 or later and GNU GPL v2 or later",
+            spdx="Apache-2.0 AND LGPL-2.1-or-later AND GPL-2.0-or-later",
+            # The braille parts are used under version 3, which the Apache
+            # License agrees with.
+            licenses=["apache-2.0", "lgpl-2.1", "gpl-3.0"],
+            texts=[source("TalkBack", TALKBACK_SOURCE, "talkback")],
+        ),
+        project_entry(
+            id="espeak-ng",
+            group="system",
+            name="eSpeak NG",
+            copyright="Reece H. Dunn, Jonathan Duddington and the eSpeak NG contributors",
+            license="GNU GPL v3 or later",
+            spdx="GPL-3.0-or-later",
+            licenses=["gpl-3.0"],
+            texts=[source("eSpeak NG", ESPEAK_NG_SOURCE, "espeak-ng")],
+        ),
+        project_entry(
+            id="sonic",
+            group="system",
+            name="Sonic",
+            copyright="Bill Cox",
+            license="Apache License 2.0",
+            spdx="Apache-2.0",
+            licenses=["apache-2.0"],
+            texts=[source("Sonic", SONIC_SOURCE)],
+        ),
     ]
 
 

@@ -12,9 +12,11 @@ from __future__ import annotations
 
 __import__("sys").dont_write_bytecode = True
 
+import dataclasses
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import stat
@@ -99,6 +101,26 @@ def odm_nodes() -> dict[str, small_erofs.Node]:
     }
 
 
+def product_nodes() -> dict[str, small_erofs.Node]:
+    """The release's screen reader, as its product partition has it."""
+    label = {LABEL: b"u:object_r:system_file:s0"}
+    files = {
+        "app/TalkBack/TalkBack.apk": b"PK talkback" * 900,
+        "app/TalkBack/oat/arm64/TalkBack.odex": b"for this system alone",
+        "app/eSpeakNG/eSpeakNG.apk": b"PK espeak",
+        "etc/NOTICE.xml.gz": b"the licences",
+        "lib64/libttsespeak.so": b"\x7fELF" * 2000,
+    }
+    nodes = {path: small_erofs.Node(FILE, 0, 0, 9, label, data) for path, data in files.items()}
+    nodes["app/eSpeakNG/lib/arm64/libttsespeak.so"] = small_erofs.Node(
+        stat.S_IFLNK | 0o777, 0, 0, 9, label, b"/product/lib64/libttsespeak.so"
+    )
+    for path in list(nodes):
+        for parent in map(str, Path(path).parents):
+            nodes["" if parent == "." else parent] = small_erofs.Node(DIRECTORY, 0, 0, 9, label)
+    return nodes
+
+
 def make_release(
     directory: Path, partitions: dict[str, bytes] | None = None, manifest: dict | None = None
 ) -> Path:
@@ -107,6 +129,7 @@ def make_release(
         "init_boot": init_boot(),
         "recovery": boot_image(b"recovery" * 1000),
         "system": b"system" * 1000,
+        "product": small_erofs.write(product_nodes()),
         "vendor": b"vendor" * 5000,
         "odm": small_erofs.write(odm_nodes()),
         **(partitions or {}),
@@ -197,7 +220,7 @@ class PackTests(unittest.TestCase):
         self.assertEqual((description["sdk"], description["vendor_api"]), (37, 202604))
         self.assertEqual(
             [entry["name"] for entry in description["partitions"]],
-            ["init_boot", "recovery", "vendor", "odm", "empty"],
+            ["init_boot", "recovery", "vendor", "odm", "odm_screen_reader", "empty"],
         )
         for entry in description["partitions"]:
             data = (self.pack / entry["file"]).read_bytes()
@@ -322,6 +345,42 @@ class PackTests(unittest.TestCase):
         for name, value in packer.ODM_PROPERTIES.items():
             self.assertIn(f"\n{name}={value}\n", properties)
 
+    def test_the_other_odm_adds_the_screen_reader_and_what_starts_it(self) -> None:
+        self.make()
+        plain = small_erofs.read((self.pack / "odm.img").read_bytes())
+        nodes = small_erofs.read((self.pack / "odm_screen_reader.img").read_bytes())
+        self.assertEqual({path: nodes[path] for path in plain}, plain)
+        added = {path: node for path, node in nodes.items() if path not in plain}
+        product = product_nodes()
+        files = {
+            "app/TalkBack/TalkBack.apk": "app/TalkBack/TalkBack.apk",
+            "app/eSpeakNG/eSpeakNG.apk": "app/eSpeakNG/eSpeakNG.apk",
+            # Not the link, which names a partition the firmware has its own of.
+            "app/eSpeakNG/lib/arm64/libttsespeak.so": "lib64/libttsespeak.so",
+        }
+        for path, source in files.items():
+            node = added.pop(path)
+            self.assertEqual((node.mode, node.data), (FILE, product[source].data), path)
+            self.assertEqual(node.xattrs, {LABEL: b"u:object_r:vendor_app_file:s0"})
+        self.assertEqual(added.pop("etc/NOTICE-screen-reader.xml.gz").data, b"the licences")
+        for path, source in packer.READER_START.items():
+            node = added.pop(path)
+            self.assertEqual(node.data, (SOURCES / source).read_bytes())
+            self.assertEqual((node.mode, node.xattrs), (FILE, {LABEL: CONFIGS}))
+        self.assertEqual(
+            set(added),
+            {"app", "app/TalkBack", "app/eSpeakNG", "app/eSpeakNG/lib", "app/eSpeakNG/lib/arm64"},
+        )
+        for node in added.values():
+            self.assertEqual(node.mode, DIRECTORY)
+            self.assertEqual(node.xattrs, {LABEL: b"u:object_r:vendor_app_file:s0"})
+
+    def test_a_release_without_the_screen_reader_is_refused(self) -> None:
+        nodes = product_nodes()
+        del nodes["app/eSpeakNG/eSpeakNG.apk"]
+        make_release(self.release, {"product": small_erofs.write(nodes)})
+        self.refuses("has no app/eSpeakNG/eSpeakNG.apk")
+
     def test_the_empty_image_is_a_labelled_root_alone(self) -> None:
         self.make()
         image = (self.pack / "empty.img").read_bytes()
@@ -334,7 +393,7 @@ class PackTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("fsck.erofs"), "no erofs-utils here")
     def test_erofs_utils_accept_the_images(self) -> None:
         self.make()
-        for name in ("odm", "empty"):
+        for name in ("odm", "odm_screen_reader", "empty"):
             result = subprocess.run(
                 ["fsck.erofs", str(self.pack / f"{name}.img")],
                 check=False,
@@ -401,6 +460,106 @@ class PackTests(unittest.TestCase):
             self.assertIn(above.removesuffix(target), ("/mnt/vendor/mi_ext", "/product/pangu"))
 
 
+class ScreenReaderStartTests(unittest.TestCase):
+    """screen-reader.sh in a real shell, against stand-ins for `am` and `settings`."""
+
+    TALKBACK = "com.android.talkback/com.google.android.marvin.talkback.TalkBackService"
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.store = self.root / "store"
+        self.store.mkdir()
+        self.tool("am", 'cat "$FAKE/user"')
+        (self.root / "user").write_text("10\n")
+        self.tool(
+            "settings",
+            '[ "$1 $2 $4" = "--user 10 secure" ] || exit 9\n'
+            '[ -e "$FAKE/fail-$3-$5" ] && exit 1\n'
+            'case "$3" in\n'
+            'get) cat "$FAKE/store/$5" 2>/dev/null || echo null ;;\n'
+            'put) printf "%s\\n" "$6" >"$FAKE/store/$5" ;;\n'
+            "esac\n",
+        )
+
+    def tool(self, name: str, text: str) -> None:
+        path = self.root / name
+        path.write_text(f"#!/bin/sh\n{text}\n")
+        path.chmod(0o755)
+
+    def run_start(self) -> int:
+        return subprocess.run(
+            ["/bin/sh", str(SOURCES / "screen-reader.sh")],
+            check=False,
+            env={"PATH": f"{self.root}:/usr/bin:/bin", "FAKE": str(self.root)},
+            capture_output=True,
+            timeout=30,
+        ).returncode
+
+    def settings(self) -> dict[str, str]:
+        return {path.name: path.read_text().strip() for path in self.store.iterdir()}
+
+    def test_the_first_start_turns_talkback_and_its_voice_on(self) -> None:
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(
+            self.settings(),
+            {
+                "tts_default_synth": "com.reecedunn.espeak",
+                "enabled_accessibility_services": self.TALKBACK,
+                "accessibility_enabled": "1",
+                "andarium_screen_reader_offered": "1",
+            },
+        )
+
+    def test_a_person_who_turned_it_off_finds_it_off(self) -> None:
+        self.run_start()
+        (self.store / "enabled_accessibility_services").write_text("\n")
+        (self.store / "accessibility_enabled").write_text("0\n")
+        before = self.settings()
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings(), before)
+
+    def test_other_services_and_a_chosen_voice_stay(self) -> None:
+        (self.store / "enabled_accessibility_services").write_text("com.x/.A:com.y/.B\n")
+        (self.store / "tts_default_synth").write_text("com.z\n")
+        self.assertEqual(self.run_start(), 0)
+        settings = self.settings()
+        self.assertEqual(
+            settings["enabled_accessibility_services"], f"com.x/.A:com.y/.B:{self.TALKBACK}"
+        )
+        self.assertEqual(settings["tts_default_synth"], "com.z")
+
+    def test_what_fails_is_tried_again_at_the_next_start(self) -> None:
+        for failure in (
+            "get-tts_default_synth",
+            "get-enabled_accessibility_services",
+            "put-accessibility_enabled",
+        ):
+            with self.subTest(failure):
+                marker = self.root / f"fail-{failure}"
+                marker.touch()
+                self.assertNotEqual(self.run_start(), 0)
+                self.assertNotIn("andarium_screen_reader_offered", self.settings())
+                marker.unlink()
+        (self.root / "user").write_text("Error: no user\n")
+        self.assertNotEqual(self.run_start(), 0)
+        (self.root / "user").write_text("10\n")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings()["enabled_accessibility_services"], self.TALKBACK)
+
+    def test_init_starts_the_script_where_the_host_asks_alone(self) -> None:
+        text = (SOURCES / "init.screen-reader.rc").read_text()
+        lines = [line.strip() for line in text.splitlines()]
+        service = next(line.split() for line in lines if line.startswith("service "))
+        self.assertEqual(service[2:], ["/system/bin/sh", "/odm/etc/screen-reader.sh"])
+        self.assertIn(service[3].removeprefix("/odm/"), packer.READER_START)
+        self.assertIn("disabled", lines)
+        triggers = [line for line in lines if line.startswith("on ")]
+        self.assertEqual(
+            triggers,
+            ["on property:sys.boot_completed=1 && property:ro.boot.kernarium.screen_reader=1"],
+        )
+
+
 class SmallErofsTests(unittest.TestCase):
     def test_a_tree_survives_with_owners_modes_times_and_attributes(self) -> None:
         label = {LABEL: b"u:object_r:system_file:s0\0", "user.note": b""}
@@ -436,6 +595,74 @@ class SmallErofsTests(unittest.TestCase):
         for broken in (b"", bytes(4096), image[:1160]):
             with self.assertRaises(small_erofs.ErofsError):
                 small_erofs.read(broken)
+
+    @unittest.skipUnless(shutil.which("mkfs.erofs"), "no erofs-utils here")
+    def test_compressed_files_move_to_another_image_as_they_are(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        tree = root / "tree"
+        (tree / "deep").mkdir(parents=True)
+        files = {}
+        # Runs that compress and others that do not, of sizes that give an
+        # index with and without packs of 16, up to several extents a pack.
+        for number, size in enumerate((9000, 41000, 135000, 262144, 700001)):
+            digest = hashlib.sha256(bytes([number])).digest()
+            data = b"".join(
+                hashlib.sha256(digest + bytes([part & 255, part >> 8])).digest() * (1 + part % 9)
+                for part in range(size // 64)
+            )[:size]
+            files[f"file-{number}"] = data
+            (tree / f"deep/file-{number}").write_bytes(data)
+        for options, labelled in (
+            (["-zlz4"], False),
+            (["-zlz4hc", "-C65536"], False),
+            # An attribute moves the index, which gives it another shape. The
+            # files share it as those of a release share their label.
+            (["-zlz4"], True),
+            (["-zlz4hc", "-C65536"], True),
+        ):
+            with self.subTest(options, labelled=labelled):
+                if labelled:
+                    try:
+                        for name in files:
+                            os.setxattr(tree / f"deep/{name}", "user.note", b"a release's label")
+                    except (AttributeError, OSError):
+                        self.skipTest("no extended attributes here")
+                source = root / "source.img"
+                source.unlink(missing_ok=True)
+                command = ["mkfs.erofs", "--quiet", "-T0", *options, str(source), str(tree)]
+                subprocess.run(command, check=True, capture_output=True)
+                image = source.read_bytes()
+                taken = {name: small_erofs.take(image, f"deep/{name}") for name in files}
+                self.assertTrue(any(node.stored for node in taken.values()))
+                nodes = {
+                    "": small_erofs.Node(DIRECTORY),
+                    "plain": small_erofs.Node(FILE, data=b"x"),
+                }
+                label = {LABEL: b"u:object_r:vendor_app_file:s0"} if labelled else {}
+                for name, node in taken.items():
+                    self.assertEqual(bool(node.xattrs), labelled)
+                    nodes[name] = dataclasses.replace(node, xattrs=label)
+                written = small_erofs.write(nodes)
+                self.assertEqual(small_erofs.take(written, "file-0").xattrs, label)
+                (root / "moved.img").write_bytes(written)
+                out = root / "out"
+                shutil.rmtree(out, ignore_errors=True)
+                result = subprocess.run(
+                    ["fsck.erofs", f"--extract={out}", str(root / "moved.img")],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for name, data in files.items():
+                    self.assertEqual((out / name).read_bytes(), data, name)
+
+    def test_a_missing_file_is_named(self) -> None:
+        image = small_erofs.write(product_nodes())
+        self.assertEqual(small_erofs.take(image, "etc/NOTICE.xml.gz").data, b"the licences")
+        for path in ("etc/none", "none/x", "etc/NOTICE.xml.gz/x"):
+            with self.assertRaisesRegex(small_erofs.ErofsError, f"has no {path}"):
+                small_erofs.take(image, path)
 
 
 if __name__ == "__main__":
