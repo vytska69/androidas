@@ -48,7 +48,12 @@ struct VirtualMachineAlerts: ViewModifier {
                 presenting: switcher?.choiceAlert
             ) { choice in
                 if let made = choice.made, model.firmware.isOffered {
-                    Button("Choose firmware") { model.openFirmware(for: made, afterDialog: true) }
+                    Button("Choose firmware") {
+                        // Answered before the Profiles sheet goes, or Home's
+                        // copy of this alert would ask again in the firmware sheet's way.
+                        model.machines?.choiceAlert = nil
+                        model.openFirmware(for: made, afterDialog: true)
+                    }
                 }
                 Button("OK", role: .cancel) {}
             } message: { choice in

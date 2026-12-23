@@ -23119,6 +23119,40 @@
         }
       }
     },
+    "This firmware lacks what joins it to Andarium’s own part of Android, so it will probably not start." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A este firmware le falta lo que lo une a la parte de Android propia de Andarium, así que probablemente no se iniciará."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファームウェアには、Andarium独自のAndroid部分と結び付けるためのものがありません。そのため、おそらく起動しません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šioje programinėje įrangoje nėra to, kas ją susieja su Andarium „Android“ dalimi, todėl ji tikriausiai nepasileis."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此固件缺少与Andarium自带的Android部分相衔接的内容，因此很可能无法启动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此韌體缺少與Andarium自帶的Android部分相銜接的內容，因此很可能無法啟動。"
+          }
+        }
+      }
+    },
     "This firmware uses something Andarium does not support yet." : {
       "localizations" : {
         "es" : {

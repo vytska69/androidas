@@ -45,7 +45,8 @@ struct FirmwareSheet: View {
             // VoiceOver while it is up.
             guard !firmware.picking else { return }
             headingFocused = false
-            try? await Task.sleep(for: .milliseconds(500))
+            // A later screen took its place: the focus is that one's.
+            guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
             headingFocused = true
         }
         .onDisappear { firmware.closed() }

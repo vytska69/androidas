@@ -43,6 +43,9 @@ enum FirmwareWords {
 
     static func warning(_ warning: FirmwareWarning) -> String {
         switch warning {
+        case let .olderAndroid(found, needed) where found < 1 || found >= needed:
+            // The level is unknown, or is not what is wrong.
+            String(localized: "This firmware lacks what joins it to Andarium\u{2019}s own part of Android, so it will probably not start.")
         case let .olderAndroid(found, needed):
             String(localized: "This firmware is made for Android API level \(found). Andarium is made for level \(needed), so it may not start.")
         case .unknownAndroid:

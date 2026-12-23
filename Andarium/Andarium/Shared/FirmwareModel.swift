@@ -39,10 +39,39 @@ final class FirmwareFiles {
 
 /// Whether the person cancelled, read by the thread that imports.
 nonisolated final class FirmwareCancel: Sendable {
-    private let cancelled = OSAllocatedUnfairLock(initialState: false)
+    nonisolated private struct State {
+        var isCancelled = false
+        /// What waits for a file that is not on the device.
+        var coordinator: NSFileCoordinator?
+    }
 
-    var isCancelled: Bool { cancelled.withLock { $0 } }
-    func cancel() { cancelled.withLock { $0 = true } }
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
+
+    var isCancelled: Bool { state.withLockUnchecked { $0.isCancelled } }
+
+    func cancel() {
+        let waiting = state.withLockUnchecked { state in
+            state.isCancelled = true
+            return state.coordinator
+        }
+        waiting?.cancel()
+    }
+
+    /// Waits until `url` is on the device: a file of iCloud Drive or of another
+    /// provider may not be, and can take hours. `cancel` ends the wait.
+    func fetch(_ url: URL) throws {
+        let coordinator = NSFileCoordinator()
+        let begins = state.withLockUnchecked { state in
+            if !state.isCancelled { state.coordinator = coordinator }
+            return !state.isCancelled
+        }
+        guard begins else { throw FirmwareImportError.cancelled }
+        defer { state.withLockUnchecked { $0.coordinator = nil } }
+        var failure: NSError?
+        coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &failure) { _ in }
+        if isCancelled { throw FirmwareImportError.cancelled }
+        if let failure { throw FirmwareImportError.unreadable(failure.localizedDescription) }
+    }
 }
 
 /// The firmware the person gives a virtual machine: what they chose, what it
@@ -118,7 +147,16 @@ final class FirmwareModel {
     /// data and no system yet.
     @ObservationIgnored var eraseWithoutRuntime: @MainActor () async throws -> Void = {}
 
-    private(set) var stage = Stage.choosing
+    private(set) var stage = Stage.choosing {
+        didSet {
+            // A device that locks itself suspends Andarium, and with it the
+            // import, or the wait for a file of iCloud Drive.
+            let works = stage == .reading || isImporting
+            if works != wasWorking { UIApplication.shared.isIdleTimerDisabled = works }
+            wasWorking = works
+        }
+    }
+    @ObservationIgnored private var wasWorking = false
     private(set) var target: Target?
     /// How far the import is, from 0 to 1.
     private(set) var fraction = 0.0
@@ -225,7 +263,7 @@ final class FirmwareModel {
         task = Task {
             do {
                 let info = try await Self.offMain {
-                    try Self.fetch(urls)
+                    for url in urls { try token.fetch(url) }
                     return try inspect(urls, support) { token.isCancelled }
                 }
                 guard !token.isCancelled else { return stopped() }
@@ -233,16 +271,6 @@ final class FirmwareModel {
             } catch {
                 ended(with: error)
             }
-        }
-    }
-
-    /// A file of iCloud Drive or of another provider may not be on the device:
-    /// a coordinated read waits until it is.
-    nonisolated private static func fetch(_ urls: [URL]) throws {
-        for url in urls {
-            var failure: NSError?
-            NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &failure) { _ in }
-            if let failure { throw FirmwareImportError.unreadable(failure.localizedDescription) }
         }
     }
 
@@ -278,8 +306,6 @@ final class FirmwareModel {
         announcer = ProgressAnnouncer()
         cancel = FirmwareCancel()
         let token = cancel
-        // An iPad that locks itself suspends Andarium, and the import with it.
-        UIApplication.shared.isIdleTimerDisabled = true
         task = Task {
             do {
                 let made = try await carryOut(plan, target: target, urls: files.urls, support: support, token: token)
@@ -316,6 +342,11 @@ final class FirmwareModel {
             DispatchQueue.main.async { MainActor.assumeIsolated { self.progressed(progress, token: token) } }
         }
         let made = try await Self.offMain { try run(urls, support, destination, report) { token.isCancelled } }
+        // Cancelled as the last file was put in place: the data is not erased.
+        if token.isCancelled {
+            if inPlace { try? system.remove() }
+            throw FirmwareImportError.cancelled
+        }
         if plan.erasesData, !removesFirst { try await eraseData(of: target) }
         if !inPlace { try system.replaceWithStaged() }
         system.excludeFromBackup()
@@ -354,7 +385,6 @@ final class FirmwareModel {
 
     /// The import ended, however it did.
     private func over() {
-        UIApplication.shared.isIdleTimerDisabled = false
         app?.host.freeStorageBytes = services.freeBytes()
     }
 
@@ -372,6 +402,8 @@ final class FirmwareModel {
 
     private func fail(_ failure: Failure) {
         isCancelling = false
+        // VoiceOver moves where the screen changes; here only its words do.
+        if case .failed = stage { VoiceOver.announce("\(failure.title). \(failure.text)", priority: .high) }
         stage = .failed(failure)
     }
 
