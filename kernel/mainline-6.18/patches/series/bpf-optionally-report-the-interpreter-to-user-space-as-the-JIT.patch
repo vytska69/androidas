@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: vytska69 <vytska69@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 18:22:16 +0000
+Subject: [PATCH] bpf: optionally report the interpreter to user space as the
+ JIT
+
+Android 17's netbpfload ends the boot when it cannot write 1 to
+net.core.bpf_jit_enable and net.core.bpf_jit_kallsyms, and rejects every
+program whose bpf_prog_info has no jited_prog_len. A kernel without a
+BPF JIT for its architecture has neither file and reports 0, although
+the interpreter runs the same programs.
+
+Add BPF_INTERPRETER_AS_JIT (default n, only without BPF_JIT). It adds
+the two sysctls, which keep the 0 or 1 written to them and change
+nothing, and reports the translated program's length as the length of
+the native one. No image exists, so jited_prog_insns comes back 0, as it
+does for a caller that may not see the image. The kernel itself still
+treats every program as interpreted: prog->jited stays 0, and so does
+prog_jited in fdinfo.
+---
+ kernel/bpf/Kconfig         | 15 +++++++++++++++
+ kernel/bpf/syscall.c       |  8 ++++++++
+ net/core/sysctl_net_core.c | 26 ++++++++++++++++++++++++++
+ 3 files changed, 49 insertions(+)
+
+diff --git a/kernel/bpf/Kconfig b/kernel/bpf/Kconfig
+index eb3de35734f09222afc136fe7f3931954b64bc46..7f90dfd5730c99580b4611a66c45577c797548b6 100644
+--- a/kernel/bpf/Kconfig
++++ b/kernel/bpf/Kconfig
+@@ -70,6 +70,21 @@ config BPF_JIT_DEFAULT_ON
+ 	def_bool ARCH_WANT_DEFAULT_BPF_JIT || BPF_JIT_ALWAYS_ON
+ 	depends on HAVE_EBPF_JIT && BPF_JIT
+ 
++config BPF_INTERPRETER_AS_JIT
++	bool "Report the BPF interpreter to user space as the JIT"
++	depends on BPF_SYSCALL && NET && SYSCTL && !BPF_JIT
++	default n
++	help
++	  Android 17's network BPF loader refuses to finish booting unless it
++	  can write 1 to /proc/sys/net/core/bpf_jit_enable and
++	  /proc/sys/net/core/bpf_jit_kallsyms, and unless bpf_prog_info gives
++	  a jited_prog_len for every program it loads. This option provides
++	  all three on a kernel that has only the interpreter. The two files
++	  accept 0 and 1 and change nothing, and the length reported is that
++	  of the translated program. No image is ever returned.
++
++	  Programs run in the interpreter all the same. If unsure, say N.
++
+ config BPF_UNPRIV_DEFAULT_OFF
+ 	bool "Disable unprivileged BPF by default"
+ 	default y
+diff --git a/kernel/bpf/syscall.c b/kernel/bpf/syscall.c
+index efc74996d9e4e7b62bcdf7efcad966c18353c9bf..5992564acae58c68ec5a60a21c882afc657cdaec 100644
+--- a/kernel/bpf/syscall.c
++++ b/kernel/bpf/syscall.c
+@@ -5169,6 +5169,14 @@ static int bpf_prog_get_info_by_fd(struct file *file,
+ 		}
+ 	}
+ 
++	/* There is no image to copy out, so return the length alone, as for
++	 * a caller that may not see the image.
++	 */
++	if (IS_ENABLED(CONFIG_BPF_INTERPRETER_AS_JIT) && !info.jited_prog_len) {
++		info.jited_prog_len = bpf_prog_insn_size(prog);
++		info.jited_prog_insns = 0;
++	}
++
+ 	ulen = info.nr_jited_ksyms;
+ 	info.nr_jited_ksyms = prog->aux->func_cnt ? : 1;
+ 	if (ulen) {
+diff --git a/net/core/sysctl_net_core.c b/net/core/sysctl_net_core.c
+index 8cf04b57ade1e0bf61ad4ac219ab4eccf638658a..7321fe6702a6c1bfd2a4c8ca59ec9bfcbd6eb663 100644
+--- a/net/core/sysctl_net_core.c
++++ b/net/core/sysctl_net_core.c
+@@ -389,6 +389,12 @@ proc_dolongvec_minmax_bpf_restricted(const struct ctl_table *table, int write,
+ }
+ #endif
+ 
++#ifdef CONFIG_BPF_INTERPRETER_AS_JIT
++/* Hold what user space wrote; the interpreter has nothing to switch. */
++static int bpf_interpreter_jit_enable;
++static int bpf_interpreter_jit_kallsyms;
++#endif
++
+ static struct ctl_table net_core_table[] = {
+ 	{
+ 		.procname	= "mem_pcpu_rsv",
+@@ -480,6 +486,26 @@ static struct ctl_table net_core_table[] = {
+ 		.extra1		= SYSCTL_LONG_ONE,
+ 		.extra2		= &bpf_jit_limit_max,
+ 	},
++#endif
++#ifdef CONFIG_BPF_INTERPRETER_AS_JIT
++	{
++		.procname	= "bpf_jit_enable",
++		.data		= &bpf_interpreter_jit_enable,
++		.maxlen		= sizeof(int),
++		.mode		= 0644,
++		.proc_handler	= proc_dointvec_minmax,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_ONE,
++	},
++	{
++		.procname	= "bpf_jit_kallsyms",
++		.data		= &bpf_interpreter_jit_kallsyms,
++		.maxlen		= sizeof(int),
++		.mode		= 0600,
++		.proc_handler	= proc_dointvec_minmax,
++		.extra1		= SYSCTL_ZERO,
++		.extra2		= SYSCTL_ONE,
++	},
+ #endif
+ 	{
+ 		.procname	= "netdev_tstamp_prequeue",

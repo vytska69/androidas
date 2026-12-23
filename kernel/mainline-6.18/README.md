@@ -158,7 +158,8 @@ Android guest OS or its SELinux policy: `CONFIG_UML_VNC_INPUT_TOUCHSCREEN`
 PSI trigger privilege, `CONFIG_CGROUP_V1_ATTACH_SYS_NICE`,
 `CONFIG_FUSE_CANONICAL_PATH`, `CONFIG_FUSE_PASSTHROUGH_ANDROID`,
 `CONFIG_NETFILTER_XT_MATCH_QUOTA2`, `CONFIG_NETFILTER_XT_TARGET_IDLETIMER_NL_MSG`,
-`CONFIG_INCREMENTAL_FS`, and Android's `CONFIG_CFG80211`/`CONFIG_VIRT_WIFI`
+`CONFIG_INCREMENTAL_FS`, `CONFIG_BPF_INTERPRETER_AS_JIT` (Android 17's network
+BPF loader insists on a JIT), and Android's `CONFIG_CFG80211`/`CONFIG_VIRT_WIFI`
 (omitted from Linux to avoid unused Wi-Fi code and phy). Inert Android-oriented
 networking/virt_wifi topics (`XFRM_SPI_PER_DESTINATION`, `accept_ra_rt_table`,
 virt_wifi WoWLAN/off-channel/lockdep) stay in the shared series.

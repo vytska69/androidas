@@ -96,6 +96,14 @@ CONFIG_TASK_DELAY_ACCT=y
 # CONFIG_UCLAMP_TASK is not set
 # CONFIG_UCLAMP_TASK_GROUP is not set
 
+# --- eBPF -------------------------------------------------------------------
+# netbpfload, which loads the network BPF programs, ends the boot unless it can
+# enable a BPF JIT and unless every program it loads reports a native length.
+# This kernel has only the interpreter, so it answers as a JIT would. The
+# netbpfload of the bundled release, patched to accept the interpreter, takes
+# the same path once the files exist.
+CONFIG_BPF_INTERPRETER_AS_JIT=y
+
 # --- Core networking --------------------------------------------------------
 # Android has no use for SCTP, which the Linux product keeps.
 # CONFIG_IP_SCTP is not set
@@ -320,5 +328,8 @@ CONFIG_KERNARIUM_VIRTIO_BATTERY=y
 # BpfMapRO::abortOnMismatch when the map is missing, so Debug.getGpuTotalUsageKb
 # takes down system_server. The map only exists when the gpu_mem tracepoints are
 # built, and the upstream help text states plainly that this is required for
-# Android.
+# Android. bpfloader pins the map only if the tracepoint program beside it
+# loads, which needs BPF_EVENTS. No driver of this kernel reports GPU memory
+# through the tracepoint, so the map stays empty and the total reads 0.
 CONFIG_TRACE_GPU_MEM=y
+CONFIG_BPF_EVENTS=y

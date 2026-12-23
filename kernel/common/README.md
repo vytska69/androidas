@@ -272,6 +272,8 @@ named `guest-*` / `kernel-darwin-*` tests enforce them.
 
 The kernel exposes BTF at `/sys/kernel/btf/vmlinux` for CO-RE and runs BPF on
 the interpreter (no BPF JIT). Callback helpers (`bpf_loop`) share a fixed pool
-of 1024 entry points (`ENOSPC` when exhausted); kfuncs (`bpf_wq`), tail calls
-in programs with callbacks/subprograms, and `CONFIG_BPF_EVENTS` tracing types
-are unavailable.
+of 1024 entry points (`ENOSPC` when exhausted); kfuncs (`bpf_wq`) and tail
+calls in programs with callbacks/subprograms are unavailable.
+`CONFIG_BPF_EVENTS` attaches programs to tracepoints. `arch/um` has no kprobes
+or uprobes and BPF trampolines need a JIT, so kprobe, uprobe, fentry/fexit and
+LSM programs cannot attach.

@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: vytska69 <vytska69@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 18:21:45 +0000
+Subject: [PATCH] tracing: offer BPF events without kprobes or uprobes
+
+BPF_EVENTS depends on KPROBE_EVENTS or UPROBE_EVENTS, since kprobes were
+the first events a BPF program could attach to. An architecture with
+neither, such as UML, therefore has no BPF_PROG_TYPE_TRACEPOINT either,
+though such a program needs only trace events and perf. An Android guest
+then cannot load the program that counts GPU memory, and libbpf pins none
+of that object's maps.
+
+Depend on EVENT_TRACING instead. Both kinds of probe event select
+TRACING and with it EVENT_TRACING, so no configuration loses the option.
+bpf_trace.c already guards or stubs its kprobe, uprobe and fprobe parts:
+attaching to one of those still fails.
+---
+ kernel/trace/Kconfig | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/kernel/trace/Kconfig b/kernel/trace/Kconfig
+index d2c79da81e4f8e36f7b5debaeb0b8db83b0b98d4..e043aec80ce1a2fba6e0b536252dd76ab09194ae 100644
+--- a/kernel/trace/Kconfig
++++ b/kernel/trace/Kconfig
+@@ -809,12 +809,12 @@ config EPROBE_EVENTS
+ 
+ config BPF_EVENTS
+ 	depends on BPF_SYSCALL
+-	depends on (KPROBE_EVENTS || UPROBE_EVENTS) && PERF_EVENTS
++	depends on EVENT_TRACING && PERF_EVENTS
+ 	bool
+ 	default y
+ 	help
+-	  This allows the user to attach BPF programs to kprobe, uprobe, and
+-	  tracepoint events.
++	  This allows the user to attach BPF programs to tracepoint events,
++	  and to kprobe and uprobe events where the kernel has them.
+ 
+ config DYNAMIC_EVENTS
+ 	def_bool n

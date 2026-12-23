@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Builds the Android kernel (arm64, 4 KiB pages) from the tracked patch series
+# on GitHub's Mac with the project's own scripts, which support no other host,
+# and publishes it in the form of the accepted prebuilt one as an asset of the
+# prerelease "kernel-latest". Each run adds its own files and removes none, so
+# a workflow that names an earlier build by its SHA-256 keeps working. The
+# last step prints what the application's workflow and
+# kernel/mainline-6.18/artifacts/accepted-android-4k.env need to use it.
+name: Kernel
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: kernel
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 240
+    permissions:
+      contents: write
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      HOST_TOOLS: .build/dependencies/kernel-host-tools
+    steps:
+      - uses: actions/checkout@v4
+
+      # The accepted kernel was built with Homebrew's LLVM: it has the
+      # __counted_by support that Linux 6.18 needs, and ld.lld and llvm-objcopy
+      # are not in Xcode. gettext holds the autopoint that elfutils' autoreconf runs.
+      - name: Tools
+        run: |
+          sw_vers; xcodebuild -version; df -h / | tail -1; sysctl -n hw.ncpu hw.memsize
+          brew list --formula > "$RUNNER_TEMP/have"
+          for f in autoconf automake libtool pkgconf gettext ninja rsync make llvm lld; do
+            grep -qx "$f" "$RUNNER_TEMP/have" || brew install --quiet "$f"
+          done
+          python3 -m venv .build/kernel-tools-venv
+          .build/kernel-tools-venv/bin/pip install --quiet meson
+          echo "$PWD/.build/kernel-tools-venv/bin" >> "$GITHUB_PATH"
+          llvm=$(brew --prefix llvm)/bin
+          {
+            echo "LLVM_BIN=$llvm"
+            echo "UML_KERNEL_CC=$llvm/clang"
+            echo "UML_KERNEL_LD=$(brew --prefix lld)/bin/ld.lld"
+            echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)"
+          } >> "$GITHUB_ENV"
+          "$llvm/clang" --version
+          # The replay's committer; the patches keep their own authors.
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Restore pahole and libelf
+        id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.HOST_TOOLS }}
+          key: kernel-host-tools-1-${{ hashFiles('dependencies/**', 'kernel/mainline-6.18/build/toolchain/**') }}
+      - name: Build pahole and libelf
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          dependencies/prepare.sh --product kernel-host-tools
+          dependencies/prepare.sh --archive-manifest dependencies/kernel-host-tools/archives.tsv
+          dependencies/build-kernel-host-tools.sh --jobs "$(sysctl -n hw.ncpu)"
+      - name: Save pahole and libelf
+        if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.HOST_TOOLS }}
+          key: kernel-host-tools-1-${{ hashFiles('dependencies/**', 'kernel/mainline-6.18/build/toolchain/**') }}
+
+      # Linux has names that differ only in case, which the machine's own volume cannot hold.
+      - name: Source
+        run: |
+          VOLUME=$RUNNER_TEMP/kernel
+          echo "VOLUME=$VOLUME" >> "$GITHUB_ENV"
+          mkdir "$VOLUME"
+          hdiutil create -type SPARSE -fs 'Case-sensitive APFS' -size 60g -volname uml-kernel "$RUNNER_TEMP/uml-kernel"
+          hdiutil attach -nobrowse -mountpoint "$VOLUME" "$RUNNER_TEMP/uml-kernel.sparseimage"
+          echo "UML_KERNEL_SOURCE_DIR=$VOLUME/linux" > kernel/mainline-6.18/source-location.conf
+          kernel/mainline-6.18/scripts/prepare-source.sh
+
+      - name: Kernel
+        run: |
+          kernel/mainline-6.18/build/build-kernel.sh --product android --build "$VOLUME/build-android" \
+            --jobs "$(sysctl -n hw.ncpu)"
+
+      - name: Artifact
+        run: |
+          mkdir -p out
+          version=$(sed -n "s/^UML_KERNEL_RELEASE_VERSION='\(.*\)'$/\1/p" kernel/mainline-6.18/patches/metadata.env | tr -d .)
+          id="$(date -u +%Y%m%d)-k${version}b$GITHUB_RUN_NUMBER-android-arm64"
+          kernel/mainline-6.18/build/publish-artifact.py --product android --source "$VOLUME/linux" \
+            --build "$VOLUME/build-android" --output-root "$PWD/.build/kernel/artifacts" \
+            --release-id "$id" --objcopy "$LLVM_BIN/llvm-objcopy"
+          name=android-6.18-arm64-4k-$id
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          # The record of the accepted kernel, for the commit that accepts this one.
+          python3 - ".build/kernel/artifacts/$name/kernel-artifact.json" > "out/$name.env" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as file:
+              m = json.load(file)
+          print("# SPDX-License-Identifier: GPL-2.0-or-later")
+          for key, value in (
+              ("SCHEMA", m["schema_version"]),
+              ("RELEASE_ID", m["release_id"]),
+              ("DIRECTORY_NAME", m["directory_name"]),
+              ("FAMILY", m["family"]),
+              ("SLICE", m["slice"]),
+              ("RELEASE", m["release"]),
+              ("PAGE_SIZE", m["page_size"]),
+              ("FINAL_TREE", m["source"]["final_tree"]),
+              ("ABI_VERSION", m["abi"]["version"]),
+              ("ABI_FINGERPRINT", m["abi"]["fingerprint"]),
+          ):
+              print(f"UML_KERNEL_ARTIFACT_{key}=" + (str(value) if isinstance(value, int) else f"'{value}'"))
+          PY
+          # The check the application's configure makes of an accepted kernel.
+          python3 -B kernel/common/artifacts/verify-kernel-artifact.py --compatible \
+            --artifact "$PWD/.build/kernel/artifacts/$name" --common-root "$PWD/kernel/common" \
+            --abi-metadata "$PWD/kernel/common/abi/identity.env" --expected-family android-6.18 \
+            --expected-slice arm64 --expected-release-series 6.18 --descriptor "$PWD/out/$name.env"
+          COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname root \
+            -czf "out/$name.tar.gz" -C .build/kernel/artifacts "$name"
+          tar -tzf "out/$name.tar.gz"
+          (cd out && shasum -a 256 "$name.tar.gz" | tee "$name.tar.gz.sha256")
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(cut -d ' ' -f 1 "out/$NAME.tar.gz.sha256")
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          The Android kernel, built from the patch series of this repository. Not tested on a device.
+          Newest build: $NAME.tar.gz
+          SHA-256: $sha
+          Source code: commit $GITHUB_SHA of this repository, kernel/mainline-6.18 (GPL-2.0).
+          EOF
+          gh release view kernel-latest >/dev/null 2>&1 ||
+            gh release create kernel-latest --prerelease --target "$GITHUB_SHA" --title "Newest kernel" --notes "Being built"
+          gh release upload kernel-latest "out/$NAME.tar.gz" "out/$NAME.tar.gz.sha256" "out/$NAME.env" --clobber
+          gh release edit kernel-latest --prerelease --notes-file "$RUNNER_TEMP/notes.md"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/kernel-latest" -f sha="$GITHUB_SHA" -F force=true --jq .ref
+          {
+            echo '```'
+            echo "KERNEL: $NAME"
+            echo "KERNEL_SHA256: $sha"
+            echo "# kernel/mainline-6.18/artifacts/accepted-android-4k.env"
+            cat "out/$NAME.env"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
