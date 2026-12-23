@@ -57,7 +57,9 @@ void everyBitIsOneBitOfItsOwn()
     require((knownBits() & KERNARIUM_RUNTIME_ANDROID_HOST_BLUETOOTH) != 0U);
     require(KERNARIUM_RUNTIME_ANDROID_HOST_CLIPBOARD == 32U);
     require((knownBits() & KERNARIUM_RUNTIME_ANDROID_HOST_CLIPBOARD) != 0U);
-    require(knownBits() == 63U);
+    require(KERNARIUM_RUNTIME_ANDROID_HOST_SCREEN_READER == 64U);
+    require((knownBits() & KERNARIUM_RUNTIME_ANDROID_HOST_SCREEN_READER) != 0U);
+    require(knownBits() == 127U);
 }
 
 void aCollisionBetweenTwoRowsIsDetected()
@@ -267,6 +269,21 @@ void theClipboardBitBecomesTheArgumentTheImageStartsItsMonitorOn()
             prefixes.end());
 }
 
+void theScreenReaderBitBecomesTheArgumentTheAddedReaderIsTurnedOnBy()
+{
+    /* Andarium/support-pack/init.screen-reader.rc waits for the property that
+     * init makes of this argument. */
+    require(kernelArguments(KERNARIUM_RUNTIME_ANDROID_HOST_SCREEN_READER) ==
+            std::vector<std::string> {"androidboot.kernarium.screen_reader=1"});
+    for (const std::string& other : kernelArguments(
+             knownBits() & ~KERNARIUM_RUNTIME_ANDROID_HOST_SCREEN_READER))
+        require(!other.starts_with("androidboot.kernarium.screen_reader="));
+    const auto prefixes = launcherPrefixes();
+    require(std::find(prefixes.begin(), prefixes.end(),
+                      std::string_view {"androidboot.kernarium.screen_reader="}) !=
+            prefixes.end());
+}
+
 void everyKnownBitMakesOneArgumentInTableOrder()
 {
     const auto arguments = kernelArguments(knownBits());
@@ -351,6 +368,8 @@ int main()
          theBluetoothBitBecomesTheArgumentTheImageGatesItsStackOn},
         {"the-clipboard-bit-becomes-the-argument-the-image-starts-its-monitor-on",
          theClipboardBitBecomesTheArgumentTheImageStartsItsMonitorOn},
+        {"the-screen-reader-bit-becomes-the-argument-the-added-reader-is-turned-on-by",
+         theScreenReaderBitBecomesTheArgumentTheAddedReaderIsTurnedOnBy},
         {"every-known-bit-makes-one-argument-in-table-order",
          everyKnownBitMakesOneArgumentInTableOrder},
         {"bits-the-runtime-has-no-row-for-are-reported-and-make-nothing",

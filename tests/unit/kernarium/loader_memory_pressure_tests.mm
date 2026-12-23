@@ -523,8 +523,8 @@ void forwardCheckTests()
  * quality of service, 54 no way to say that the media session is paused, 55 no
  * way to read the processes that wait on a held GPU, 56 no media cushion,
  * 57 no stylus, 58 no clipboard bit, 59 no x86-64 flavor, 60 no image
- * boot request, 61 no memory planning setter and 62 no port-forward
- * requests. */
+ * boot request, 61 no memory planning setter, 62 no port-forward
+ * requests and 65 no screen reader bit. */
 void tableTests()
 {
     kernarium_runtime_api api = fullTable(KERNARIUM_RUNTIME_API_VERSION);
