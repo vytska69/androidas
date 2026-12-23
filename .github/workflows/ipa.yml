@@ -24,8 +24,9 @@ permissions:
 
 env:
   UPSTREAM: https://github.com/imxieyi/Kernarium/releases/download/andarium-1.3
-  KERNEL: android-6.18-arm64-4k-20261213-k61867r2-android-arm64
-  KERNEL_SHA256: d1f2a03df395d528777b5b27108cddfade53f17ffc939dbb902a1aac9a0b0eee
+  KERNEL: android-6.18-arm64-4k-20261223-k61867b1-android-arm64
+  KERNEL_URL: https://github.com/${{ github.repository }}/releases/download/kernel-latest
+  KERNEL_SHA256: dcf644858cbb4437e83c552ae46bbce747aee72d9b205e01d24c8aab779cf646
   SYSTEM: lineage24-mainline6.18-4k-20261214-los24-r39
   SYSTEM_SHA256: a582da30c0959f20a898adb488bb3ec63cd4c6ead4516b1ee4e8b30dbd9e483d
   AOT_SHA256: db2fe32e7d048d72fcbe4980aa557b2ada9e11ccc1563634557d0f972cd92c74
@@ -97,10 +98,10 @@ jobs:
         run: |
           mkdir -p .build/kernel/artifacts "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
           fetch() {
-            curl -fsSL --retry 5 -o "$RUNNER_TEMP/$1" "$UPSTREAM/$1"
+            curl -fsSL --retry 5 -o "$RUNNER_TEMP/$1" "${3:-$UPSTREAM}/$1"
             echo "$2  $RUNNER_TEMP/$1" | shasum -a 256 -c -
           }
-          fetch "$KERNEL.tar.gz" "$KERNEL_SHA256"
+          fetch "$KERNEL.tar.gz" "$KERNEL_SHA256" "$KERNEL_URL"
           fetch "$SYSTEM.tar.gz" "$SYSTEM_SHA256"
           fetch "$SYSTEM-aot.tar.gz" "$AOT_SHA256"
           tar -xzf "$RUNNER_TEMP/$KERNEL.tar.gz" -C .build/kernel/artifacts

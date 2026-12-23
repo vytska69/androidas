@@ -230,13 +230,14 @@ uml_write_audit_fixture(Andarium/fixture/andarium_stray.c "int fixture;")
 uml_write_audit_fixture(GuestHost/fixture/guesthost_stray.c "int fixture;")
 uml_write_audit_fixture(Deckarium/fixture/deckarium_stray.c "int fixture;")
 uml_write_audit_fixture(external/fixture/vendored_stray.c "int fixture;")
+uml_write_audit_fixture(Andarium/FirmwareImport/Sources/CFirmware/decoder.c "int fixture;")
 list(
     APPEND REJECTED
     "andarium_stray\\.c: project C source is not allowed"
     "guesthost_stray\\.c: project C source is not allowed"
     "deckarium_stray\\.c: project C source is not allowed"
 )
-list(APPEND ACCEPTED "vendored_stray\\.c: project C source")
+list(APPEND ACCEPTED "vendored_stray\\.c: project C source" "decoder\\.c: project C source")
 
 uml_write_audit_fixture(darwin/cpu/fixture/cpu_layer.cpp
     "#include \"runtime/fixture.hpp\""

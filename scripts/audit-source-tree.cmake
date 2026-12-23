@@ -423,6 +423,11 @@ foreach(PATH IN LISTS C_SOURCES)
         # not compiled into the host project.
         continue()
     endif()
+    if(PATH MATCHES "/Andarium/FirmwareImport/Sources/CFirmware/[^\n]+\\.c$")
+        # The firmware importer is a Swift package of its own, outside the host
+        # project; it carries portable C decoders of other projects.
+        continue()
+    endif()
     list(APPEND VIOLATIONS "${PATH}: project C source is not allowed")
 endforeach()
 

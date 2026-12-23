@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Boots the UNCHANGED Android system of the upstream release in the iOS
-# Simulator on GitHub's Mac and keeps the logs and screenshots. The application
-# carries no system, so the release is put where an import leaves one.
+# Boots an Android system in the iOS Simulator on GitHub's Mac and keeps the logs
+# and screenshots: the unchanged one of the upstream release, or a public,
+# open-source Android 17 firmware that the importer converts first. The
+# application carries no system, so it is put where an import leaves one.
 #
 # Why the Simulator and not uml-darwin-android17: the macOS launcher renders
 # with KosmicKrisp, which needs Metal 4, and a hosted Mac is a virtual machine
@@ -16,6 +17,11 @@ name: Boot test
 on:
   workflow_dispatch:
     inputs:
+      firmware:
+        description: What to boot
+        type: choice
+        default: release
+        options: [release, lineage-xiaomi, aosp-gsi]
       memory_mib:
         description: Guest memory in MiB (at least 1536, a multiple of 64)
         default: '2048'
@@ -24,19 +30,20 @@ on:
         default: '3'
       boot_minutes:
         description: Minutes to wait for sys.boot_completed
-        default: '40'
+        default: '100'
 
 permissions:
   contents: read
 
 concurrency:
-  group: boot-test-${{ github.ref }}
+  group: boot-test-${{ github.ref }}-${{ inputs.firmware }}
   cancel-in-progress: true
 
 env:
   UPSTREAM: https://github.com/imxieyi/Kernarium/releases/download/andarium-1.3
-  KERNEL: android-6.18-arm64-4k-20261213-k61867r2-android-arm64
-  KERNEL_SHA256: d1f2a03df395d528777b5b27108cddfade53f17ffc939dbb902a1aac9a0b0eee
+  KERNEL: android-6.18-arm64-4k-20261223-k61867b1-android-arm64
+  KERNEL_URL: https://github.com/${{ github.repository }}/releases/download/kernel-latest
+  KERNEL_SHA256: dcf644858cbb4437e83c552ae46bbce747aee72d9b205e01d24c8aab779cf646
   SYSTEM: lineage24-mainline6.18-4k-20261214-los24-r39
   SYSTEM_SHA256: a582da30c0959f20a898adb488bb3ec63cd4c6ead4516b1ee4e8b30dbd9e483d
   AOT_SHA256: db2fe32e7d048d72fcbe4980aa557b2ada9e11ccc1563634557d0f972cd92c74
@@ -119,10 +126,10 @@ jobs:
         run: |
           mkdir -p .build/kernel/artifacts "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
           fetch() {
-            curl -fsSL --retry 5 -o "$RUNNER_TEMP/$1" "$UPSTREAM/$1"
+            curl -fsSL --retry 5 -o "$RUNNER_TEMP/$1" "${3:-$UPSTREAM}/$1"
             echo "$2  $RUNNER_TEMP/$1" | shasum -a 256 -c -
           }
-          fetch "$KERNEL.tar.gz" "$KERNEL_SHA256"
+          fetch "$KERNEL.tar.gz" "$KERNEL_SHA256" "$KERNEL_URL"
           fetch "$SYSTEM.tar.gz" "$SYSTEM_SHA256"
           fetch "$SYSTEM-aot.tar.gz" "$AOT_SHA256"
           tar -xzf "$RUNNER_TEMP/$KERNEL.tar.gz" -C .build/kernel/artifacts
@@ -134,6 +141,46 @@ jobs:
           rm -rf "$RUNNER_TEMP/system" "$RUNNER_TEMP/aot"
           Andarium/scripts/make-support-pack.py
           Andarium/scripts/stage-system-image.py
+
+      # A stock adbd wants a key, and no person can answer its question here: this
+      # machine's own key goes into the test's copy of the support pack.
+      - name: Import the firmware
+        if: inputs.firmware != 'release'
+        env:
+          FIRMWARE: ${{ inputs.firmware }}
+        run: |
+          case "$FIRMWARE" in
+            lineage-xiaomi)
+              url=https://mirrorbits.lineageos.org/full/alioth/20261223/lineage-24.0-20261223-nightly-alioth-signed.zip
+              sum="sha256 1b8493fb0204c001790662a2768249825bff1f631d50b2de99350e173a6ea9ee"; name=lineage.zip ;;
+            aosp-gsi)
+              url=https://sourceforge.net/projects/andyyan-gsi/files/aosp-pure-userdebug/CP2A.260605.016-gsi_arm64-cp2a-userdebug.img.gz/download
+              sum="md5 62e1bfe3d538c438350488b95fb273b6"; name=system.img.gz ;;
+          esac
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/$name" "$url"
+          test "$(openssl dgst "-${sum%% *}" -r "$RUNNER_TEMP/$name" | cut -d ' ' -f 1)" = "${sum##* }"
+          mkdir -p ~/.android
+          [ -e ~/.android/adbkey ] || adb keygen ~/.android/adbkey
+          rc=Andarium/support-pack/init.imported.rc
+          cp "$rc" "$RUNNER_TEMP/rc"
+          python3 - "$rc" <<'PY'
+          import pathlib, sys
+          key = (pathlib.Path.home() / '.android/adbkey.pub').read_text().split()[0]
+          path = pathlib.Path(sys.argv[1])
+          text = path.read_text()
+          changed = text.replace(' && property:ro.boot.kernarium.adb_key=*', '').replace(
+              '${ro.boot.kernarium.adb_key}', f'"{key} ci"')
+          assert changed.count(key) == 1 and 'kernarium.adb_key}' not in changed
+          path.write_text(changed)
+          PY
+          Andarium/scripts/make-support-pack.py --out "$RUNNER_TEMP/support"
+          mv "$RUNNER_TEMP/rc" "$rc"
+          swift build -c release --package-path Andarium/FirmwareImport --scratch-path "$RUNNER_TEMP/import"
+          rm -rf .build/andarium-system
+          time "$RUNNER_TEMP/import/release/firmware-import" run --support "$RUNNER_TEMP/support" \
+            --out "$PWD/.build/andarium-system" "$RUNNER_TEMP/$name" | tail -60
+          rm "$RUNNER_TEMP/$name"
+          cat .build/andarium-system/release-manifest.json
 
       - name: Runtime
         run: |
@@ -215,6 +262,9 @@ jobs:
               limited 30 xcrun simctl io "$UDID" screenshot "out/screen-$((SECONDS - start)).png" > /dev/null 2>&1 || true
               { echo "== $((SECONDS - start)) s"; sysctl vm.swapusage; memory_pressure -Q; } >> out/host-memory.txt 2>&1 || true
             fi
+            if grep -aq "processing action (sys.boot_completed=1)" out/console.log; then
+              booted=$((SECONDS - start)); echo "the console reports the boot"; break
+            fi
             if grep -aqE "runtime returned|Kernel panic" out/console.log; then
               echo "the guest ended or panicked"; break
             fi
@@ -223,6 +273,11 @@ jobs:
           printf 'adb_seconds=%s\nboot_completed_seconds=%s\n' "$connected" "$booted" | tee out/result.txt
           cat out/result.txt >> "$GITHUB_STEP_SUMMARY"
           [ -n "$booted" ]
+          # The first screens come later than the end of the boot.
+          for minute in 1 2 3 4 5 6; do
+            sleep 60
+            limited 30 xcrun simctl io "$UDID" screenshot "out/after-$minute.png" > /dev/null 2>&1 || true
+          done
 
       - name: Collect
         if: always() && env.UDID != ''
