@@ -241,6 +241,9 @@ a plain button and no menu code is compiled.
 
 ## Model and storage
 
+[`FirmwareImport`](FirmwareImport/README.md) turns a firmware file into the
+system folder of a virtual machine.
+
 `AndariumCore` owns all platform-independent state and rules, tested on the
 host (`andarium-core`, [`testing.md`](../docs/testing.md#andarium)); UI
 controls are gated on runtime `Capabilities`.

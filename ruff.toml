@@ -8,6 +8,7 @@ extend-exclude = [
     "Andarium/Andarium/Shared/FollowX/XLogoLocal.xcassets/XLogo.imageset/x-logo.svg/**",
     "Andarium/AndariumCore/Sources/AndariumFeedbackLogic/**",
     "Andarium/AndariumCore/Sources/AndariumFollowXLogic/**",
+    "Andarium/FirmwareImport/Sources/CFirmware/third_party/**",
     "Andarium/scripts/acknowledgements.py",
     "android/lineage-24/build/**",
     "android/lineage-24/overlay/**",

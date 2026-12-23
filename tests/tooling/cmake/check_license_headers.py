@@ -139,6 +139,11 @@ LOCATIONS = (
         "they run on the build host, link nothing from Android and import "
         "GPL-2.0-or-later modules, so rule 3 applies",
     ),
+    location(
+        r"^Andarium/FirmwareImport/Sources/CFirmware/third_party/(xz|brotli|zstd)/",
+        {"0BSD", "MIT", "BSD-3-Clause"},
+        "the carried XZ Embedded, Brotli and Zstandard decoders keep their licences",
+    ),
 )
 DEFAULT_LOCATION = location(r"", {GPL}, "everything else is GPL-2.0-or-later")
 
@@ -157,6 +162,7 @@ OPERATORS = frozenset({"WITH", "OR", "AND"})
 # must not: the kernel's metadata header is stripped from the texts.
 GPL_MARKERS = ("GNU GENERAL PUBLIC LICENSE", "Version 2, June 1991", "END OF TERMS AND CONDITIONS")
 TEXT_MARKERS = {
+    "0BSD": ("Permission to use, copy, modify, and/or distribute this",),
     "Apache-2.0": ("Apache License", "Version 2.0, January 2004", "END OF TERMS AND CONDITIONS"),
     "BSD-3-Clause": ("Redistribution and use in source and binary forms", "Neither the name of"),
     "MIT": ("Permission is hereby granted, free of charge",),

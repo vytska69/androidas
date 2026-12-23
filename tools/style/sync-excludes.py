@@ -32,6 +32,7 @@ CARRIED_REASON = "carried patch or generated series"
 # These producers own whole patch trees. The kernel also has version and
 # slice overlays with the same patches/ directory contract.
 CARRIED_TREE_ROOTS = {
+    "Andarium/FirmwareImport/Sources/CFirmware/third_party",
     "dependencies/patches",
     "android/lineage-24/patches",
     "android/lineage-24/third_party/mesa-venus/series",

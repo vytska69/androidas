@@ -220,6 +220,18 @@ uml_add_tooling_test(
     TIMEOUT 900
 )
 
+# FirmwareImport against synthetic firmware that Tests/make-fixtures.py makes.
+# What needs mkfs.erofs, mke2fs and the compressors' libraries is skipped where
+# they are absent, as on an ordinary Mac; `swift test` on Linux runs all of it.
+uml_add_tooling_test(
+    NAME andarium-firmware-import
+    COMMAND /usr/bin/xcrun swift test
+        --package-path ${PROJECT_SOURCE_DIR}/Andarium/FirmwareImport
+        --scratch-path ${CMAKE_BINARY_DIR}/andarium-firmware-import-swiftpm
+    LABELS andarium
+    TIMEOUT 1200
+)
+
 # Shortcuts offers "Open Android App", and its automatic shortcut, from iOS 27
 # only: before it the apps are no entities, so the action has nothing to ask
 # for. The declarations are @available(iOS 27.0, *) in the source, and the
