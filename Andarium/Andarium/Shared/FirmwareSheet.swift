@@ -130,10 +130,15 @@ struct FirmwareSheet: View {
             LabeledContent("Kind", value: FirmwareWords.kind(info))
             LabeledContent("Space needed", value: Formats.size(bytes: UInt64(max(info.bytesNeeded, 0))))
             LabeledContent("File", value: info.fileName)
+            // What the import does for the person, and no reason to worry.
+            if info.warnings.contains(.screenReaderAdded) {
+                note(FirmwareWords.warning(.screenReaderAdded), symbol: "speaker.wave.2.fill", color: .green)
+            }
         }
-        if !info.warnings.isEmpty {
+        let warnings = info.warnings.filter { $0 != .screenReaderAdded }
+        if !warnings.isEmpty {
             Section("Warnings") {
-                ForEach(Array(info.warnings.enumerated()), id: \.offset) { _, warning in
+                ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
                     note(FirmwareWords.warning(warning), symbol: "exclamationmark.triangle.fill", color: .orange)
                 }
             }

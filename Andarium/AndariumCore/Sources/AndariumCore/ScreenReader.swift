@@ -13,10 +13,13 @@ import Foundation
 /// whose system has no TalkBack offers no switch.
 public enum ScreenReader {
     /// The TalkBack builds Andarium recognises, by their service: the
-    /// open-source build the system image carries, then Google's own.
+    /// open-source build the system image carries and an import adds to a
+    /// firmware without one, then Google's own and Samsung's, which a phone's
+    /// firmware brings.
     public static let services = [
         "com.android.talkback/com.google.android.marvin.talkback.TalkBackService",
         "com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService",
+        "com.samsung.android.accessibility.talkback/com.samsung.android.marvin.talkback.TalkBackService",
     ]
 
     /// The most a report holds, in bytes: a complete one is a few hundred. A

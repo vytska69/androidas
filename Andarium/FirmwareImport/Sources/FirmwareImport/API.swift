@@ -57,7 +57,11 @@ public enum FirmwareWarning: Sendable, Equatable {
     case unknownAndroid
     /// The firmware has neither a partition nor a folder in the system for these.
     case dynamicPartitionsMissing([String])
+    /// The firmware has no screen reader, and the support pack none to add.
     case noScreenReader
+    /// The firmware has no screen reader, and the import adds the support
+    /// pack's with its speech engine.
+    case screenReaderAdded
 }
 
 public enum FirmwareImportError: Error, Equatable, Sendable {

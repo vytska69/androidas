@@ -51,6 +51,15 @@ struct ScreenReaderTests {
         #expect(!state.isOn)
     }
 
+    /// The one a Samsung firmware brings, whose class is Samsung's own.
+    @Test func recognisesSamsungsTalkBack() throws {
+        let samsung = "com.samsung.android.accessibility.talkback/com.samsung.android.marvin.talkback.TalkBackService"
+        let state = try #require(ScreenReader.parse(
+            report(packages: ["com.samsung.android.accessibility.talkback"], services: samsung)))
+        #expect(state.installedService == samsung)
+        #expect(state.isOn && state.otherServices.isEmpty)
+    }
+
     @Test func prefersTheSystemBuildWhenBothAreInstalled() throws {
         let state = try #require(ScreenReader.parse(report(
             packages: ["com.google.android.marvin.talkback", "com.android.talkback"], services: googleTalkBack)))

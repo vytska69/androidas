@@ -22,9 +22,7 @@ struct SystemFacts {
 
     /// The folders of a partition where applications are.
     private static let appFolders = ["app", "priv-app"]
-    private static let readerNames = [
-        "talkback", "accessibilitysuite", "marvin", "screenreader", "voiceassistant",
-    ]
+    private static let readerNames = ["talkback", "accessibilitysuite", "marvin", "screenreader"]
 
     init() {}
 
@@ -154,13 +152,13 @@ struct SystemFacts {
         return nil
     }
 
-    func warnings(taken: Set<String>, neededSDK: Int) -> [FirmwareWarning] {
+    func warnings(taken: Set<String>, neededSDK: Int, canAddReader: Bool) -> [FirmwareWarning] {
         var result: [FirmwareWarning] = []
         if !isReadable || sdk == nil { result.append(.unknownAndroid) }
         if hasMapping == false { result.append(.olderAndroid(found: sdk ?? 0, needed: neededSDK)) }
         let missing = ["system_ext", "product"].filter { !taken.contains($0) && !nested.contains($0) }
         if !missing.isEmpty { result.append(.dynamicPartitionsMissing(missing)) }
-        if hasScreenReader == false { result.append(.noScreenReader) }
+        if hasScreenReader == false { result.append(canAddReader ? .screenReaderAdded : .noScreenReader) }
         return result
     }
 }

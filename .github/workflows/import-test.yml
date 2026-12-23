@@ -12,6 +12,8 @@ on:
     paths:
       - 'Andarium/FirmwareImport/**'
       - 'Andarium/scripts/make-support-pack.py'
+      - 'Andarium/scripts/small_erofs.py'
+      - 'Andarium/support-pack/**'
       - '.github/workflows/import-test.yml'
 
 permissions:

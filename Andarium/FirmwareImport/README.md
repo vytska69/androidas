@@ -28,6 +28,9 @@ complete. Both block and are cancelled through a closure.
   partition the firmware lacks is the support pack's `empty` image, also each of
   the pack's `optional_partitions`: first-stage init stops without one its fstab
   names.
+- A firmware in which no application folder is a screen reader's gets the pack's
+  `odm_screen_reader` image as `odm`. That is known only once the system is
+  written, so `odm` is written last and always has the room of the larger image.
 - An incremental or encrypted package is refused. A system that may not boot is
   imported with a warning.
 - The package has no words for people: the application words its errors and

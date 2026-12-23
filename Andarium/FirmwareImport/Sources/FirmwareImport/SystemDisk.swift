@@ -12,8 +12,11 @@ struct SystemDisk {
     struct Partition {
         var name: String
         var start: Int64
-        /// The image's own size; the partition is that rounded up.
+        /// What the layout records as the image; the partition is that rounded up.
         var imageBytes: Int64
+        /// The image's own size, less than `imageBytes` where there is room for
+        /// a larger one. Zeros follow it.
+        var contentBytes: Int64
         var source: ByteSource
         /// What the image's SHA-256 has to be, where that is known.
         var expected: [UInt8]?
@@ -60,25 +63,38 @@ struct SystemDisk {
         ]
     }
 
-    let partitions: [Partition]
+    private(set) var partitions: [Partition]
     let size: Int64
 
-    init(_ images: [(name: String, source: ByteSource, expected: [UInt8]?)]) throws {
+    /// `room` is the size of an image that `replace` may put in a partition's
+    /// place later.
+    init(_ images: [(name: String, source: ByteSource, expected: [UInt8]?)], room: [String: Int64] = [:]) throws {
         var at = roundUp(2 * Self.sector + Self.tableBytes, to: Self.alignment)
         var result: [Partition] = []
         for image in images {
             guard image.source.size > 0, image.source.size <= Self.largestPartition else {
                 throw FirmwareImportError.unsupported("\(image.name): size")
             }
+            let larger = room[image.name].map { roundUp(max($0, image.source.size), to: Self.alignment) }
             let partition = Partition(
-                name: image.name, start: at, imageBytes: image.source.size, source: image.source,
-                expected: image.expected)
+                name: image.name, start: at, imageBytes: larger ?? image.source.size,
+                contentBytes: image.source.size, source: image.source, expected: image.expected)
             at += partition.size
             result.append(partition)
         }
         guard result.count <= Self.entryCount else { throw FirmwareImportError.unsupported("partition count") }
         partitions = result
         size = roundUp(at + Self.tableBytes + Self.sector, to: Self.alignment)
+    }
+
+    /// Puts another image in a partition that has the room for it.
+    mutating func replace(_ name: String, with source: ByteSource, expected: [UInt8]) throws {
+        guard let index = partitions.firstIndex(where: { $0.name == name }),
+            source.size <= partitions[index].imageBytes
+        else { throw FirmwareImportError.unsupported("\(name): size") }
+        partitions[index].contentBytes = source.size
+        partitions[index].source = source
+        partitions[index].expected = expected
     }
 
     /// The policy's GUID, or for a brand's own partition one made from its
@@ -155,22 +171,29 @@ struct SystemDisk {
 
     // MARK: Writing
 
-    /// Writes the disk once, from front to back. The file is made at its full
+    /// Writes the disk once, from front to back, but for the partition named
+    /// `later`, which `write(_:to:work:)` writes. The file is made at its full
     /// size, so what is zero is not written.
-    func write(_ file: OutputFile, work: Work) throws {
+    func write(_ file: OutputFile, later: String? = nil, work: Work) throws {
         try file.resize(size)
         let (front, back) = try table()
         try front.withUnsafeBytes { try file.write($0, at: 0) }
-        for partition in partitions {
-            work.rename(.partition(partition.name))
+        for partition in partitions where partition.name != later {
+            try write(partition.name, to: file, work: work)
+        }
+        try back.withUnsafeBytes { try file.write($0, at: size - Int64(back.count)) }
+        try file.synchronize()
+    }
+
+    func write(_ name: String, to file: OutputFile, work: Work) throws {
+        for partition in partitions where partition.name == name {
+            work.rename(.partition(name))
             var at = partition.start
-            try readAll(partition.source, count: partition.imageBytes, work: work) { part in
+            try readAll(partition.source, count: partition.contentBytes, work: work) { part in
                 if fw_is_zero(part.baseAddress, part.count) == 0 { try file.write(part, at: at) }
                 at += Int64(part.count)
             }
         }
-        try back.withUnsafeBytes { try file.write($0, at: size - Int64(back.count)) }
-        try file.synchronize()
     }
 
     /// Reads the written disk back: every partition against what it had to be,
@@ -191,9 +214,9 @@ struct SystemDisk {
             try pass(partition.start, [])
             // The layout's digest covers the zeros behind the image too.
             let digest = try Digest.sha256()
-            let isPadded = partition.imageBytes < partition.size
+            let isPadded = partition.contentBytes < partition.size
             let image = isPadded && partition.expected != nil ? try Digest.sha256() : nil
-            try pass(partition.start + partition.imageBytes, [digest] + (image.map { [$0] } ?? []))
+            try pass(partition.start + partition.contentBytes, [digest] + (image.map { [$0] } ?? []))
             if isPadded { try pass(partition.start + partition.size, [digest]) }
             let value = digest.finish()
             if let expected = partition.expected, expected != image?.finish() ?? value {

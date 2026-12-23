@@ -73,6 +73,8 @@ final class ImportTests: XCTestCase {
             var fixture = "support/\(partition).img"
             if let own = expected[partition] {
                 fixture = own
+            } else if partition == "odm", warnings.contains(.screenReaderAdded) {
+                fixture = "support/odm_screen_reader.img"
             } else if (["system_ext", "product"] + optional).contains(partition) {
                 fixture = "support/empty.img"
             }
@@ -165,7 +167,7 @@ final class ImportTests: XCTestCase {
         ] {
             try check(
                 [name], kind: .gsi, name: "LineageOS 24.0", brand: "Lineage", expected: ["system": "expected/gsi.img"],
-                warnings: [.noScreenReader])
+                warnings: [.screenReaderAdded])
         }
     }
 
@@ -174,7 +176,7 @@ final class ImportTests: XCTestCase {
             ["old.img"], kind: .gsi, name: "One UI 5.1", brand: "generic", expected: ["system": "old.img"],
             warnings: [
                 .olderAndroid(found: 33, needed: 37), .dynamicPartitionsMissing(["system_ext", "product"]),
-                .noScreenReader,
+                .screenReaderAdded,
             ])
     }
 
@@ -185,7 +187,7 @@ final class ImportTests: XCTestCase {
     func testUnknownSystem() throws {
         try check(
             ["unknown.img"], kind: .gsi, name: "Android", brand: nil, expected: ["system": "unknown.img"],
-            warnings: [.unknownAndroid, .dynamicPartitionsMissing(["system_ext", "product"]), .noScreenReader])
+            warnings: [.unknownAndroid, .dynamicPartitionsMissing(["system_ext", "product"]), .screenReaderAdded])
     }
 
     func testManifestAndRelease() throws {
@@ -320,6 +322,42 @@ final class ImportTests: XCTestCase {
         for bad: Any in [["vendor"], ["My"], [""], ["../a"], [String(repeating: "a", count: 37)], [1], "optics"] {
             XCTAssertThrowsError(try names(bad), "\(bad)")
         }
+    }
+
+    /// A pack without one, as every pack was before, leaves the firmware silent
+    /// and says so.
+    func testSupportPackWithoutAScreenReader() throws {
+        let copy = Fixtures.temporary().appendingPathComponent("support")
+        try FileManager.default.copyItem(at: try Fixtures.support(), to: copy)
+        let file = copy.appendingPathComponent("support.json")
+        var description = try object(file)
+        let partitions = try XCTUnwrap(description["partitions"] as? [[String: Any]])
+        description["partitions"] = partitions.filter { $0["name"] as? String != "odm_screen_reader" }
+        try JSONSerialization.data(withJSONObject: description).write(to: file)
+        let folder = Fixtures.temporary().appendingPathComponent("system")
+        let info = try FirmwareImporter.run(
+            [try Fixtures.file("gsi.img")], support: copy, into: folder, progress: { _ in }, isCancelled: { false })
+        XCTAssertEqual(info.warnings, [.noScreenReader])
+        let layout = try object(folder.appendingPathComponent("guest/partition-layout.json"))
+        let entries = try XCTUnwrap((layout["system_disk"] as? [String: Any])?["partitions"] as? [[String: Any]])
+        let odm = try XCTUnwrap(entries.first { $0["name"] as? String == "odm" })
+        // Without the other image there is no room kept for it.
+        XCTAssertEqual(odm["image_bytes"] as? Int, try Data(contentsOf: copy.appendingPathComponent("odm.img")).count)
+    }
+
+    func testTheAddedImageIsChecked() throws {
+        let copy = Fixtures.temporary().appendingPathComponent("support")
+        try FileManager.default.copyItem(at: try Fixtures.support(), to: copy)
+        let image = copy.appendingPathComponent("odm_screen_reader.img")
+        var data = try Data(contentsOf: image)
+        data[data.count - 1] ^= 1
+        try data.write(to: image)
+        XCTAssertThrowsError(
+            try FirmwareImporter.run(
+                [try Fixtures.file("gsi.img")], support: copy,
+                into: Fixtures.temporary().appendingPathComponent("system"), progress: { _ in },
+                isCancelled: { false })
+        ) { XCTAssertEqual($0 as? FirmwareImportError, .damaged("odm")) }
     }
 
     func testExistingSystemStays() throws {

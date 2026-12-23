@@ -44,6 +44,7 @@ APPROVED_PARAGRAPH = (
 ROW_TITLE = "Translated system libraries"
 SWIFT = REPOSITORY / "Andarium/Andarium/Shared/Acknowledgements.swift"
 MAGISK = REPOSITORY / "android/lineage-24/metadata/magisk.env"
+ACCESSIBILITY = REPOSITORY / "android/lineage-24/third_party/accessibility/metadata.env"
 CATALOG = REPOSITORY / "Andarium/Localization/Localizable.xcstrings"
 
 
@@ -489,6 +490,33 @@ class GeneratedFromTests(unittest.TestCase):
         # generator states: the tag that the source of Magisk is named at.
         text = MAGISK.read_text(encoding="utf-8")
         self.assertIn(f"LINEAGE24_MAGISK_VERSION='{ack.MAGISK_VERSION}'", text)
+
+
+class ScreenReaderProjectsTests(unittest.TestCase):
+    """The screen reader and its voice, which every Android has or gets."""
+
+    def test_each_page_names_the_pinned_source_and_the_changes(self) -> None:
+        document = json.loads(ack.RESOURCE.read_text(encoding="utf-8"))
+        projects = {p["id"]: p for p in document["projects"]}
+        pins = dict(
+            line.split("=", 1)
+            for line in ACCESSIBILITY.read_text(encoding="utf-8").splitlines()
+            if "=" in line and not line.startswith("#")
+        )
+        for identifier, prefix, shared in (
+            ("talkback", "TALKBACK", ["apache-2.0", "lgpl-2.1", "gpl-3.0"]),
+            ("espeak-ng", "ESPEAK_NG", ["gpl-3.0"]),
+            ("sonic", "SONIC", ["apache-2.0"]),
+        ):
+            with self.subTest(project=identifier):
+                self.assertEqual(projects[identifier]["licenses"], shared)
+                self.assertNotIn("requires_root", projects[identifier])
+                text = projects[identifier]["texts"][0]["text"]
+                self.assertIn(pins[f"{prefix}_UPSTREAM_COMMIT"].strip("'"), text)
+                repository = pins[f"{prefix}_UPSTREAM_REPOSITORY"].strip("'")
+                self.assertIn(repository.removesuffix(".git"), text)
+                if series := pins.get(f"{prefix}_SERIES"):
+                    self.assertIn(series.strip("'"), text)
 
 
 class RootProjectsTests(unittest.TestCase):

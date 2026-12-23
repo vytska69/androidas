@@ -136,7 +136,9 @@ private struct ImportPlan {
             }
         }
         taken = own.filter { partitions[$0] != nil } + extras
-        disk = try SystemDisk(images)
+        // Which odm image it is shows only in the written system, and the disk's
+        // size is the same with both.
+        disk = try SystemDisk(images, room: support.odmWithReader.map { ["odm": $0.source.size] } ?? [:])
     }
 
     func info(_ fileName: String, _ facts: SystemFacts) throws -> FirmwareInfo {
@@ -148,7 +150,8 @@ private struct ImportPlan {
             fileName: fileName, kind: firmware.kind, name: facts.name, brand: facts.brand,
             androidVersion: facts.version, sdk: facts.sdk,
             partitions: taken, bytesNeeded: disk.size,
-            warnings: facts.warnings(taken: Set(taken), neededSDK: support.sdk))
+            warnings: facts.warnings(
+                taken: Set(taken), neededSDK: support.sdk, canAddReader: support.odmWithReader != nil))
     }
 
     func write(_ folder: URL, _ fileName: String, work: Work) throws -> FirmwareInfo {
@@ -159,11 +162,9 @@ private struct ImportPlan {
         }
         let image = folder.appendingPathComponent("guest/system.img")
         try work.begin(.reading, until: 0.85, total: disk.partitions.reduce(0) { $0 + $1.imageBytes })
-        try disk.write(try OutputFile(image, needed: disk.size), work: work)
-        try work.begin(.checking, until: 0.98, total: disk.size)
+        let file = try OutputFile(image, needed: disk.size)
+        try disk.write(file, later: "odm", work: work)
         let written = try FileSource(image)
-        let digests = try disk.digests(written, work: work)
-        try work.begin(.finishing, until: 0.99, total: 1)
         var finished: [String: ByteSource] = [:]
         for partition in disk.partitions where taken.contains(partition.name) {
             finished[partition.name] = try written.slice(partition.start, partition.imageBytes, partition.name)
@@ -171,8 +172,17 @@ private struct ImportPlan {
         var facts = try SystemFacts(partitions: finished, vendorAPI: support.vendorAPI, work: work)
         if !facts.isReadable { facts.use(firmware.metadata) }
         let info = try info(fileName, facts)
+        var chosen = disk
+        if info.warnings.contains(.screenReaderAdded), let odm = support.odmWithReader {
+            try chosen.replace("odm", with: odm.source, expected: odm.sha256)
+        }
+        try chosen.write("odm", to: file, work: work)
+        try file.synchronize()
+        try work.begin(.checking, until: 0.98, total: chosen.size)
+        let digests = try chosen.digests(written, work: work)
+        try work.begin(.finishing, until: 0.99, total: 1)
         try save(
-            try disk.layout(disk: digests.disk, digests: digests.partitions),
+            try chosen.layout(disk: digests.disk, digests: digests.partitions),
             folder.appendingPathComponent("guest/partition-layout.json"))
         try save(support.commandLine, folder.appendingPathComponent("boot/kernel-command-line.txt"))
         try save(try manifest(info, facts, disk: digests.disk), folder.appendingPathComponent("release-manifest.json"))
@@ -215,6 +225,7 @@ extension FirmwareWarning {
         case .unknownAndroid: ["kind": "unknownAndroid"]
         case .dynamicPartitionsMissing(let names): ["kind": "dynamicPartitionsMissing", "partitions": names]
         case .noScreenReader: ["kind": "noScreenReader"]
+        case .screenReaderAdded: ["kind": "screenReaderAdded"]
         }
     }
 }
