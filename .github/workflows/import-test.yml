@@ -34,7 +34,7 @@ jobs:
         run: |
           swift --version
           sudo apt-get update -q
-          sudo apt-get install -y -q erofs-utils e2fsprogs lz4 brotli xz-utils zstd
+          sudo apt-get install -y -q erofs-utils e2fsprogs lz4 brotli xz-utils zstd zlib1g-dev libbz2-dev
       - name: Tests
         run: swift test --package-path "$PACKAGE"
       - name: Tests with AddressSanitizer
@@ -64,7 +64,7 @@ jobs:
       - name: Build
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q erofs-utils e2fsprogs
+          sudo apt-get install -y -q erofs-utils e2fsprogs zlib1g-dev libbz2-dev
           swift build -c release --package-path "$PACKAGE" --scratch-path "$RUNNER_TEMP/build"
       - name: Support pack
         run: |
