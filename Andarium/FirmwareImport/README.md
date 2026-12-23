@@ -1,0 +1,45 @@
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+# FirmwareImport
+
+A Swift package that turns a firmware file into the system folder a virtual
+machine boots: the firmware's `system`, `system_ext`, `product` and the brand's
+own partitions (`mi_ext`, `my_*`, `prism`, `optics`), joined on one read-only
+disk with the vendor side of the application's support pack. A complete release
+of this project is taken over unchanged. It depends on Foundation, zlib, bzip2
+and the decoders carried in
+[`third_party`](Sources/CFirmware/third_party/README.md), and it builds on iOS,
+macOS and Linux.
+
+`FirmwareImporter` is the whole interface. `inspect` says what a file holds
+without writing; `run` writes the folder and publishes it only when it is
+complete. Both block and are cancelled through a closure.
+
+## Contracts
+
+- Input is untrusted. Sizes, offsets and counts are checked before use, and
+  arithmetic on them cannot trap. Hashes and checksums the firmware carries are
+  verified by `run`.
+- The input is read in place through a stack of `ByteSource`s, the disk is
+  written once and then read back, and memory stays below 150 MB.
+- The disk and its layout are what
+  [`ubd-disk.py`](../../android/lineage-24/tools/ubd-disk.py) makes from the
+  tracked disk policy, with the brand's partitions behind the policy's own. A
+  partition the firmware lacks is the support pack's `empty` image, also each of
+  the pack's `optional_partitions`: first-stage init stops without one its fstab
+  names.
+- An incremental or encrypted package is refused. A system that may not boot is
+  imported with a warning.
+- The package has no words for people: the application words its errors and
+  warnings.
+
+## Trying a file
+
+```sh
+swift run firmware-import inspect --support DIR FILE...
+swift run firmware-import run --support DIR --out DIR FILE...
+```
+
+`swift test` needs `python3`, `mkfs.erofs`, `mke2fs` and the shared libraries of
+Brotli, LZ4 and Zstandard; without them the tests on synthetic firmware are
+skipped. `FIRMWARE_FUZZ` sets how many damaged copies of each file are tried.

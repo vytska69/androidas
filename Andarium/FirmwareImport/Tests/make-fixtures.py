@@ -1,0 +1,684 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Make small synthetic firmware for FirmwareImport's tests.
+
+Every file is made here from generated text and random bytes; nothing comes
+from a real firmware. Needs mkfs.erofs and mke2fs, and the shared libraries of
+Brotli, Zstandard and LZ4 for the formats Python cannot write.
+"""
+
+from __future__ import annotations
+
+import bz2
+import ctypes
+import ctypes.util
+import gzip
+import hashlib
+import io
+import json
+import lzma
+import random
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import zipfile
+import zlib
+from pathlib import Path
+
+BLOCK = 4096
+WORDS = "alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima".split()
+RANDOM = random.Random(24)
+
+
+def library(name: str) -> ctypes.CDLL:
+    found = ctypes.util.find_library(name)
+    if found is None:
+        raise SystemExit(f"make-fixtures: lib{name} is missing")
+    return ctypes.CDLL(found)
+
+
+def packed(function, bound: int, *arguments) -> bytes:
+    output = ctypes.create_string_buffer(bound)
+    function.restype = ctypes.c_size_t
+    count = function(output, ctypes.c_size_t(bound), *arguments)
+    if not 0 < count <= bound:
+        raise SystemExit("make-fixtures: a compressor failed")
+    return output.raw[:count]
+
+
+def zstd(data: bytes) -> bytes:
+    size = ctypes.c_size_t(len(data))
+    return packed(library("zstd").ZSTD_compress, len(data) + 65536, data, size, 3)
+
+
+def lz4(data: bytes, *, linked: bool = False, block: int = 6) -> bytes:
+    """A frame as Samsung's tools write it: its size recorded, 1 MiB blocks."""
+    # LZ4F_preferences_t, with LZ4F_frameInfo_t first.
+    preferences = struct.pack(
+        "<IIIIQIIiIII12x", block, 0 if linked else 1, 1, 0, len(data), 0, 1, 0, 0, 0, 0
+    )
+    size = ctypes.c_size_t(len(data))
+    return packed(library("lz4").LZ4F_compressFrame, len(data) * 2 + 65536, data, size, preferences)
+
+
+def brotli(data: bytes) -> bytes:
+    output = ctypes.create_string_buffer(len(data) + 65536)
+    size = ctypes.c_size_t(len(output))
+    function = library("brotlienc").BrotliEncoderCompress
+    if not function(5, 22, 0, ctypes.c_size_t(len(data)), data, ctypes.byref(size), output):
+        raise SystemExit("make-fixtures: Brotli failed")
+    return output.raw[: size.value]
+
+
+# --- folder trees ------------------------------------------------------------
+
+
+def text(size: int) -> bytes:
+    words = []
+    length = 0
+    while length < size:
+        word = RANDOM.choice(WORDS)
+        words.append(word)
+        length += len(word) + 1
+    return " ".join(words).encode()[:size]
+
+
+def build_prop(extra: dict[str, str]) -> bytes:
+    lines = ["# begin", "", *(f"{key}={value}" for key, value in extra.items())]
+    # Long enough to take several blocks, with what matters at the end.
+    return (
+        "\n".join(["# " + text(9000).decode(), *lines, "# " + text(3000).decode()]) + "\n"
+    ).encode()
+
+
+def write(folder: Path, files: dict[str, bytes]) -> Path:
+    for name, data in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return folder
+
+
+def filler(count: int) -> dict[str, bytes]:
+    files = {}
+    for index in range(count):
+        size = RANDOM.choice([0, 1, 40, 4095, 4096, 4097, 12288, 30000, 90001, 200000])
+        kind = index % 3
+        data = text(size) if kind == 0 else RANDOM.randbytes(size)
+        if kind == 2:
+            data = b"\0" * (size // 2) + text(size - size // 2)
+        files[f"etc/data/{index % 4}/file{index}"] = data
+    return files
+
+
+def props(sdk: int, release: str, **extra: str) -> dict[str, str]:
+    return {
+        "ro.build.version.sdk": str(sdk),
+        "ro.build.version.release": release,
+        "ro.build.version.security_patch": "2026-11-05",
+        "ro.build.id": "CP2A.260605.016",
+        "ro.build.fingerprint": f"test/generic/generic:{release}/CP2A.260605.016/1:user/release-keys",
+        "ro.product.cpu.abilist": "arm64-v8a",
+        "ro.product.system.brand": "generic",
+        **{key.replace("__", "."): value for key, value in extra.items()},
+    }
+
+
+def system_tree(
+    folder: Path,
+    properties: dict[str, str],
+    *,
+    mapping: bool = True,
+    extra: dict[str, bytes] | None = None,
+) -> Path:
+    files = {f"system/{name}": data for name, data in filler(60).items()}
+    files["system/build.prop"] = build_prop(properties)
+    files["system/app/Clock/Clock.apk"] = RANDOM.randbytes(5000)
+    if mapping:
+        files["system/etc/selinux/mapping/202604.cil"] = text(20000)
+        files["system/etc/selinux/plat_sepolicy_genfs_202604.cil"] = text(500)
+    files.update(extra or {})
+    write(folder, files)
+    (folder / "product").symlink_to("/system/product")
+    return folder
+
+
+# --- file systems --------------------------------------------------------------
+
+
+def run(*command: object) -> None:
+    completed = subprocess.run(
+        [str(part) for part in command], capture_output=True, text=True, check=False
+    )
+    if completed.returncode != 0:
+        raise SystemExit(f"make-fixtures: {command[0]}: {completed.stdout}{completed.stderr}")
+
+
+def erofs(image: Path, tree: Path, *options: str) -> bytes:
+    image.unlink(missing_ok=True)
+    run("mkfs.erofs", "-T0", "--all-root", *options, image, tree)
+    return image.read_bytes()
+
+
+def ext4(image: Path, tree: Path, size_kib: int, *options: str) -> bytes:
+    image.unlink(missing_ok=True)
+    run("mke2fs", "-q", "-t", "ext4", "-d", tree, *options, image, f"{size_kib}k")
+    return image.read_bytes()
+
+
+# --- containers ----------------------------------------------------------------
+
+
+def sparse(data: bytes, start: int = 0, end: int | None = None) -> bytes:
+    """An Android sparse image, or the piece of one between two blocks."""
+    total = len(data) // BLOCK
+    end = total if end is None else end
+    chunks: list[tuple[int, int, bytes]] = []
+
+    def add(kind: int, count: int, body: bytes) -> None:
+        if chunks and chunks[-1][0] == kind and (kind != 0xCAC2 or chunks[-1][2] == body):
+            last = chunks.pop()
+            body = last[2] + body if kind == 0xCAC1 else body
+            count += last[1]
+        chunks.append((kind, count, body))
+
+    if start:
+        add(0xCAC3, start, b"")
+    for index in range(start, end):
+        block = data[index * BLOCK : (index + 1) * BLOCK]
+        if block == block[:4] * (BLOCK // 4):
+            add(0xCAC2, 1, block[:4])
+        else:
+            add(0xCAC1, 1, block)
+    if end < total:
+        add(0xCAC3, total - end, b"")
+    output = struct.pack("<IHHHHIIII", 0xED26FF3A, 1, 0, 28, 12, BLOCK, total, len(chunks), 0)
+    for kind, count, body in chunks:
+        output += struct.pack("<HHII", kind, 0, count, 12 + len(body)) + body
+    return output
+
+
+def lp_table(partitions: list[tuple[str, list[tuple[int, int, int]]]], size: int) -> bytes:
+    entries = extents = b""
+    number = 0
+    for name, runs in partitions:
+        entries += struct.pack("<36sIIII", name.encode(), 1, number, len(runs), 0)
+        for sectors, kind, start in runs:
+            extents += struct.pack("<QIQI", sectors, kind, start, 0)
+        number += len(runs)
+    groups = struct.pack("<36sIQ", b"default", 0, 0)
+    devices = struct.pack("<QIIQ36sI", 2048, 1 << 20, 0, size, b"super", 0)
+    tables = entries + extents + groups + devices
+    descriptors = b""
+    offset = 0
+    for body, width in ((entries, 52), (extents, 24), (groups, 48), (devices, 64)):
+        descriptors += struct.pack("<III", offset, len(body) // width, width)
+        offset += len(body)
+    head = struct.pack("<IHHI", 0x414C5030, 10, 2, 256)
+    tail = struct.pack("<I", len(tables)) + hashlib.sha256(tables).digest() + descriptors
+    header = (head + bytes(32) + tail).ljust(256, b"\0")
+    return header[:12] + hashlib.sha256(header).digest() + header[44:] + tables
+
+
+def super_image(
+    slots: list[dict[str, bytes]], *, split: bool = False, stale: bool = False
+) -> bytes:
+    """`slots` is one dictionary (no slots) or one for _a and one for _b. With
+    `stale`, the first slot's table has old places for the second's partitions."""
+    metadata_size = 65536
+    geometry = struct.pack("<II32sIII", 0x616C4467, 52, bytes(32), metadata_size, len(slots), BLOCK)
+    geometry = (geometry[:8] + hashlib.sha256(geometry).digest() + geometry[40:]).ljust(4096, b"\0")
+    data = b""
+    at = 1 << 20
+    partitions = []
+    for number, slot in enumerate(slots):
+        for name, content in slot.items():
+            label = name if len(slots) == 1 else f"{name}_{'ab'[number]}"
+            runs = []
+            pieces = [content]
+            if split and len(content) > 3 * BLOCK:
+                pieces = [content[: 2 * BLOCK], content[2 * BLOCK :]]
+            for piece in pieces:
+                if piece:
+                    runs.append((len(piece) // 512, 0, (at + len(data)) // 512))
+                    data += piece + bytes(-len(piece) % (1 << 16)) + bytes(1 << 16)
+            partitions.append((label, runs))
+    size = at + len(data) + (1 << 20)
+    table = lp_table(partitions, size).ljust(metadata_size, b"\0")
+    tables = table * len(slots)
+    if stale:
+        old = [
+            (name, [(count, kind, start + 8) for count, kind, start in runs])
+            if name.endswith("_b")
+            else (name, runs)
+            for name, runs in partitions
+        ]
+        tables = lp_table(old, size).ljust(metadata_size, b"\0") + table
+    head = bytes(4096) + geometry * 2 + tables * 2
+    return head.ljust(at, b"\0") + data + bytes(1 << 20)
+
+
+def varint(value: int) -> bytes:
+    output = b""
+    while value > 0x7F:
+        output += bytes([value & 0x7F | 0x80])
+        value >>= 7
+    return output + bytes([value])
+
+
+def field(number: int, value: int | bytes) -> bytes:
+    if isinstance(value, int):
+        return varint(number << 3) + varint(value)
+    return varint(number << 3 | 2) + varint(len(value)) + value
+
+
+def payload(
+    partitions: dict[str, bytes], *, minor: int = 0, delta: bool = False, wrong_hash: bool = False
+) -> bytes:
+    chunk = 32 * BLOCK
+    blobs = b""
+    manifest = field(3, BLOCK) + field(12, minor)
+    for name, data in partitions.items():
+        operations = []
+        for index, start in enumerate(range(0, len(data), chunk)):
+            piece = data[start : start + chunk]
+            blocks = len(piece) // BLOCK
+            if not any(piece):
+                kind, body = 6 + index % 2, b""
+            else:
+                kind, body = [
+                    (0, piece),
+                    (1, bz2.compress(piece)),
+                    (8, lzma.compress(piece, check=lzma.CHECK_CRC32)),
+                    (14, zstd(piece)),
+                ][index % 4]
+            half = blocks // 2
+            extents = [(start // BLOCK, blocks)]
+            if index % 5 == 0 and half:
+                extents = [(start // BLOCK, half), (start // BLOCK + half, blocks - half)]
+            operation = field(1, kind)
+            if body:
+                operation += (
+                    field(2, len(blobs))
+                    + field(3, len(body))
+                    + field(8, hashlib.sha256(body).digest())
+                )
+            for first, count in extents:
+                operation += field(6, field(1, first) + field(2, count))
+            blobs += body
+            operations.append(field(8, operation))
+        digest = hashlib.sha256(data + (b"x" if wrong_hash else b"")).digest()
+        update = field(1, name.encode())
+        if delta:
+            update += field(6, field(1, len(data)) + field(2, digest))
+        # The order of the operations is not that of the partition.
+        update += field(7, field(1, len(data)) + field(2, digest)) + b"".join(reversed(operations))
+        manifest += field(13, update)
+    signature = b"signature"
+    return (
+        b"CrAU"
+        + struct.pack(">QQI", 2, len(manifest), len(signature))
+        + manifest
+        + signature
+        + blobs
+    )
+
+
+def transfer(data: bytes) -> tuple[bytes, bytes]:
+    """transfer.list and new.dat, leaving out the blocks of zeros."""
+    runs: list[list[int]] = []
+    zeros: list[list[int]] = []
+    for index in range(len(data) // BLOCK):
+        target = runs if any(data[index * BLOCK : (index + 1) * BLOCK]) else zeros
+        if target and target[-1][1] == index:
+            target[-1][1] += 1
+        else:
+            target.append([index, index + 1])
+
+    def ranges(items: list[list[int]]) -> str:
+        numbers = [str(number) for item in items for number in item]
+        return ",".join([str(len(numbers)), *numbers])
+
+    lines = ["4", str(len(data) // BLOCK), "0", "0"]
+    if zeros:
+        lines.append(f"erase {ranges(zeros)}")
+    half = max(1, len(runs) // 2)
+    lines += [f"new {ranges(part)}" for part in (runs[:half], runs[half:]) if part]
+    if zeros:
+        lines.append(f"zero {ranges(zeros)}")
+    new = b"".join(data[first * BLOCK : last * BLOCK] for first, last in runs)
+    return "\n".join(lines).encode() + b"\n", new
+
+
+def tar(files: dict[str, bytes], kind: int = tarfile.GNU_FORMAT) -> bytes:
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w", format=kind) as archive:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    return output.getvalue()
+
+
+def archive(
+    path: Path, files: dict[str, bytes], stored: tuple[str, ...] = (), zip64: bool = False
+) -> None:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as output:
+        for name, data in files.items():
+            info = zipfile.ZipInfo(name)
+            info.compress_type = zipfile.ZIP_STORED if name in stored else zipfile.ZIP_DEFLATED
+            with output.open(info, "w", force_zip64=zip64) as member:
+                member.write(data)
+
+
+def encrypted_zip(path: Path) -> None:
+    archive(path, {"payload.bin": b"x" * 100})
+    data = bytearray(path.read_bytes())
+    data[6] |= 1
+    data[data.index(b"PK\x01\x02") + 8] |= 1
+    path.write_bytes(data)
+
+
+# --- the fixtures ----------------------------------------------------------------
+
+
+def support_pack(folder: Path, work: Path) -> None:
+    folder.mkdir()
+    empty = write(work / "empty", {".keep": b""})
+    images = {
+        # Not a multiple of the alignment on purpose.
+        "init_boot": RANDOM.randbytes(100_000),
+        "recovery": RANDOM.randbytes(65536),
+        "vendor": erofs(work / "vendor.img", write(work / "vendor", filler(5))),
+        "odm": erofs(work / "odm.img", write(work / "odm", filler(2))),
+        "empty": erofs(work / "empty.img", empty),
+    }
+    partitions = []
+    for name, data in images.items():
+        (folder / f"{name}.img").write_bytes(data)
+        partitions.append(
+            {
+                "name": name,
+                "file": f"{name}.img",
+                "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+        )
+    (folder / "support.json").write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "source_release_id": "test",
+                "sdk": 37,
+                "vendor_api": 202604,
+                "partitions": partitions,
+                "optional_partitions": ["mi_ext", "my_product", "prism", "optics"],
+            }
+        )
+    )
+    (folder / "kernel-command-line.txt").write_text("init=/init console=ttyS0\n")
+
+
+def file_systems(folder: Path, tree: Path) -> None:
+    """One tree in every form the readers know."""
+    folder.mkdir()
+    variants = {
+        "erofs-plain": [],
+        "erofs-1k": ["-b1024"],
+        "erofs-chunks": ["--chunksize=4096"],
+        "erofs-lz4": ["-zlz4"],
+        "erofs-lz4hc-big": ["-zlz4hc,9", "-C65536"],
+        "erofs-lz4-legacy": ["-zlz4", "-Elegacy-compress"],
+        "erofs-tail": ["-zlz4hc", "-C16384", "-Eztailpacking"],
+        "erofs-tail-legacy": ["-zlz4hc", "-Eztailpacking,legacy-compress"],
+        "erofs-fragments": ["-zlz4hc", "-C16384", "-Efragments"],
+        "erofs-fragments-legacy": ["-zlz4hc", "-Efragments,legacy-compress"],
+        "erofs-all-fragments": ["-zlzma", "-C16384", "-Eall-fragments,dedupe"],
+        "erofs-dedupe": ["-zlz4hc", "-C32768", "-Ededupe,ztailpacking,fragments"],
+        "erofs-lzma": ["-zlzma", "-C65536"],
+        "erofs-deflate": ["-zdeflate", "-C32768", "-Eztailpacking"],
+        "erofs-long-inodes": ["-Eforce-inode-extended", "-zlz4"],
+    }
+    for name, options in variants.items():
+        erofs(folder / f"{name}.img", tree, *options)
+    ext4(folder / "ext4.img", tree, 24576, "-b", "4096")
+    ext4(folder / "ext4-1k.img", tree, 24576, "-b", "1024")
+    ext4(folder / "ext4-blocks.img", tree, 24576, "-b", "1024", "-O", "^extent,^64bit")
+
+
+def main() -> None:
+    output = Path(sys.argv[1])
+    for tool in ("mkfs.erofs", "mke2fs"):
+        if shutil.which(tool) is None:
+            raise SystemExit(f"make-fixtures: {tool} is missing")
+    work = output / "work"
+    work.mkdir(parents=True)
+    support_pack(output / "support", work)
+
+    # A phone: system, system_ext and product apart, a brand's own partition.
+    phone = system_tree(work / "phone", props(37, "17"))
+    system = erofs(work / "system.img", phone, "-zlz4hc", "-C65536")
+    system_ext = erofs(
+        work / "system_ext.img",
+        write(work / "system_ext", {"etc/build.prop": build_prop({"a": "b"}), **filler(8)}),
+        "-zlz4hc",
+    )
+    product_files = {
+        "etc/build.prop": build_prop({"ro.product.product.brand": "Xiaomi"}),
+        "app/TalkBack/TalkBack.apk": RANDOM.randbytes(9000),
+        **filler(12),
+    }
+    product = ext4(work / "product.img", write(work / "product", product_files), 8192, "-b", "4096")
+    mi_ext = erofs(
+        work / "mi_ext.img",
+        write(work / "mi_ext", {"etc/build.prop": build_prop({"ro.mi.os.version.name": "OS4.0"})}),
+    )
+    vendor = erofs(work / "their-vendor.img", write(work / "their-vendor", filler(3)))
+    parts = {"system": system, "system_ext": system_ext, "product": product, "mi_ext": mi_ext}
+    everything = {**parts, "vendor": vendor, "odm": vendor, "boot": RANDOM.randbytes(BLOCK * 4)}
+    (output / "expected").mkdir()
+    for name, data in parts.items():
+        (output / "expected" / f"{name}.img").write_bytes(data)
+    (output / "tree").symlink_to(phone)
+    file_systems(output / "file-systems", phone)
+
+    metadata = b"ota-type=AB\npost-build=test/x/x:17/ID/1:user/release-keys\npost-sdk-level=37\n"
+    ota = {"META-INF/com/android/metadata": metadata, "payload.bin": payload(everything)}
+    archive(output / "payload.zip", ota, stored=("payload.bin",))
+    archive(output / "payload-deflated.zip", ota, zip64=True)
+    (output / "payload.bin").write_bytes(ota["payload.bin"])
+    (output / "payload-delta.bin").write_bytes(payload(parts, minor=8, delta=True))
+    (output / "payload-partial.bin").write_bytes(payload(parts, delta=True))
+    (output / "payload-wrong.bin").write_bytes(payload(parts, wrong_hash=True))
+    damaged = bytearray(ota["payload.bin"])
+    damaged[len(damaged) * 3 // 4] ^= 0x40
+    (output / "payload-damaged.bin").write_bytes(damaged)
+    (output / "payload-no-system.bin").write_bytes(payload({"product": product, "vendor": vendor}))
+
+    whole = super_image([everything], split=True)
+    (output / "super.img").write_bytes(whole)
+    # The second slot is there but empty, as after a factory installation, and
+    # the other way round.
+    absent = {name: b"" for name in parts}
+    (output / "super-a.img").write_bytes(sparse(super_image([everything, absent])))
+    (output / "super-b.img").write_bytes(
+        sparse(super_image([{**absent, "system": bytes(BLOCK * 8)}, everything]))
+    )
+    (output / "super-stale.img").write_bytes(super_image([absent, everything], stale=True))
+    # Every partition claims every extent.
+    greedy = [("system", [(8, 1, 0)] * 2000)] + [(f"p{index}", []) for index in range(100)]
+    table = bytearray(lp_table(greedy, 1 << 21))
+    for index in range(1, 101):
+        struct.pack_into("<II", table, 256 + index * 52 + 40, 0, 2000)
+    table[48:80] = hashlib.sha256(table[256:]).digest()
+    table[12:44] = bytes(32)
+    table[12:44] = hashlib.sha256(table[:256]).digest()
+    greedy_super = bytearray(super_image([{"system": bytes(BLOCK)}]))
+    greedy_super[12288 : 12288 + 131072] = bytes(table).ljust(65536, b"\0") * 2
+    (output / "super-greedy.img").write_bytes(greedy_super)
+    pieces = output / "pieces"
+    pieces.mkdir()
+    blocks = len(whole) // BLOCK
+    for index in range(12):
+        first, last = blocks * index // 12, blocks * (index + 1) // 12
+        (pieces / f"super.img_sparsechunk.{index}").write_bytes(sparse(whole, first, last))
+    fastboot = {
+        "phone_images_V1/images/super.img": sparse(whole),
+        "phone_images_V1/images/boot.img": everything["boot"],
+        "phone_images_V1/flash_all.sh": b"#!/bin/sh\n",
+    }
+    (output / "fastboot.tgz").write_bytes(gzip.compress(tar(fastboot), 1))
+
+    samsung = tar(
+        {"boot.img.lz4": lz4(everything["boot"]), "super.img.lz4": lz4(sparse(whole))},
+        tarfile.USTAR_FORMAT,
+    )
+    line = f"{hashlib.md5(samsung).hexdigest()}  AP_TEST.tar\n".encode()
+    (output / "AP_TEST.tar.md5").write_bytes(samsung + line)
+    wrong = bytearray(samsung)
+    # In the first member, which nothing else would look at.
+    wrong[700] ^= 1
+    (output / "AP_WRONG.tar.md5").write_bytes(bytes(wrong) + line)
+    prism = ext4(work / "prism.img", write(work / "prism", filler(3)), 4096, "-b", "4096")
+    (output / "expected" / "prism.img").write_bytes(prism)
+    carrier = tar(
+        {"prism.img.lz4": lz4(sparse(prism), linked=True), "cache.img.lz4": lz4(bytes(BLOCK))}
+    )
+    carrier += f"{hashlib.md5(carrier).hexdigest()}  CSC_TEST.tar\n".encode()
+    home = tar({"prism.img.lz4": lz4(sparse(bytes(BLOCK * 4)))})
+    archive(
+        output / "samsung.zip",
+        {
+            "AP_TEST.tar.md5": samsung + line,
+            "BL_TEST.tar.md5": b"not a tar",
+            "HOME_CSC_TEST.tar.md5": home,
+            "CSC_TEST.tar.md5": carrier,
+        },
+    )
+
+    updates = {"META-INF/com/android/metadata": metadata, "boot.img": everything["boot"]}
+    for name in ("system", "product", "system_ext"):
+        updates[f"{name}.transfer.list"], new = transfer(parts[name])
+        updates[f"{name}.new.dat.br"] = brotli(new)
+        updates[f"{name}.patch.dat"] = b""
+    archive(output / "blocks.zip", updates, stored=("system.new.dat.br",))
+    archive(
+        output / "blocks-delta.zip",
+        {
+            "system.transfer.list": b"4\n10\n0\n0\nmove 00 2,0,1 1 2,1,2\n",
+            "system.new.dat.br": brotli(bytes(BLOCK)),
+        },
+    )
+
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w", zipfile.ZIP_DEFLATED) as images:
+        images.writestr("system.img", sparse(system))
+        images.writestr("system_ext.img", system_ext)
+        images.writestr("product_a.img", sparse(product))
+        images.writestr("vendor.img", sparse(vendor))
+        images.writestr("vbmeta.img", b"AVB0" + bytes(100))
+    outer = {"phone/image-phone.zip": inner.getvalue(), "phone/flash-all.sh": b"#\n"}
+    archive(output / "factory.zip", outer)
+
+    slots = {
+        "product_b.img": prism,
+        "system_b.img": b"",
+        "system_a.img": system,
+        "system_ext_a.img": system_ext,
+        "product_a.img": product,
+    }
+    archive(output / "slots.zip", slots)
+    # The first slot is there without a system.
+    archive(
+        output / "slots-second.zip",
+        {
+            "system_a.img": bytes(BLOCK * 8),
+            "product_a.img": prism,
+            "system_b.img": system,
+            "system_ext_b.img": system_ext,
+            "product_b.img": product,
+        },
+    )
+    unpacked = output / "unpacked"
+    write(unpacked, slots)
+    archive(output / "vendor.zip", {"vendor.img": vendor, "boot.img": everything["boot"]})
+
+    generic = system_tree(
+        work / "generic",
+        props(37, "17", ro__lineage__build__version="24.0"),
+        extra={
+            "system/product/etc/build.prop": build_prop({"ro.product.product.brand": "Lineage"}),
+            "system/product/app/Browser/Browser.apk": b"x",
+            "system/system_ext/etc/build.prop": build_prop({"c": "d"}),
+        },
+    )
+    gsi = ext4(work / "gsi.img", generic, 24576, "-b", "4096")
+    (output / "expected" / "gsi.img").write_bytes(gsi)
+    (output / "gsi.img").write_bytes(gsi)
+    (output / "lineage-24-gsi.img.gz").write_bytes(gzip.compress(gsi, 1) + gzip.compress(b"", 1))
+    (output / "lineage-24-gsi.img.xz").write_bytes(lzma.compress(gsi, preset=1))
+    run(
+        "xz",
+        "-1",
+        "-T2",
+        "--block-size=1MiB",
+        "-k",
+        "-f",
+        "--suffix=.blocks.xz",
+        output / "gsi.img",
+    )
+    (output / "gsi.img.zst").write_bytes(zstd(gsi[: 5 << 20]) + zstd(gsi[5 << 20 :]))
+    archive(
+        output / "gsi.zip", {"system.img": gsi, "vbmeta.img": bytes(4096), "build.prop": b"a=b\n"}
+    )
+    truncated = gzip.compress(gsi, 1)
+    (output / "truncated.img.gz").write_bytes(truncated[: len(truncated) // 2])
+
+    # Blocks larger than the guest's pages.
+    large_blocks = bytearray(system)
+    large_blocks[1024 + 12] = 14
+    (output / "large-blocks.img").write_bytes(large_blocks)
+    # The mapping alone is not enough for init.
+    partial = system_tree(
+        work / "partial",
+        props(37, "17"),
+        mapping=False,
+        extra={"system/etc/selinux/mapping/202604.cil": text(20000)},
+    )
+    (output / "no-genfs.img").write_bytes(erofs(work / "no-genfs.img", partial))
+    old = system_tree(
+        work / "old", props(33, "13", ro__build__version__oneui="50100"), mapping=False
+    )
+    (output / "old.img").write_bytes(erofs(work / "old.img", old, "-zlzma"))
+    foreign = system_tree(work / "foreign", {**props(37, "17"), "ro.product.cpu.abilist": "x86_64"})
+    (output / "x86.img").write_bytes(erofs(work / "x86.img", foreign))
+    unknown = system_tree(work / "unknown", {"nothing": "here"})
+    (output / "unknown.img").write_bytes(erofs(work / "unknown.img", unknown))
+
+    encrypted_zip(output / "encrypted.zip")
+    (output / "phone.ozip").write_bytes(b"OPPOENCRYPT!" + bytes(1000))
+    (output / "photo.jpg").write_bytes(RANDOM.randbytes(50_000))
+    archive(output / "documents.zip", {"letter.txt": text(5000)})
+    wrong_crc = bytearray((output / "gsi.zip").read_bytes())
+    wrong_crc[wrong_crc.index(b"PK\x01\x02") + 16] ^= 1
+    (output / "gsi-wrong.zip").write_bytes(wrong_crc)
+    # Streams for the decompressors' own tests.
+    sample = text(3_000_000) + RANDOM.randbytes(200_000) + bytes(500_000)
+    streams = output / "streams"
+    streams.mkdir()
+    (streams / "sample").write_bytes(sample)
+    compressor = zlib.compressobj(6, zlib.DEFLATED, -15)
+    (streams / "sample.deflate").write_bytes(compressor.compress(sample) + compressor.flush())
+    (streams / "sample.gz").write_bytes(gzip.compress(sample))
+    (streams / "sample.xz").write_bytes(lzma.compress(sample))
+    (streams / "sample.zst").write_bytes(zstd(sample))
+    (streams / "sample.br").write_bytes(brotli(sample))
+    (streams / "sample.lz4").write_bytes(lz4(sample))
+    (streams / "sample-linked.lz4").write_bytes(lz4(sample, linked=True, block=4))
+    shutil.rmtree(work / "their-vendor")
+
+
+if __name__ == "__main__":
+    main()

@@ -288,6 +288,9 @@ xcodebuild test -project Andarium/Andarium.xcodeproj -scheme Andarium \
   (`swift test -c release -Xswiftc -enable-testing`). Exit tests in
   `andarium-core` refuse environments setting prefixes of `SWT_EXIT_TEST_ID`
   (`ExitTestGuardTests`).
+- `andarium-firmware-import` (tooling) covers
+  [`Andarium/FirmwareImport`](../Andarium/FirmwareImport/README.md); its full
+  run is `swift test` on Linux, where the tools that make its fixtures are.
 - `AndariumCoreTestSupport` links only into test targets and probes, never the
   production app. Each Swift test file's header documents its coverage and any
   opt-in switch (`ANDARIUM_*`, passed through `xcodebuild test` as

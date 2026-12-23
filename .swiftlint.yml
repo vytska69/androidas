@@ -55,6 +55,7 @@ excluded:
   - "Andarium/Andarium/Shared/FollowX/XLogoLocal.xcassets/XLogo.imageset/x-logo.svg"
   - "Andarium/AndariumCore/Sources/AndariumFeedbackLogic"
   - "Andarium/AndariumCore/Sources/AndariumFollowXLogic"
+  - "Andarium/FirmwareImport/Sources/CFirmware/third_party"
   - "android/lineage-24/build"
   - "android/lineage-24/overlay"
   - "android/lineage-24/overlay/camera/generated"

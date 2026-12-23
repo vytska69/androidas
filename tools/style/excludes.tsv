@@ -28,6 +28,7 @@ permanent	Andarium/AndariumCore/Sources/AndariumFollowXLogic	tracked symlink
 permanent	Andarium/Config/Andarium.entitlements	Apple tool-owned metadata
 permanent	Andarium/Config/Info.plist	Apple tool-owned metadata
 permanent	Andarium/Config/PrivacyInfo.xcprivacy	Apple tool-owned metadata
+permanent	Andarium/FirmwareImport/Sources/CFirmware/third_party/	carried patch or generated series
 permanent	Andarium/Localization/AppShortcuts.xcstrings	Apple tool-owned metadata
 permanent	Andarium/Localization/Feedback.xcstrings	Apple tool-owned metadata
 permanent	Andarium/Localization/FollowX.xcstrings	Apple tool-owned metadata
@@ -61,6 +62,7 @@ permanent	Kernarium/PrivacyManifests/MesaEGL.xcprivacy	Apple tool-owned metadata
 permanent	Kernarium/PrivacyManifests/MesaGallium.xcprivacy	Apple tool-owned metadata
 permanent	Kernarium/PrivacyManifests/UmlArm64Aot.xcprivacy	Apple tool-owned metadata
 permanent	LICENSE	Deckarium image, carried content
+permanent	LICENSES/0BSD.txt	carried content
 permanent	LICENSES/Apache-2.0.txt	Deckarium image, carried content
 permanent	LICENSES/BSD-3-Clause.txt	carried content
 permanent	LICENSES/MIT.txt	carried content
