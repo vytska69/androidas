@@ -2,9 +2,9 @@
 
 import Foundation
 
-/// The system Andarium carries, as the Info screen and the boot screens name
-/// it. The live app reads it from the release manifest the packaging step
-/// stages beside the system image, and the kernel from the one its runtime
+/// The system the virtual machine runs, as the Info screen and the boot screens name
+/// it. The live app reads it from the release manifest beside the system
+/// image in the virtual machine's `system` folder (`MachineSystem`), and the kernel from the one its runtime
 /// carries (`PackagedKernel`).
 public struct SystemInfo: Equatable, Sendable {
     /// The system's version number as the screens say it ("17").
@@ -38,12 +38,18 @@ public struct SystemInfo: Equatable, Sendable {
     /// The version of the host speech protocol offered by the Android release.
     public var speech: Int?
     public var supportsHostSpeech: Bool { speech == 1 }
+    /// The name of the firmware the person imported, as its files say it
+    /// ("HyperOS 3.0.1"); nil for a release of Andarium's own Android.
+    public var importedName: String?
+    /// The system came from a phone's firmware.
+    public var isImported: Bool { importedName != nil }
     public var appVersion: String
 
     public init(
         version: String, release: String, buildID: String? = nil,
         securityPatch: String? = nil, kernel: String, architecture: String,
-        abis: [String] = [], displayEdges: Int = 0, mediaBridge: Int? = nil, speech: Int? = nil, appVersion: String
+        abis: [String] = [], displayEdges: Int = 0, mediaBridge: Int? = nil, speech: Int? = nil,
+        importedName: String? = nil, appVersion: String
     ) {
         self.version = version
         self.release = release
@@ -55,6 +61,7 @@ public struct SystemInfo: Equatable, Sendable {
         self.displayEdges = displayEdges
         self.mediaBridge = mediaBridge
         self.speech = speech
+        self.importedName = importedName
         self.appVersion = appVersion
     }
 
@@ -97,6 +104,9 @@ public struct SystemInfo: Equatable, Sendable {
         case missing(String)
     }
 
+    /// The `product_family` of a manifest that an import wrote.
+    public static let importedFamily = "imported-android"
+
     /// Reads a `release-manifest.json`. `packagedKernel` is the release of the
     /// kernel the application carries, which it names; the manifest's is the
     /// kernel the image was qualified with, named only where the application's
@@ -119,13 +129,26 @@ public struct SystemInfo: Equatable, Sendable {
             throw ManifestError.missing("kernel.page_size")
         }
 
-        // The family "lineage-24-mainline-6.18-4k" is the one release line the app carries.
-        let parts = family.split(separator: "-")
-        guard parts.count >= 2, parts[0] == "lineage", Int(parts[1]) != nil else {
-            throw ManifestError.missing("product_family")
+        // Two families are known: Andarium's own Android
+        // ("lineage-24-mainline-6.18-4k") and a phone's firmware the person
+        // imported, which names itself in the manifest's `import` object.
+        var importedName: String?
+        var version = String(major)
+        if family == Self.importedFamily {
+            let source = root["import"] as? [String: Any]
+            func words(_ key: String) -> String? {
+                (source?[key] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+            }
+            importedName = words("name") ?? words("file") ?? release
+            version = words("android") ?? version
+        } else {
+            let parts = family.split(separator: "-")
+            guard parts.count >= 2, parts[0] == "lineage", Int(parts[1]) != nil else {
+                throw ManifestError.missing("product_family")
+            }
         }
         self.init(
-            version: String(major), release: release,
+            version: version, release: release,
             buildID: android?["build_id"] as? String,
             securityPatch: (android?["security_patch"] as? String).flatMap { Self.patchLevel($0, locale: locale) },
             kernel: Self.kernelName(release: packagedKernel ?? kernelRelease),
@@ -134,7 +157,7 @@ public struct SystemInfo: Equatable, Sendable {
             displayEdges: Self.displayEdgesVersion(android?["display_edges"]),
             mediaBridge: Self.protocolVersion(android?["media_bridge"]),
             speech: Self.protocolVersion(android?["speech"]),
-            appVersion: appVersion
+            importedName: importedName, appVersion: appVersion
         )
     }
 

@@ -46,6 +46,13 @@ struct EndView: View {
                 .accessibilityIdentifier("end-entitlement-fix")
             }
 
+            // A start that never reached Android says how far it came.
+            if let diagnosis = unfinishedBoot {
+                BootDiagnosisView(diagnosis: diagnosis)
+                    .frame(maxWidth: 380, alignment: .leading)
+                    .padding(.top, 20)
+            }
+
             VStack(alignment: .leading, spacing: 6) {
                 Text(report)
                     .font(.system(size: 12, design: .monospaced))
@@ -82,6 +89,10 @@ struct EndView: View {
     }
 
     private var report: String { model.runReport }
+
+    private var unfinishedBoot: BootDiagnosis? {
+        model.driver?.bootDiagnosis().flatMap { $0.furthest < .completed ? $0 : nil }
+    }
 
     private var words: EndWords {
         EndWords(

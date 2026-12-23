@@ -25,12 +25,13 @@ struct PackagedKernelHostTests {
         }
         var isolated = LaunchOverrides()
         isolated.instance = name
+        try HostedSystem.lend(toInstance: name)
         try await body(AppEntry(overrides: isolated))
     }
 
     /// What the staged system image's manifest says of its kernel.
     private func imageKernel() throws -> String {
-        let folder = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let folder = try HostedSystem.folder()
         let manifest = try Data(contentsOf: folder.appendingPathComponent(SystemFolder.manifest))
         return try SystemInfo(manifest: manifest, appVersion: "1").kernel
     }

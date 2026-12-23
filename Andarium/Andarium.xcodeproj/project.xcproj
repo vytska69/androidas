@@ -11,6 +11,7 @@
       "Base",
       "es",
       "ja",
+      "lt",
       "zh-Hans",
       "zh-Hant",
     ],
@@ -19,6 +20,9 @@
     {
       "kind": "local",
       "path": "AndariumCore",
+    }, {
+      "kind": "local",
+      "path": "FirmwareImport",
     }, {
       "kind": "local",
       "path": "../GuestHost/Core",
@@ -115,6 +119,7 @@
     },
     { "path": "../.build/andarium-support", "target-membership": [ "Andarium/resources" ] },
     { "path": "AndariumCore" },
+    { "path": "FirmwareImport" },
     { "path": "../GuestHost/Core" },
     {
       "kind": "group",
@@ -210,6 +215,9 @@
       "package-product-members": [
         {
           "product-name": "AndariumCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "FirmwareImport",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "GuestHostCore",
@@ -365,6 +373,9 @@
       "package-product-members": [
         {
           "product-name": "AndariumCore",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
+          "product-name": "FirmwareImport",
           "build-phase": { "build-phase": "frameworks" },
         }, {
           "product-name": "GuestHostCore",

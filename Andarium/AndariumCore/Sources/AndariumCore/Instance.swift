@@ -110,7 +110,7 @@ public struct ReleaseIdentity: Equatable, Sendable {
             let standard = integer(capacity["default"]),
             let maximum = integer(capacity["maximum"])
         else {
-            throw InstanceError.release("This copy of Andarium carries a system release without a usable identity.")
+            throw InstanceError.release("The system has no usable identity.")
         }
         self.init(
             releaseID: id, buildFingerprint: fingerprint, buildNumber: buildNumber, securityPatch: patch,
@@ -416,7 +416,8 @@ public enum InstanceRules {
 
     /// What to do before starting `release` on an instance. Pure: it looks at
     /// nothing else, so every implementation reproduces it from the vectors
-    /// (the rule for an unsigned proof, below, is the application's own).
+    /// (the rules for an unsigned proof and for an imported firmware, below, are
+    /// the application's own).
     public static func decide(
         state: InstanceState?, dataDiskExists: Bool, snapshotExists: Bool,
         release: ReleaseIdentity, flags: InstanceFlags = InstanceFlags()
@@ -443,6 +444,12 @@ public enum InstanceRules {
         if release.isUnsignedProof || state.isUnsignedProof,
            release.isUnsignedProof != state.isUnsignedProof || release.releaseID != state.releaseID,
            dataDiskExists || snapshotExists {
+            return InstanceDecision(.refuseConflict, StartBlock.mismatch.explanation)
+        }
+        // A phone's firmware the person imported and any other system are two
+        // systems, whatever their build numbers say: neither takes over data
+        // the other wrote (`SystemImportPlan.mayShareData`).
+        if !SystemImportPlan.mayShareData(release.releaseID, state.releaseID), dataDiskExists || snapshotExists {
             return InstanceDecision(.refuseConflict, StartBlock.mismatch.explanation)
         }
         if let pending = state.pendingUpdate {

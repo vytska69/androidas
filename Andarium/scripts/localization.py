@@ -3,7 +3,9 @@
 """The String Catalogs of Andarium: check them, and bring them up to date with the code.
 
 Andarium is localized in Simplified Chinese (zh-Hans), Traditional Chinese
-(zh-Hant), Japanese (ja) and Spanish as spoken in Spain (es, the informal tú).
+(zh-Hant), Japanese (ja) and Spanish as spoken in Spain (es, the informal tú),
+and in part in Lithuanian (lt): a text without a Lithuanian value is shown in
+English, and the values there are follow the same rules.
 English is the development language and its text is the key. The strings live in:
 
   Andarium/Localization/Localizable.xcstrings   the application's screens
@@ -106,6 +108,9 @@ import unicodedata
 # catalogs to that set.
 LANGUAGES = ("ja", "zh-Hans", "zh-Hant")
 ANDARIUM_LANGUAGES = LANGUAGES + ("es",)
+# The languages Andarium has in part: a key may lack them, and the application then shows the key, which is the
+# English text. So a key whose English is a text of its own (a plural, a named key) may not lack them.
+PARTIAL_LANGUAGES = ("lt",)
 SOURCE_LANGUAGE = "en"
 # The plural categories each language (CLDR) must write wherever it varies by plural: Japanese and Chinese have only
 # "other"; Spanish has "one" and "other".
@@ -115,10 +120,11 @@ PLURAL_CATEGORIES = {
     "zh-Hans": {"other"},
     "zh-Hant": {"other"},
     "es": {"one", "other"},
+    "lt": {"one", "few", "other"},
 }
 # What a language may also write, never has to: Spanish has "many" (for millions), which Xcode may write beside
-# "one" and "other".
-OPTIONAL_PLURAL_CATEGORIES = {"es": {"many"}}
+# "one" and "other"; Lithuanian has it for fractions.
+OPTIONAL_PLURAL_CATEGORIES = {"es": {"many"}, "lt": {"many"}}
 
 CORE_CATALOG = "Andarium/AndariumCore/Sources/AndariumCore/Resources/Localizable.xcstrings"
 GUEST_HOST_CATALOG = "GuestHost/Core/Sources/GuestHostCore/Resources/Localizable.xcstrings"
@@ -228,6 +234,7 @@ RETIRED_TERMS = {
     "zh-Hant": ("客體", "您"),
     "ja": ("ゲスト",),
     "es": ("computador", "invitado", "huésped", "usted"),
+    "lt": (),
 }
 # What an Info.plist catalog may also hold: the names of the application, which no language translates.
 INFO_PLIST_NAMES = ("CFBundleName", "CFBundleDisplayName")
@@ -555,6 +562,7 @@ def check_catalog(
         entry["key"] for entry in english_only.get("identical", []) if entry.get("catalog") == name
     }
     used_identical: set[str] = set()
+    partial = PARTIAL_LANGUAGES if languages == ANDARIUM_LANGUAGES else ()
     keys = set(catalog.get("strings", {}))
     unformatted = name in UNFORMATTED_TABLES
     for key, entry in catalog.get("strings", {}).items():
@@ -570,7 +578,7 @@ def check_catalog(
         if entry.get("extractionState") == "stale":
             problems.add(label, "is stale: no code uses it")
         for language in entry.get("localizations", {}):
-            if language != SOURCE_LANGUAGE and language not in languages:
+            if language != SOURCE_LANGUAGE and language not in (*languages, *partial):
                 problems.add(
                     label,
                     f"has a {language} translation, which the application does not list "
@@ -618,10 +626,17 @@ def check_catalog(
             check_plural_cases(f"{label} (en{shape.shown})", SOURCE_LANGUAGE, shape, problems)
         source = source_text(key, english)
         forms = english_forms(key, english)
-        for language in languages:
+        for language in (*languages, *partial):
             localization = localizations.get(language)
             if localization is None:
-                problems.add(label, f"has no {language} translation")
+                if language in languages:
+                    problems.add(label, f"has no {language} translation")
+                elif english is not None:
+                    problems.add(
+                        label,
+                        f"has no {language} translation, though its English is not its key: "
+                        "the application would show the key",
+                    )
                 continue
             values = list(walk(localization))
             if not values:
@@ -727,7 +742,15 @@ def check_why_cue(
     if WHY_CUE_LINE not in strings:
         problems.add(where, f"has no {WHY_CUE_LINE!r} line, which the application shows collapsed")
         return
-    for language in (SOURCE_LANGUAGE, *languages):
+    partial = [
+        language
+        for language in (PARTIAL_LANGUAGES if languages == ANDARIUM_LANGUAGES else ())
+        if any(
+            language_value(strings, key, language) is not None
+            for key in (WHY_CUE_LINE, WHY_CUE_FIRST_WORDS, WHY_CUE_WORD)
+        )
+    ]
+    for language in (SOURCE_LANGUAGE, *languages, *partial):
         line = language_value(strings, WHY_CUE_LINE, language)
         first = language_value(strings, WHY_CUE_FIRST_WORDS, language)
         word = language_value(strings, WHY_CUE_WORD, language)
@@ -778,13 +801,13 @@ def check_project_languages(root: pathlib.Path, problems: Problems) -> None:
         )
     # "Base" is Xcode's own region, and the development language is named by "development".
     listed = set(re.findall(r'"([^"]+)"', supported["items"])) - {"Base", SOURCE_LANGUAGE}
-    for language in ANDARIUM_LANGUAGES:
+    for language in (*ANDARIUM_LANGUAGES, *PARTIAL_LANGUAGES):
         if language not in listed:
             problems.add(
                 PROJECT,
                 f"does not list {language} among its supported localizations; its catalogs are never read",
             )
-    for language in sorted(listed - set(ANDARIUM_LANGUAGES)):
+    for language in sorted(listed - {*ANDARIUM_LANGUAGES, *PARTIAL_LANGUAGES}):
         problems.add(
             PROJECT,
             f"lists {language} among its supported localizations, which is no language of Andarium "

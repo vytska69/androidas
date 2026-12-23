@@ -330,7 +330,7 @@ final class SpeechBridgeTests {
         let guest = FakeSpeechGuest()
         let bridge = SpeechBridge(opener: guest, renderer: FakeSpeechRenderer(), recording: { false },
                                   voiceList: { [FakeSpeechVoices.english] })
-        let system = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let system = try HostedSystem.folder()
         let release = try SystemFolder.release(in: system)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

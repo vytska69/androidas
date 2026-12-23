@@ -63,7 +63,7 @@ struct BackgroundLockTests {
     private static func guestDisks() throws -> [URL] {
         let entry = AppEntry.fromArguments()
         let data = GuestLocations(directory: AppEntry.guestDirectory(instance: entry.overrides.instance)).data
-        let release = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let release = try HostedSystem.folder()
         return [data, release.appendingPathComponent(SystemFolder.systemDisk)]
     }
 

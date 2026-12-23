@@ -15,6 +15,8 @@ final class ConsoleSink {
     private let zygoteStarted: () -> Void
     private let firstByte: () -> Void
     private var waitingForFirstByte = true
+    /// How far this start got and what its console wrote.
+    private(set) var diagnosis = BootDiagnosis()
 
     /// `report` gets the milestones a chunk completes, whether Android
     /// reported `sys.boot_completed` in it and whether the recovery image
@@ -41,11 +43,13 @@ final class ConsoleSink {
     func restarted() {
         waitingForFirstByte = true
         scanner.beginBoot()
+        diagnosis.beginBoot()
     }
 
     func bootScreenClosed() {
         waitingForFirstByte = false
         scanner.stopKeepingOutput()
+        diagnosis.stopKeepingOutput()
     }
 
     var outputTail: String { scanner.outputTail }
@@ -55,6 +59,7 @@ final class ConsoleSink {
             waitingForFirstByte = false
             firstByte()
         }
+        diagnosis.feed(data)
         let reports = scanner.reports(feeding: data)
         var milestones: [BootMilestone] = []
         var completed = false
@@ -100,7 +105,11 @@ final class LiveRuntime: RuntimeDriver {
     nonisolated private static let powerMenuHold = 0.8
 
     weak var model: AppModel?
-    private let storage: TwoDiskStorage
+    /// The storage, with the release it starts. An import replaces it while no
+    /// run has begun (`adoptSystem`).
+    private var storage: TwoDiskStorage
+    /// What the console said of the run that ended.
+    private var endedDiagnosis: BootDiagnosis?
     /// Android reached `sys.boot_completed` in the boot under way, which a
     /// clean end records. Recovery never does.
     var reachedBootCompleted = false
@@ -547,6 +556,13 @@ final class LiveRuntime: RuntimeDriver {
     }
 
     // MARK: Storage
+
+    /// The virtual machine has another Android system: the next start boots
+    /// it. The folder of the virtual machine is the same.
+    func adoptSystem(_ replacement: TwoDiskStorage) {
+        storage = replacement
+        snapshotRevision += 1
+    }
 
     func create(_ guest: Guest, progress: @escaping @Sendable (Double) -> Void) async throws -> Guest {
         defer { model?.host.freeStorageBytes = AppEntry.freeStorageBytes() }
@@ -1661,6 +1677,8 @@ final class LiveRuntime: RuntimeDriver {
 
     func bootScreenClosed() { console?.bootScreenClosed() }
 
+    func bootDiagnosis() -> BootDiagnosis? { console?.diagnosis ?? endedDiagnosis }
+
     #if FEEDBACK_MAIL
     func startConsoleOutput() -> String? { console?.outputTail }
     #endif
@@ -1877,6 +1895,7 @@ final class LiveRuntime: RuntimeDriver {
         stopThermalObservation()
         kernarium_runtime_loader_set_restart_handler(nil)
         kernarium_runtime_loader_set_console_output_handler(nil)
+        endedDiagnosis = console?.diagnosis
         console = nil
         background.guestEnded()
         pause.guestDidEnd()

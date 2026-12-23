@@ -165,7 +165,7 @@ struct BluetoothAvailabilityTests {
     /// An application model on a real runtime over empty storage.
     private func makeRuntime(availability: BluetoothLEAvailability, stored: Bool) throws -> (AppModel, LiveRuntime, URL) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let systemDirectory = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let systemDirectory = try HostedSystem.folder()
         let release = try SystemFolder.release(in: systemDirectory)
         let storage = TwoDiskStorage(
             locations: GuestLocations(directory: directory), release: release.identity, releaseDirectory: systemDirectory)

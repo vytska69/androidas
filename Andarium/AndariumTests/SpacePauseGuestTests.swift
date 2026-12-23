@@ -43,6 +43,7 @@ struct SpacePauseGuestTests {
             try FileManager.default.removeItem(at: directory)
         }
         defer { try? FileManager.default.removeItem(at: directory) }
+        try HostedSystem.lend(toInstance: "space-pause")
         // Just above the pause: the space is read every few seconds.
         let free = FreeSpace(RunSpace.resumeAtBytes + 100 * mib)
         let entry = AppEntry.fromArguments()

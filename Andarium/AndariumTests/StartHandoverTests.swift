@@ -25,7 +25,7 @@ struct StartHandoverTests {
     /// files' preparation is `held`, so it does nothing to the disk.
     private func rig() throws -> Rig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let systemDirectory = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let systemDirectory = try HostedSystem.folder()
         let release = try SystemFolder.release(in: systemDirectory)
         let storage = TwoDiskStorage(
             locations: GuestLocations(directory: directory), release: release.identity, releaseDirectory: systemDirectory)
@@ -360,7 +360,7 @@ struct StartHandoverTests {
     /// holds the data the update started from, and `data.img` is what the
     /// update's start wrote since. A Restore puts the snapshot back.
     private func unfinishedUpdate(in directory: URL) throws -> URL {
-        let systemDirectory = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let systemDirectory = try HostedSystem.folder()
         let current = try SystemFolder.release(in: systemDirectory).identity
         try #require(current.buildNumber > 1)
         let earlier = ReleaseIdentity(
@@ -507,7 +507,7 @@ struct StartHandoverTests {
     @Test func aGuestWhoseFirstBootDidNotCompleteStartsWithTheLongerTime() throws {
         let rig = try rig()
         defer { try? FileManager.default.removeItem(at: rig.directory) }
-        let systemDirectory = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let systemDirectory = try HostedSystem.folder()
         let current = try SystemFolder.release(in: systemDirectory).identity
         let files = InstanceFiles(directory: rig.directory)
         try files.apply(files.decide(for: current), release: current)

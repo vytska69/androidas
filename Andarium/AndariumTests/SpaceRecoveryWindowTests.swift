@@ -38,7 +38,7 @@ struct SpaceRecoveryWindowTests {
     @Test func aGuestThatCouldNotPauseHasItsWindowAgainWhenTheSpaceIsThere() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let systemDirectory = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let systemDirectory = try HostedSystem.folder()
         let release = try SystemFolder.release(in: systemDirectory)
         let storage = TwoDiskStorage(
             locations: GuestLocations(directory: directory), release: release.identity, releaseDirectory: systemDirectory)

@@ -1,9 +1,10 @@
 # Andarium
 
 Andarium is the iOS application that runs one Android (LineageOS 24, Android
-17) guest at a time on the Darwin runtime. Android ships inside the app; the
-user keeps one or more virtual machines, and creates, sizes and erases the
-guest of each. [Kernarium](../Kernarium/README.md) stays
+17) guest at a time on the Darwin runtime. No Android ships inside the app: the
+user imports a phone's firmware, or an Andarium release, into each virtual
+machine, keeps one or more of them, and creates, sizes and erases the guest
+of each ([Systems](#systems)). [Kernarium](../Kernarium/README.md) stays
 the developer application for Linux guests and Android bundles. Andarium also
 runs on Apple silicon Macs in Designed for iPad mode (macOS 27.0 minimum via
 `LSMinimumSystemVersion`) and builds for the iOS Simulator, where the guest
@@ -16,7 +17,8 @@ renders on the CPU for UI tests
 `Andarium/Preview/` provides Simulator mock screens and launch arguments;
 `Andarium/Live/` owns device runtime, storage and session wiring;
 `AndariumCore/` is the UIKit-free Swift package for model, storage and ADB
-logic (re-exporting `GuestHostCore`); `AndariumTests/`, `AndariumUITests/`,
+logic (re-exporting `GuestHostCore`); `FirmwareImport/` is the package that
+reads a firmware and writes the system folder; `AndariumTests/`, `AndariumUITests/`,
 `AndariumPreviewUITests/`, `Config/`, `scripts/`, and `Andarium.xcodeproj/`
 hold tests, entitlements/manifests/xcconfigs, tooling, and the Xcode project.
 Shared hosting code (runtime loader, display/touch view, shader caches) lives
@@ -156,7 +158,9 @@ An accepted release imported whole keeps its own disk and does not use the pack.
 
 Run hosted tests in the Simulator (after packaging Simulator slices with
 `package-ios-frameworks.sh --sdk simulator --runtimes android`; test action
-uses null audio output):
+uses null audio output). Tests that read or boot the system take it from
+`Library/Guest/system` of the test host (`HostedSystem`), where an installed
+release has to be put first:
 
 ```sh
 xcodebuild test -project Andarium/Andarium.xcodeproj -scheme Andarium \
@@ -174,7 +178,8 @@ reports, and copy-mode document picking (`Shared/CopyDocumentPicker.swift`,
 enforced by the "Check document pickers" build phase running
 [`scripts/check-document-pickers.py`](scripts/check-document-pickers.py),
 staging copies under `tmp/PickedFiles/` and sweeping stale temporary folders on
-startup). JIT policy and UI live in the app target (`Shared/Jit.swift`,
+startup; the firmware's picker alone opens the original,
+`Shared/FirmwarePicker.swift`). JIT policy and UI live in the app target (`Shared/Jit.swift`,
 `Live/JitDebugger.swift`), not `AndariumCore`.
 
 Release is used by Archive (`xcodebuild -project Andarium/Andarium.xcodeproj
@@ -381,6 +386,35 @@ controls are gated on runtime `Capabilities`.
   addition file, `Shared/WhatsNewJIT.json` (`WhatsNewAddition`), with its own
   table, which the AltStore configuration leaves out; its entries join a
   release or take the place of one of its entries.
+
+## Systems
+
+The Android system is the virtual machine's own: the folder `system` beside its
+data (`MachineSystem`), laid out as an installed release. Without one, Home
+offers only Choose firmware (`NoSystemView`, `AppModel.systemMissing`), and
+nothing can be set up or started. The folder is never backed up, stays when
+the data is erased, and goes with the virtual machine.
+
+- **Import.** `FirmwareModel` and `FirmwareSheet` choose the files, show what
+  `FirmwareImport` says of them, and import off the main thread with progress
+  and Cancel; the screen stays on. The originals are read in place under one
+  security-scoped access; a copy is offered where iOS refuses that. The importer
+  writes `<folder>.partial` and renames it last. A system that replaces another
+  arrives as `system.new` and is swapped in after the data is settled; where both
+  do not fit, the old one goes first, and the summary says so
+  (`SystemImportPlan`). A launch removes what an interrupted import left, and
+  Home says it was interrupted.
+- **Data.** A phone's firmware never starts on data another system wrote
+  (`InstanceRules`, `SystemImportPlan.mayShareData`): replacing it erases the
+  virtual machine's data after a confirmation. Data stays only between
+  Andarium's own releases.
+- **Identity.** `SystemInfo` reads `product_family` `imported-android` and names
+  the system by the manifest's `import` record. Translated libraries match by
+  release, so only an Andarium release uses them.
+- **A start that fails.** `BootDiagnosis` reads the console for the last stage
+  (kernel, init, bpfloader, zygote, system_server) and a known reason. The slow
+  start notice and the end screen say it, share the console log, and the run
+  report has the same line in English.
 
 ## Runtime
 
@@ -643,7 +677,7 @@ Info covers linked libraries, including LLVM on the Simulator. The
 `scripts/acknowledgements.py --verify` check compares the bundled notices
 with pinned sources and accepted artifact records. The tooling test checks
 the rendered digests and framework and prefix coverage. Magisk and BusyBox
-appear only when the bundled release carries root (`requires_root`). AOT translated
+appear only when the virtual machine's release carries root (`requires_root`). AOT translated
 library notices come from the AOT artifact's `licences.json` ("Translated
 system libraries" under AOSP, shown only when `UmlArm64Aot.framework` is
 embedded) and their digest is verified at archive time.
@@ -658,6 +692,9 @@ when their feature is absent). The language set belongs to the application:
 (a sixth language, or a catalog the script does not list, fails the check), and
 another application's catalogs keep their own; the shared GuestHostCore catalog
 follows Andarium's five.
+Lithuanian (`PARTIAL_LANGUAGES`) is there in part: the firmware import, the start
+diagnosis, the permission texts, and every text whose English is not its key.
+The other texts show in English under it.
 Terminology rules: "virtual machine" = 虚拟机 / 虛擬機器 / 仮想マシン /
 máquina virtual; "profile" = 环境 / 環境 / プロファイル / perfil (not 配置文件,
 設定檔 or 个人资料, which read as a settings file or as personal data);
@@ -687,6 +724,10 @@ variables) drive state without UI interaction. The harness controls are in
 [ConsoleReport.swift](Andarium/Shared/ConsoleReport.swift) owns console report
 lines. See [Kernarium's automation runs](../Kernarium/README.md#automation-runs)
 for runtime overrides specific to the Android automation build.
+
+`ANDARIUM_IMPORT` gives a virtual machine without a system one before the launch
+goes on: absolute paths of firmware files, or of an installed release's archive,
+separated by colons.
 
 UI probes can open a guestless session. Harness instances isolate guest data
 under `Library/TestGuests/` and support low-space pause testing; the device

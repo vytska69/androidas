@@ -73,6 +73,7 @@ import release_artifact  # noqa: E402
 
 RESOURCE = ROOT / "Andarium/Andarium/Shared/Acknowledgements.json"
 RENDERED_DIGESTS = ROOT / "Andarium/scripts/acknowledgements-rendered-digests.json"
+FIRMWARE_DECODERS = "Andarium/FirmwareImport/Sources/CFirmware/third_party"
 LLVM_ARCHIVES = "dependencies/llvm/archives.tsv"
 SIMULATOR_FRAMEWORK = "Lavapipe"
 PROJECT_FILE = ROOT / "Andarium/Andarium.xcodeproj/project.xcproj"
@@ -501,7 +502,24 @@ def projects(texts: Texts, notices: list[dict[str, str]], llvm: dict, blake3: st
             texts=[{"title": "Source code", "text": MAGISK_SOURCE_NOTICE}],
         ),
         *host_projects(texts, blake3, mesa_holders=MESA_HOLDERS, gvdb_license="gvdb-lgpl-2.1"),
+        *firmware_projects(),
         llvm,
+    ]
+
+
+def firmware_projects(root: Path = ROOT / FIRMWARE_DECODERS) -> list[dict]:
+    """The decompressors the firmware import carries, by their own license files."""
+    def carried(directory: str, license_file: str, **fields) -> dict:
+        text = (root / directory / license_file).read_text(encoding="utf-8")
+        return project_entry(id=directory, group="libraries", texts=[{"text": text}], **fields)
+
+    return [
+        carried("brotli", "LICENSE", name="Brotli", copyright="2009, 2010, 2013-2016 The Brotli Authors",
+                license="MIT License", spdx="MIT"),
+        carried("xz", "COPYING", name="XZ Embedded", copyright="The XZ Embedded authors and contributors",
+                license="BSD Zero Clause License", spdx="0BSD"),
+        carried("zstd", "LICENSE", name="Zstandard", copyright="Meta Platforms, Inc. and affiliates",
+                license="BSD 3-Clause License", spdx="BSD-3-Clause"),
     ]
 
 

@@ -25,6 +25,10 @@ nonisolated enum VirtualMachineWords {
             localized: "“\(next)” starts the next time Andarium opens. Until then, Andarium keeps using “\(inUse)”.",
             comment: "Both arguments are names of virtual machines, as the person gave them: first the one chosen for the next start, then the one in use now.")
     }
+    /// What the alert adds for one that was just made.
+    static var needsFirmware: String {
+        String(localized: "It has no Android system yet. Choose a firmware for it now, or when it opens.")
+    }
     static var exists: String { String(localized: "A profile with that name already exists.") }
     /// The message of the name dialog (a message cannot change while the dialog is up), and the
     /// reason a name that is too long is refused.
@@ -69,6 +73,9 @@ final class VirtualMachineSwitcher {
     struct Choice: Equatable {
         let next: String
         let inUse: String
+        /// The virtual machine just made, which has no Android system yet: the
+        /// alert offers to choose one now.
+        var made: VirtualMachine?
     }
 
     struct Failure: Equatable {
@@ -257,6 +264,7 @@ final class VirtualMachineSwitcher {
     /// person's choice is. Nothing starts or changes in this process.
     private func didCreate(_ machine: VirtualMachine) {
         choose(machine.id)
+        choiceAlert?.made = machine
         lastMade = machine.id
     }
 

@@ -30,6 +30,15 @@
             ]
           }
         },
+        "lt" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Atidaryti ${target} su ${applicationName}",
+              "Atidaryti Android programą su ${applicationName}"
+            ]
+          }
+        },
         "zh-Hans" : {
           "stringSet" : {
             "state" : "translated",

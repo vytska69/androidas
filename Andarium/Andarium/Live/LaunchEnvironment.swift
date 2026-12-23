@@ -291,6 +291,7 @@ extension AppEntry {
             && TranslatedLibrariesLaunch.stated(in: environment) == nil
             && !InputProbeLaunch.requested(in: environment)
             && !CompassReadoutLaunch.requested(in: environment)
+            && environment[FirmwareLaunch.environmentName] == nil
             && environment[OldAppsProbeLaunch.environmentName] == nil
             && environment[AndroidAppsProbeLaunch.environmentName] == nil
             && environment["XCTestConfigurationFilePath"] == nil
@@ -388,5 +389,16 @@ extension AppEntry {
                 try? FileManager.default.removeItem(at: file)
             }
         }
+    }
+}
+
+/// `ANDARIUM_IMPORT` of a harness's launch: the firmware files, or an installed
+/// release's archive, that a virtual machine without a system imports before
+/// the launch goes on. Absolute paths, separated by colons.
+nonisolated enum FirmwareLaunch {
+    static let environmentName = "ANDARIUM_IMPORT"
+
+    static func files(in environment: [String: String]) -> [URL] {
+        (environment[environmentName] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)) }
     }
 }

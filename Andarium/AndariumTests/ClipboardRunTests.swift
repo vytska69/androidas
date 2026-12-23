@@ -47,7 +47,7 @@ final class ClipboardRunTests {
         stored: Bool = true, offered: Bool = true, syncOffered: Bool = true, withoutSync: Bool = false
     ) throws -> Rig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let systemDirectory = try #require(Bundle.main.resourceURL).appendingPathComponent(SystemFolder.name)
+        let systemDirectory = try HostedSystem.folder()
         let release = try SystemFolder.release(in: systemDirectory)
         let storage = TwoDiskStorage(
             locations: GuestLocations(directory: directory), release: release.identity, releaseDirectory: systemDirectory)

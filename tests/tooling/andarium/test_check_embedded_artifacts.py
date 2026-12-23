@@ -2271,7 +2271,7 @@ class BuildPhaseTests(unittest.TestCase):
             timeout=120,
         )
 
-    def test_the_phase_checks_the_app_for_the_accepted_release_and_kernel(self) -> None:
+    def test_the_phase_checks_the_app_for_the_accepted_kernel(self) -> None:
         self.assertIn("--app", self.script)
         self.assertIn("--android-support", self.script)
         self.assertIn("--kernel android", self.script)

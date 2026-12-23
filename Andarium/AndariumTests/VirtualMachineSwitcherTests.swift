@@ -349,7 +349,8 @@ final class VirtualMachineSwitcherTests {
         // Nothing starts or changes in this process.
         #expect(machines.inUse == nil)
         let alert = try #require(machines.choiceAlert)
-        #expect(alert == VirtualMachineSwitcher.Choice(next: "Games", inUse: VirtualMachineWords.defaultName))
+        #expect(alert == VirtualMachineSwitcher.Choice(
+            next: "Games", inUse: VirtualMachineWords.defaultName, made: made))
         machines.choiceAlert = nil
         machines.refresh()
         #expect(machines.choiceAlert == nil, "the alert came back")

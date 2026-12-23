@@ -164,13 +164,19 @@ struct InfoSheet: View {
                     UpdateInfoSection(notice: notice) { StackMark(lit: true, width: 62) }
                 }
                 Section("System info") {
-                    LabeledContent("Build", value: model.system.buildLabel)
-                    LabeledContent("Android version", value: model.system.version)
+                    if model.systemMissing {
+                        Text("No Android system yet")
+                    } else {
+                        LabeledContent("Build", value: model.system.buildLabel)
+                        LabeledContent("Android version", value: model.system.version)
+                    }
                     if let patch = model.system.securityPatch {
                         LabeledContent("Security patch", value: patch)
                     }
-                    LabeledContent("Kernel", value: model.system.kernel)
-                    LabeledContent("Architecture", value: model.system.architecture)
+                    if !model.systemMissing {
+                        LabeledContent("Kernel", value: model.system.kernel)
+                        LabeledContent("Architecture", value: model.system.architecture)
+                    }
                     if !model.system.abis.isEmpty {
                         LabeledContent("Supported architectures", value: ListWords.join(model.system.abis))
                     }
