@@ -124,7 +124,7 @@ jobs:
       - name: Application
         run: |
           set -o pipefail
-          xcodebuild -project Andarium/Andarium.xcodeproj -scheme Andarium -configuration Release \
+          xcodebuild -IDEBuildingContinueBuildingAfterErrors=YES -project Andarium/Andarium.xcodeproj -scheme Andarium -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/derived \
             CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build \
             | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E "error:|warning: .*entitle|BUILD|^\*\*" || {
