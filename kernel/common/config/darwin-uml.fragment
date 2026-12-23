@@ -370,6 +370,7 @@ CONFIG_BRIDGE_NETFILTER=y
 # --- eBPF -------------------------------------------------------------------
 # UML has no BPF JIT backend, so programs run through the interpreter. The
 # syscall ABI and verifier are complete; only their throughput is reduced.
+# CONFIG_BPF_EVENTS follows by itself and lets programs attach to tracepoints.
 CONFIG_BPF_SYSCALL=y
 # Exercise the guest's unprivileged verifier/interpreter ABI; this affects
 # guest policy only and cannot grant capabilities in the Darwin host.

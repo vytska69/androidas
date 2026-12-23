@@ -8,8 +8,8 @@ every task, and its workqueue report for each idle kernel worker reads through
 that worker's NULL pool-workqueue pointer with copy_from_kernel_nofault(). The
 read must fail quietly: the guest keeps running and the host reports no fault
 for it, since a recovered nofault read is expected kernel behaviour. A lost
-recovery point panics the guest instead. The kernel has no BPF tracing, so
-bpf_probe_read_kernel() cannot reach this path.
+recovery point panics the guest instead. bpf_probe_read_kernel() reaches the
+same path from a tracing program.
 
 The same dump checks the stack walker: a task blocked in the scheduler is
 walked from the context it saved, so the dump's Call Traces list entries. A
