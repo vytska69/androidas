@@ -186,6 +186,8 @@ final class ReaderTests: XCTestCase {
             "payload.zip", "payload.bin", "super-a.img", "fastboot.tgz", "AP_TEST.tar.md5", "samsung.zip", "blocks.zip",
             "factory.zip",
             "gsi.img.blocks.xz", "gsi.img.zst", "old.img", "encrypted.zip",
+            // Their files are changed as well.
+            "properties/erofs-lz4.img", "properties/ext4-shared.img", "properties/ext4-inline.img",
         ]
         names += try FileManager.default.contentsOfDirectory(atPath: try Fixtures.file("file-systems").path)
             .filter { !$0.hasPrefix("ext4") || $0 == "ext4-1k.img" }.sorted().map { "file-systems/" + $0 }

@@ -136,9 +136,11 @@ private struct ImportPlan {
             }
         }
         taken = own.filter { partitions[$0] != nil } + extras
-        // Which odm image it is shows only in the written system, and the disk's
-        // size is the same with both.
-        disk = try SystemDisk(images, room: support.odmWithReader.map { ["odm": $0.source.size] } ?? [:])
+        // Which odm image it is and which files change shows only in the written
+        // system, and the disk's size is the same whatever it is.
+        var room = support.odmWithReader.map { ["odm": $0.source.size] } ?? [:]
+        for name in taken { room[name] = (partitions[name]?.source.size ?? 0) + PhoneProperties.room }
+        disk = try SystemDisk(images, room: room)
     }
 
     func info(_ fileName: String, _ facts: SystemFacts) throws -> FirmwareInfo {
@@ -176,6 +178,8 @@ private struct ImportPlan {
         if info.warnings.contains(.screenReaderAdded), let odm = support.odmWithReader {
             try chosen.replace("odm", with: odm.source, expected: odm.sha256)
         }
+        let properties = try PhoneProperties.disable(
+            in: &chosen, partitions: taken, written: written, file: file, work: work)
         try chosen.write("odm", to: file, work: work)
         try file.synchronize()
         try work.begin(.checking, until: 0.98, total: chosen.size)
@@ -185,13 +189,17 @@ private struct ImportPlan {
             try chosen.layout(disk: digests.disk, digests: digests.partitions),
             folder.appendingPathComponent("guest/partition-layout.json"))
         try save(support.commandLine, folder.appendingPathComponent("boot/kernel-command-line.txt"))
-        try save(try manifest(info, facts, disk: digests.disk), folder.appendingPathComponent("release-manifest.json"))
+        try save(
+            try manifest(info, facts, properties, disk: digests.disk),
+            folder.appendingPathComponent("release-manifest.json"))
         return info
     }
 
     /// What `SystemInfo` and `ReleaseIdentity` of AndariumCore read, and what
     /// was imported. It claims none of the project's own features.
-    private func manifest(_ info: FirmwareInfo, _ facts: SystemFacts, disk: String) throws -> Data {
+    private func manifest(
+        _ info: FirmwareInfo, _ facts: SystemFacts, _ properties: [PhoneProperties.Record], disk: String
+    ) throws -> Data {
         let sdk = facts.sdk ?? support.sdk
         // Since Android 14 (34) the version is the SDK level less 20.
         let major = facts.version.flatMap { Int($0.prefix { ("0"..."9").contains($0) }) } ?? max(1, sdk - 20)
@@ -204,8 +212,13 @@ private struct ImportPlan {
         var origin: [String: Any] = [
             "schema": 1, "file": info.fileName, "kind": info.kind.rawValue, "name": info.name,
             "partitions": info.partitions,
-            "warnings": info.warnings.map(\.record),
+            // A property that could not be disabled concerns only who looks for the
+            // reason of a start that fails, so the person is not told.
+            "warnings": info.warnings.map(\.record)
+                + properties.filter { !$0.isDone }.map { ["kind": "propertiesKept"].merging($0.json) { $1 } },
         ]
+        let changed = properties.filter(\.isDone).map(\.json)
+        if !changed.isEmpty { origin["properties_disabled"] = changed }
         origin["brand"] = info.brand
         origin["android"] = info.androidVersion
         origin["sdk"] = info.sdk

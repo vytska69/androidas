@@ -31,6 +31,13 @@ complete. Both block and are cancelled through a closure.
 - A firmware in which no application folder is a screen reader's gets the pack's
   `odm_screen_reader` image as `odm`. That is known only once the system is
   written, so `odm` is written last and always has the room of the larger image.
+- A phone's properties that are wrong for the virtual machine's hardware or
+  kernel (`PhoneProperties`, each with its reason) become comments in the
+  `build.prop` files. ext4 is changed in place; EROFS gets a copy of the file
+  behind the image, for which every partition of the firmware has 256 KiB. The
+  images are still checked against the firmware's hashes. The manifest lists the
+  files under `properties_disabled`, and one that could not be changed as the
+  warning `propertiesKept`.
 - An incremental or encrypted package is refused. A system that may not boot is
   imported with a warning.
 - The package has no words for people: the application words its errors and
@@ -43,6 +50,8 @@ swift run firmware-import inspect --support DIR FILE...
 swift run firmware-import run --support DIR --out DIR FILE...
 ```
 
-`swift test` needs `python3`, `mkfs.erofs`, `mke2fs` and the shared libraries of
+`swift test` needs `python3`, `mkfs.erofs`, `mke2fs`, `debugfs` and the shared libraries of
 Brotli, LZ4 and Zstandard; without them the tests on synthetic firmware are
 skipped. `FIRMWARE_FUZZ` sets how many damaged copies of each file are tried.
+With `FIRMWARE_MOUNT` set, root on Linux also mounts every kind of changed file
+system and reads it through the kernel.

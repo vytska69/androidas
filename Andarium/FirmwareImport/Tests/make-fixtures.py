@@ -3,7 +3,7 @@
 """Make small synthetic firmware for FirmwareImport's tests.
 
 Every file is made here from generated text and random bytes; nothing comes
-from a real firmware. Needs mkfs.erofs and mke2fs, and the shared libraries of
+from a real firmware. Needs mkfs.erofs, mke2fs and debugfs, and the shared libraries of
 Brotli, Zstandard and LZ4 for the formats Python cannot write.
 """
 
@@ -450,9 +450,45 @@ def file_systems(folder: Path, tree: Path) -> None:
     ext4(folder / "ext4-blocks.img", tree, 24576, "-b", "1024", "-O", "^extent,^64bit")
 
 
+def phone_properties(folder: Path, tree: Path) -> None:
+    """Systems with the properties of a phone, in each form of a file system and
+    with the other partitions as folders."""
+    override = b"ro.bpf.kver_override=5.10.239\n"
+    small = write(
+        tree,
+        {
+            **{f"system/{name}": data for name, data in filler(12).items()},
+            "system/build.prop": build_prop(props(37, "17", ro__bpf__kver_override="5.10.239"))
+            + b" \tro.bpf.kver_override = 4.19\r\n#ro.bpf.kver_override=1\nro.bpf.kver_overrides=1\n"
+            + b"# "
+            + text(5000),
+            # Of a size that ext4 keeps in the inode, and in it and an attribute.
+            "system/product/etc/build.prop": override,
+            "system/system_ext/etc/build.prop": b"a=b\n" * 14 + override + b"c=d\n",
+            "system/etc/other.prop": override,
+        },
+    )
+    file_systems(folder, small)
+    ext4(folder / "ext4-inline.img", small, 24576, "-b", "4096", "-O", "inline_data,metadata_csum")
+    # Two files with the same block, as Android's tools make them.
+    shared = folder / "ext4-shared.img"
+    twin = "system/etc/twin.prop"
+    write(small, {twin: (small / "system/build.prop").read_bytes()})
+    ext4(shared, small, 24576, "-b", "4096", "-O", "^metadata_csum")
+    (small / twin).unlink()
+    found = subprocess.run(
+        ["debugfs", "-R", "blocks system/build.prop", shared], capture_output=True, check=True
+    )
+    first = found.stdout.split()[0].decode()
+    run("debugfs", "-w", "-R", f"set_inode_field {twin} block[5] {first}", shared)
+    data = bytearray(shared.read_bytes())
+    data[1024 + 101] |= 0x40
+    shared.write_bytes(data)
+
+
 def main() -> None:
     output = Path(sys.argv[1])
-    for tool in ("mkfs.erofs", "mke2fs"):
+    for tool in ("mkfs.erofs", "mke2fs", "debugfs"):
         if shutil.which(tool) is None:
             raise SystemExit(f"make-fixtures: {tool} is missing")
     work = output / "work"
@@ -485,6 +521,9 @@ def main() -> None:
         (output / "expected" / f"{name}.img").write_bytes(data)
     (output / "tree").symlink_to(phone)
     file_systems(output / "file-systems", phone)
+
+    phone_properties(output / "properties", work / "properties")
+    (output / "properties-tree").symlink_to(work / "properties")
 
     metadata = b"ota-type=AB\npost-build=test/x/x:17/ID/1:user/release-keys\npost-sdk-level=37\n"
     ota = {"META-INF/com/android/metadata": metadata, "payload.bin": payload(everything)}

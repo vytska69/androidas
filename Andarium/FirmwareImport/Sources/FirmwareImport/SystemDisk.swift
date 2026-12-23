@@ -20,7 +20,16 @@ struct SystemDisk {
         var source: ByteSource
         /// What the image's SHA-256 has to be, where that is known.
         var expected: [UInt8]?
+        /// What was written over the image since, in this order.
+        var changes: [Change] = []
         var size: Int64 { roundUp(imageBytes, to: SystemDisk.alignment) }
+    }
+
+    struct Change {
+        /// In the disk.
+        var offset: Int64
+        var old: [UInt8]
+        var new: [UInt8]
     }
 
     static let alignment: Int64 = 4096
@@ -95,6 +104,19 @@ struct SystemDisk {
         partitions[index].contentBytes = source.size
         partitions[index].source = source
         partitions[index].expected = expected
+    }
+
+    /// Writes over a partition that is on the disk already. The offsets are the
+    /// partition's.
+    mutating func edit(_ name: String, _ edits: [Edit], written: ByteSource, file: OutputFile) throws {
+        guard let index = partitions.firstIndex(where: { $0.name == name }) else { return }
+        let start = partitions[index].start
+        let place = try written.slice(start, partitions[index].size, name)
+        for edit in edits {
+            let old = try place.bytes(at: edit.offset, count: edit.bytes.count)
+            try edit.bytes.withUnsafeBytes { try file.write($0, at: start + edit.offset) }
+            partitions[index].changes.append(Change(offset: start + edit.offset, old: old, new: edit.bytes))
+        }
     }
 
     /// The policy's GUID, or for a brand's own partition one made from its
@@ -196,17 +218,20 @@ struct SystemDisk {
         }
     }
 
-    /// Reads the written disk back: every partition against what it had to be,
-    /// and the digests the layout records.
+    /// Reads the written disk back: every partition against what it had to be
+    /// before its changes, and the digests the layout records.
     func digests(_ written: ByteSource, work: Work) throws -> (disk: String, partitions: [String]) {
         let whole = try Digest.sha256()
         var results: [String] = []
         var at: Int64 = 0
-        func pass(_ end: Int64, _ parts: [Digest]) throws {
+        func pass(_ end: Int64, _ parts: [Digest], image: Digest? = nil, changes: [Change] = []) throws {
             let source = try written.slice(at, end - at, "system.img")
+            var place = at
             try readAll(source, count: end - at, work: work) { data in
                 whole.update(data)
                 for part in parts { part.update(data) }
+                try Self.undo(changes, in: data, at: place) { image?.update($0) }
+                place += Int64(data.count)
             }
             at = end
         }
@@ -215,9 +240,11 @@ struct SystemDisk {
             // The layout's digest covers the zeros behind the image too.
             let digest = try Digest.sha256()
             let isPadded = partition.contentBytes < partition.size
-            let image = isPadded && partition.expected != nil ? try Digest.sha256() : nil
-            try pass(partition.start + partition.contentBytes, [digest] + (image.map { [$0] } ?? []))
-            if isPadded { try pass(partition.start + partition.size, [digest]) }
+            let isOther = isPadded || !partition.changes.isEmpty
+            let image = isOther && partition.expected != nil ? try Digest.sha256() : nil
+            try pass(
+                partition.start + partition.contentBytes, [digest], image: image, changes: partition.changes)
+            if isPadded { try pass(partition.start + partition.size, [digest], changes: partition.changes) }
             let value = digest.finish()
             if let expected = partition.expected, expected != image?.finish() ?? value {
                 throw FirmwareImportError.damaged(partition.name)
@@ -226,6 +253,26 @@ struct SystemDisk {
         }
         try pass(size, [])
         return (hex(whole.finish()), results)
+    }
+
+    /// Gives `body` the data, which is at `place` of the disk, as it was before
+    /// the changes. Every changed byte has to be what was written there.
+    private static func undo(
+        _ changes: [Change], in data: UnsafeRawBufferPointer, at place: Int64, _ body: (UnsafeRawBufferPointer) -> Void
+    ) throws {
+        let range = place..<place + Int64(data.count)
+        let here = changes.filter { $0.offset < range.upperBound && $0.offset + Int64($0.new.count) > range.lowerBound }
+        guard !here.isEmpty else { return body(data) }
+        var copy = Array(data)
+        // The last one first: a later change can be of the same bytes.
+        for change in here.reversed() {
+            for (index, byte) in change.new.enumerated() where range.contains(change.offset + Int64(index)) {
+                let at = Int(change.offset + Int64(index) - place)
+                guard copy[at] == byte else { throw FirmwareImportError.damaged("system.img") }
+                copy[at] = change.old[index]
+            }
+        }
+        copy.withUnsafeBytes(body)
     }
 
     func layout(disk: String, digests: [String]) throws -> Data {
