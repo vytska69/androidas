@@ -13,6 +13,9 @@ struct SupportPack {
     var vendorAPI: Int
     var images: [String: Image]
     var commandLine: [UInt8]
+    /// Partitions of phone makers that the pack's fstab names. First-stage init
+    /// stops without one of them, so the disk has every one, empty if need be.
+    var optionalPartitions: [String]
 
     init(_ folder: URL) throws {
         let unusable = FirmwareImportError.unreadable("support.json")
@@ -37,8 +40,21 @@ struct SupportPack {
         for name in ["init_boot", "recovery", "vendor", "odm", "empty"] where images[name] == nil {
             throw FirmwareImportError.unreadable("support.json: \(name)")
         }
+        // A pack that names none has an fstab without them.
+        guard let optional = (root["optional_partitions"] ?? [String]()) as? [String], optional.count <= 64,
+            optional.allSatisfy(Self.isPartitionName),
+            !optional.contains(where: { name in SystemDisk.policy.contains { $0.name == name } })
+        else { throw unusable }
+        optionalPartitions = optional
         commandLine = try FileSource(folder.appendingPathComponent("kernel-command-line.txt")).contents(
             limit: 1 << 16, "kernel-command-line.txt")
+    }
+
+    /// What the reader of the layout accepts.
+    private static func isPartitionName(_ name: String) -> Bool {
+        guard let first = name.utf8.first, (97...122).contains(first) else { return false }
+        return name.utf8.count <= 36
+            && name.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }
     }
 
     private static func bytes(_ hex: String) -> [UInt8]? {

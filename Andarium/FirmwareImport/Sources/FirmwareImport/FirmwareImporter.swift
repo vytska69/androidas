@@ -128,8 +128,12 @@ private struct ImportPlan {
         }
         let extras = partitions.keys.filter(Firmware.isExtra).sorted()
         guard extras.count <= 32 else { throw FirmwareImportError.unsupported("partition count") }
-        for name in extras {
-            if let partition = partitions[name] { images.append((name, partition.source, partition.sha256)) }
+        for name in Set(extras).union(support.optionalPartitions).sorted() {
+            if let partition = partitions[name] {
+                images.append((name, partition.source, partition.sha256))
+            } else if let empty = support.images["empty"] {
+                images.append((name, empty.source, empty.sha256))
+            }
         }
         taken = own.filter { partitions[$0] != nil } + extras
         disk = try SystemDisk(images)

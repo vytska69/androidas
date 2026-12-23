@@ -61,17 +61,19 @@ final class ImportTests: XCTestCase {
         let system = try XCTUnwrap(layout["system_disk"] as? [String: Any])
         XCTAssertEqual(system["size_bytes"] as? Int, Int(info.bytesNeeded))
         let entries = try XCTUnwrap(system["partitions"] as? [[String: Any]])
+        // The support pack's fstab names these, so none may be absent.
+        let optional = ["mi_ext", "my_product", "optics", "prism"]
         XCTAssertEqual(
             entries.compactMap { $0["name"] as? String },
             ["init_boot", "recovery", "system", "system_ext", "product", "vendor", "odm"]
-                + expected.keys.filter(Firmware.isExtra).sorted())
+                + Set(expected.keys.filter(Firmware.isExtra)).union(optional).sorted())
         let written = try FileSource(disk)
         for entry in entries {
             let partition = try XCTUnwrap(entry["name"] as? String)
             var fixture = "support/\(partition).img"
             if let own = expected[partition] {
                 fixture = own
-            } else if ["system_ext", "product"].contains(partition) {
+            } else if (["system_ext", "product"] + optional).contains(partition) {
                 fixture = "support/empty.img"
             }
             let want = try Data(contentsOf: try Fixtures.file(fixture))
@@ -274,6 +276,23 @@ final class ImportTests: XCTestCase {
                 into: Fixtures.temporary().appendingPathComponent("system"), progress: { _ in },
                 isCancelled: { false })
         ) { XCTAssertEqual($0 as? FirmwareImportError, .damaged("vendor")) }
+    }
+
+    func testOptionalPartitionsOfTheSupportPack() throws {
+        let copy = Fixtures.temporary().appendingPathComponent("support")
+        try FileManager.default.copyItem(at: try Fixtures.support(), to: copy)
+        let file = copy.appendingPathComponent("support.json")
+        var description = try object(file)
+        func names(_ value: Any?) throws -> [String] {
+            description["optional_partitions"] = value
+            try JSONSerialization.data(withJSONObject: description).write(to: file)
+            return try SupportPack(copy).optionalPartitions
+        }
+        XCTAssertEqual(try names(nil), [])
+        XCTAssertEqual(try names(["my_stock", "optics"]), ["my_stock", "optics"])
+        for bad: Any in [["vendor"], ["My"], [""], ["../a"], [String(repeating: "a", count: 37)], [1], "optics"] {
+            XCTAssertThrowsError(try names(bad), "\(bad)")
+        }
     }
 
     func testExistingSystemStays() throws {

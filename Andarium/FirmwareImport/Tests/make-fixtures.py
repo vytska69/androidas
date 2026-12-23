@@ -401,6 +401,7 @@ def support_pack(folder: Path, work: Path) -> None:
                 "sdk": 37,
                 "vendor_api": 202604,
                 "partitions": partitions,
+                "optional_partitions": ["mi_ext", "my_product", "prism", "optics"],
             }
         )
     )

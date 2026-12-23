@@ -25,7 +25,9 @@ complete. Both block and are cancelled through a closure.
 - The disk and its layout are what
   [`ubd-disk.py`](../../android/lineage-24/tools/ubd-disk.py) makes from the
   tracked disk policy, with the brand's partitions behind the policy's own. A
-  partition the firmware lacks is the support pack's `empty` image.
+  partition the firmware lacks is the support pack's `empty` image, also each of
+  the pack's `optional_partitions`: first-stage init stops without one its fstab
+  names.
 - An incremental or encrypted package is refused. A system that may not boot is
   imported with a warning.
 - The package has no words for people: the application words its errors and
