@@ -681,6 +681,12 @@
             "value" : "%1$@ · %2$@ · %3$@ RAM"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@ · %3$@ RAM"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -707,6 +713,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · 読み出し専用"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · tik skaitoma"
           }
         },
         "zh-Hans" : {
@@ -7001,6 +7013,12 @@
             "value" : "コピーしました"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nukopijuota"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -8588,6 +8606,12 @@
             "value" : "開かない"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neatidaryti"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9297,6 +9321,12 @@
             "value" : "初回起動"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pirmasis paleidimas"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9807,6 +9837,12 @@
             "value" : "Googleは認定済みデバイスのメーカーにのみライセンスしています。アプリはファイルからインストールでき、多くはGoogleのアプリなしで動作します。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google licencijas joms suteikia tik sertifikuotų įrenginių gamintojams. Programas diekite iš failų; daugelis veikia ir be jų."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9891,6 +9927,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@から%2$@に拡張"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Padidinama nuo %1$@ iki %2$@"
           }
         },
         "zh-Hans" : {
@@ -10523,6 +10565,12 @@
             "value" : "進行中"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vykdoma"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10864,6 +10912,12 @@
             "value" : "公式のMagiskアプリをインストールしています"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Įdiegia oficialią Magisk programą"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -11184,6 +11238,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Androidの起動が完了したらすぐに開きます。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ji atsidarys, kai tik Android pasileis."
           }
         },
         "zh-Hans" : {
@@ -11776,6 +11836,12 @@
             "value" : "Linuxカーネル"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux branduolys"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -11802,6 +11868,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "リカバリシステムの読み込み"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Įkelia atkūrimo sistemą"
           }
         },
         "zh-Hans" : {
@@ -12030,6 +12102,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Magiskアプリ"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Magisk programa"
           }
         },
         "zh-Hans" : {
@@ -13094,6 +13172,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Googleのアプリは非搭載"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google programų nėra"
           }
         },
         "zh-Hans" : {
@@ -14313,6 +14397,12 @@
             "value" : "“%@”を開きます"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atidaroma „%@“"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15352,6 +15442,12 @@
             "value" : "初回用の%@を準備"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paruošia %@ pirmajam naudojimui"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15380,6 +15476,12 @@
             "value" : "準備中"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruošiama"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -15406,6 +15508,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "準備中 · %lld%%"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruošiama · %lld %%"
           }
         },
         "zh-Hans" : {
@@ -15671,6 +15779,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "リカバリモード"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atkūrimas"
           }
         },
         "zh-Hans" : {
@@ -15962,6 +16076,12 @@
             "value" : "レポートをコピーしました"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ataskaita nukopijuota"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16102,6 +16222,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再起動中"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleidžiama iš naujo"
           }
         },
         "zh-Hans" : {
@@ -17070,6 +17196,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "初回セットアップ"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nustato sistemą pirmą kartą"
           }
         },
         "zh-Hans" : {
@@ -18518,6 +18650,12 @@
             "value" : "起動中"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleidžiama"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18603,6 +18741,12 @@
             "value" : "起動に時間がかかっています"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleidimas trunka ilgai"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18630,6 +18774,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "起動に通常より時間がかかっています"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleidimas trunka ilgiau nei įprastai"
           }
         },
         "zh-Hans" : {
@@ -18742,6 +18892,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "リカバリモードを起動中"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleidžiama atkūrimo sistema"
           }
         },
         "zh-Hans" : {
@@ -18888,6 +19044,12 @@
             "value" : "サービスの起動"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleidžia paslaugas"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18915,6 +19077,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "起動"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleidimas"
           }
         },
         "zh-Hans" : {
@@ -19093,6 +19261,12 @@
             "value" : "仮想マシンを停止しますか？"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sustabdyti virtualiąją mašiną?"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19150,6 +19324,12 @@
             "value" : "停止中…"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stabdoma…"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19177,6 +19357,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ストレージ"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saugykla"
           }
         },
         "zh-Hans" : {
@@ -19332,6 +19518,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "システムイメージ"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistemos atvaizdas"
           }
         },
         "zh-Hans" : {
@@ -20411,6 +20603,12 @@
             "value" : "初回セットアップには数分かかることがあります。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pirmasis nustatymas gali trukti kelias minutes."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21449,6 +21647,12 @@
             "value" : "仮想マシンを起動できませんでした"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virtualiosios mašinos paleisti nepavyko"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22043,6 +22247,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仮想マシンが予期せず停止しました"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virtualioji mašina netikėtai sustojo"
           }
         },
         "zh-Hans" : {
@@ -23534,6 +23744,12 @@
             "value" : "もう一度起動するには、AppスイッチャーでAndariumを終了してからもう一度開いてください。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Norėdami paleisti ją dar kartą, uždarykite Andarium programų perjungiklyje ir vėl atidarykite."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24597,6 +24813,12 @@
             "value" : "%@向けにアプリをアップデート"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atnaujina programas versijai %@"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24623,6 +24845,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "アップデート中"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atnaujinama"
           }
         },
         "zh-Hans" : {
@@ -24653,6 +24881,12 @@
             "value" : "%1$@から%2$@にアップデートしています。アプリとファイルは保持されます。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atnaujinama iš %1$@ į %2$@. Programos ir failai išliks."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -24679,6 +24913,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@にアップデートしています。アプリとファイルは保持されます。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atnaujinama į %@. Programos ir failai išliks."
           }
         },
         "zh-Hans" : {
@@ -24992,6 +25232,12 @@
             "value" : "待機中"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laukiama"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25255,6 +25501,12 @@
             "value" : "このまま待つか、停止できます。停止後にもう一度起動するには、Andariumを終了してから開き直してください。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Galite laukti toliau arba sustabdyti. Sustabdę, kad paleistumėte iš naujo, uždarykite ir vėl atidarykite Andarium."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25310,6 +25562,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仮想マシンを停止しました"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sustabdėte virtualiąją mašiną"
           }
         },
         "zh-Hans" : {
@@ -25676,6 +25934,483 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可以使用ZIP、TGZ、TAR.MD5和IMG檔案。如果韌體由多個檔案組成，請一次全部選取。檔案保留在原處，僅供讀取。"
+          }
+        }
+      }
+    },
+    "Show details" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar detalles"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細を表示"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rodyti daugiau"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示详细信息"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示詳細資料"
+          }
+        }
+      }
+    },
+    "Hide details" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar detalles"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳細を隠す"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rodyti mažiau"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏详细信息"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱藏詳細資料"
+          }
+        }
+      }
+    },
+    "Expanded" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expandido"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展開"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Išskleista"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已展开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已展開"
+          }
+        }
+      }
+    },
+    "Collapsed" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraído"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "折りたたみ"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suskleista"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已折叠"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已收合"
+          }
+        }
+      }
+    },
+    "Shows the steps of the start and, when it takes long, Stop." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los pasos del inicio y, cuando tarda mucho, Detener."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "起動の手順を表示します。時間がかかっているときは「停止」も表示します。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rodo paleidimo veiksmus, o kai jis užtrunka – ir mygtuką „Stabdyti“."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示启动步骤；启动时间较长时，还会显示“停止”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示啟動步驟；啟動時間較長時，也會顯示「停止」。"
+          }
+        }
+      }
+    },
+    "Waiting for the kernel" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando al kernel"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カーネルを待っています"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laukiama branduolio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待内核"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待核心"
+          }
+        }
+      }
+    },
+    "The Linux kernel is starting" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El kernel de Linux se está iniciando"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linuxカーネルを起動しています"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleidžiamas Linux branduolys"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux内核正在启动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux核心正在啟動"
+          }
+        }
+      }
+    },
+    "Android is preparing its files (init)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android está preparando sus archivos (init)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidがファイルを準備しています（init）"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android ruošia savo failus (init)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在准备文件（init）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在準備檔案（init）"
+          }
+        }
+      }
+    },
+    "Android is loading its network programs (bpfloader)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android está cargando sus programas de red (bpfloader)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidがネットワークプログラムを読み込んでいます（bpfloader）"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android įkelia tinklo programas (bpfloader)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在载入网络程序（bpfloader）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在載入網路程式（bpfloader）"
+          }
+        }
+      }
+    },
+    "Android is starting its app process (zygote)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android está iniciando su proceso de apps (zygote)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidがアプリのプロセスを起動しています（zygote）"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android paleidžia programų procesą (zygote)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在启动应用进程（zygote）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在啟動App程序（zygote）"
+          }
+        }
+      }
+    },
+    "Android is starting its system services (system_server)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android está iniciando sus servicios del sistema (system_server)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidがシステムサービスを起動しています（system_server）"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android paleidžia sistemos paslaugas (system_server)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在启动系统服务（system_server）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Android正在啟動系統服務（system_server）"
+          }
+        }
+      }
+    },
+    "Still starting: %@" : {
+      "comment" : "VoiceOver says it about every two minutes while a start shows nothing new: the time it has run, as in 4 minutes.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciando todavía: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ起動中です：%@"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis dar paleidžiama: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍在启动：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仍在啟動：%@"
+          }
+        }
+      }
+    },
+    "Share the last start’s log" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir el registro del último inicio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の起動のログを共有"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bendrinti paskutinio paleidimo žurnalą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享上次启动的日志"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享上次啟動的記錄"
+          }
+        }
+      }
+    },
+    "Shares what the kernel and Android wrote during the last start and the one before it, as a text file." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparte, como archivo de texto, lo que escribieron el kernel y Android durante el último inicio y el anterior."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回とその前の起動中にカーネルとAndroidが書き出した内容を、テキストファイルで共有します。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bendrina tekstinį failą su tuo, ką per paskutinį paleidimą ir per ankstesnį išvedė branduolys ir Android."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以文本文件共享内核和Android在上次启动及再前一次启动期间输出的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以文字檔分享核心和Android在上次啟動及再前一次啟動期間輸出的內容。"
           }
         }
       }

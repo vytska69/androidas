@@ -1218,6 +1218,14 @@ final class AppModel {
     /// What is kept of the setting across launches; nil where the launch
     /// decided it.
     var pointerAsTouchToKeep: Bool? { pointerAsTouchDecidedByLaunch ? nil : pointerAsTouch }
+    /// The details of the boot screen's bar are open. Kept for the install
+    /// (`BootDetailsPreference`).
+    var bootDetailsOpen = false
+    /// The launch decided it (automation): the value belongs to that run and
+    /// is not kept.
+    var bootDetailsDecidedByLaunch = false
+    /// What is kept of it across launches; nil where the launch decided it.
+    var bootDetailsToKeep: Bool? { bootDetailsDecidedByLaunch ? nil : bootDetailsOpen }
     /// Settings' "Side keys opacity when idle": the closed keys' opacity once
     /// left alone, from the floor (0.2) to 1. Kept for the install
     /// (`SideKeysPreference`).
@@ -1732,6 +1740,13 @@ final class AppModel {
     /// The application's container paths, which never leave in a bug report.
     var diagnosticsContainers: [String] = []
 
+    /// The console of the last start and of the one before it, beside the
+    /// session records (`keepStartLog`).
+    @ObservationIgnored private(set) var startLogs: StartLogKeeper?
+    /// One of them is there to share.
+    private(set) var startLogKept = false
+    @ObservationIgnored private var startLogTask: Task<Void, Never>?
+
     /// At launch: keeps `diagnostics` for bug reports and reads how the
     /// previous session ended (`PreviousSession`), before the next boot writes
     /// its own record. A bad end of a guest that still exists says so on Home.
@@ -1739,6 +1754,9 @@ final class AppModel {
         in diagnostics: URL, containers: [String], endedOutOfForeground: Bool, metricKit: URL? = nil
     ) {
         diagnosticsDirectory = diagnostics
+        let logs = StartLogKeeper(records: diagnostics)
+        startLogs = logs
+        startLogKept = logs.hasLog
         metricKitDirectory = metricKit
         diagnosticsContainers = containers
         // An earlier run a process before left there is not this process's.
@@ -1946,6 +1964,7 @@ final class AppModel {
             edgesGuestErased()
             smsSender.forget()
             textMessageNotice.reset()
+            startLogsErased()
             plan = .firstStart
             forgetSnapshots()
             androidAppsErased()
@@ -1969,6 +1988,7 @@ final class AppModel {
             self.textMessageNotice.reset()
             self.forgetSnapshots()
             self.androidAppsErased()
+            self.startLogsErased()
             self.resizePreset = nil
             self.sheet = nil
             self.refreshPlan()
@@ -1993,6 +2013,7 @@ final class AppModel {
         textMessageNotice.reset()
         forgetSnapshots()
         androidAppsErased()
+        startLogsErased()
         resizePreset = nil
         restoredSnapshot = nil
         notice = nil
@@ -2467,14 +2488,7 @@ final class AppModel {
     /// application's own folders are left out of it (`BootDiagnosis.log`).
     func shareConsoleLog() {
         guard let diagnosis = driver?.bootDiagnosis(), diagnosis.hasLog, !shareSheetUp else { return }
-        let text = """
-            Andarium \(system.appVersion)
-            \(system.buildLabel), Android \(system.version) (\(system.release))
-            \(system.kernel)
-            \(diagnosis.reportLine)
-
-
-            """ + diagnosis.log(hiding: diagnosticsContainers)
+        let text = consoleLogHeading(diagnosis) + diagnosis.log(hiding: diagnosticsContainers)
         let file = BugReportStaging.directory.appendingPathComponent("andarium-console.txt")
         do {
             try FileManager.default.createDirectory(at: BugReportStaging.directory, withIntermediateDirectories: true)
@@ -2484,6 +2498,75 @@ final class AppModel {
             return
         }
         share(file)
+    }
+
+    /// What stands above a console's text: the versions, when it was written
+    /// and how far the start came.
+    private func consoleLogHeading(_ diagnosis: BootDiagnosis) -> String {
+        """
+        Andarium \(system.appVersion)
+        \(system.buildLabel), Android \(system.version) (\(system.release))
+        \(system.kernel)
+        Written \(Date.now.formatted(.iso8601))
+        \(diagnosis.reportLine)
+
+
+        """
+    }
+
+    /// Writes the console of the start under way beside the session records,
+    /// with the same left out as in `shareConsoleLog`, so that it can be
+    /// shared after Andarium was closed or ended with the guest. Called as the
+    /// start reaches a stage or a fault, every 15 seconds, as Andarium leaves
+    /// the foreground or memory runs short, and at its end;
+    /// nothing is written of a run after its start.
+    func keepStartLog() {
+        guard case .booting = phase, let startLogs, let diagnosis = driver?.bootDiagnosis(), diagnosis.hasLog
+        else { return }
+        startLogs.keep(diagnosis, heading: consoleLogHeading(diagnosis), hiding: diagnosticsContainers)
+        if !startLogKept { startLogKept = true }
+    }
+
+    /// A start begins: the log of the one before goes aside, and this one's is
+    /// written again and again until Android is up.
+    private func beginStartLog() {
+        startLogTask?.cancel()
+        guard let startLogs else { return }
+        startLogs.begin()
+        startLogTask = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(15))
+                guard !Task.isCancelled, let self, case .booting = self.phase else { return }
+                self.keepStartLog()
+            }
+        }
+    }
+
+    /// The virtual machine is gone, and with it what its starts wrote.
+    private func startLogsErased() {
+        startLogTask?.cancel()
+        startLogs?.removeAll()
+        startLogKept = false
+    }
+
+    /// Shares the console of the last start, with the one before after it,
+    /// also after Andarium was opened again. The sheet gets a copy, which is
+    /// deleted after it; the kept files stay.
+    func shareLastStartLog() {
+        guard let startLogs, !shareSheetUp else { return }
+        let file = BugReportStaging.directory.appendingPathComponent("andarium-last-start.txt")
+        Task {
+            do {
+                try await startLogs.export(to: file)
+            } catch {
+                alert = AppAlert(
+                    title: String(localized: "The console log could not be shared"), message: error.localizedDescription)
+                return
+            }
+            // Asked twice before the sheet was up.
+            guard !shareSheetUp else { return }
+            share(file)
+        }
     }
 
     /// The report is deleted on every outcome of the sheet.
@@ -2835,6 +2918,7 @@ final class AppModel {
             let reading = clock()
             slowStart.begin(at: reading, kind: kind, firstBootPending: bootStartedUnfinished, rooted: rooted)
             startTimeline = StartTimeline(at: reading)
+            beginStartLog()
             // The record the file holds now is not the run's: the runtime rewrites it for the run, after this.
             bootRecord = BootRecordBinding(
                 processID: Int(ProcessInfo.processInfo.processIdentifier),
@@ -2910,6 +2994,8 @@ final class AppModel {
         // back, the recovery's reboot, is a restart into a normal session.
         let kind = bootTracker.recovery ? BootKind.recovery : started
         let firstStart = plan == .firstStart
+        // The whole of it, before the runtime lets it go.
+        keepStartLog()
         lifecycle.finishBoot(kind)
         rootBootFinished(kind)
         // The display lets touches through to Android's screen reader only
@@ -2950,6 +3036,8 @@ final class AppModel {
     /// The runtime's run returned: the guest powered off, or stopped for a
     /// reason the failure screen reports.
     func runEnded(_ end: RunEnd, uptimeSeconds: Int?) {
+        // What a start that ends here wrote last.
+        keepStartLog()
         runEngine = nil
         runOnJit = nil
         androidAppsRunEnded()
@@ -3044,6 +3132,7 @@ final class AppModel {
         lifecycle.restart()
         let reading = clock()
         slowStart.guestRestarted(at: reading, startUnfinished: unfinished)
+        if !unfinished { beginStartLog() }
         startTimeline?.restart(at: reading, startUnfinished: unfinished)
     }
 

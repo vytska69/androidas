@@ -339,6 +339,10 @@ struct AppEntry {
         let pointer = PointerPreference().launch(automated: !launch.isEmpty)
         model.pointerAsTouch = pointer.isOn
         model.pointerAsTouchDecidedByLaunch = !pointer.keepsChanges
+        // So is whether the boot screen's details are open; a harness's launch
+        // begins with them closed.
+        model.bootDetailsOpen = launch.isEmpty && BootDetailsPreference().isOpen
+        model.bootDetailsDecidedByLaunch = !launch.isEmpty
         // How far the closed side keys fade is the person's last choice, unless
         // the launch is a harness's: its keys stay opaque and keep nothing.
         let keys = Self.sideKeysLaunch(overrides: launch, environment: environment)

@@ -26,6 +26,21 @@ struct BootDiagnosisTests {
         }
     }
 
+    @Test func theStandingIsWhatTheScreenShows() {
+        #expect(BootDiagnosis().standing == BootStanding())
+        #expect(diagnosis(boot.prefix(3) + netd).standing
+            == BootStanding(stage: .bpfLoader, fault: .serviceFailed("netd1shot"), hasLog: true))
+    }
+
+    @Test func aPanicIsKnownThoughAnEarlierReasonStaysTheFault() {
+        var result = diagnosis(boot.prefix(3) + netd)
+        #expect(!result.panicked)
+        result.feed(Data("[   12.0] Kernel panic - not syncing: Attempted to kill init!\n".utf8))
+        #expect(result.panicked && result.fault == .serviceFailed("netd1shot"))
+        result.beginBoot()
+        #expect(!result.panicked)
+    }
+
     @Test func chunksThatSplitLinesReadTheSame() {
         var result = BootDiagnosis()
         for byte in Data(boot.prefix(4).joined(separator: "\n").utf8) + Data("\n".utf8) { result.feed(Data([byte])) }

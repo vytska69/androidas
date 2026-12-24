@@ -248,6 +248,12 @@
             "value" : "JITを準備中"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruošiamas JIT"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -275,6 +281,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "JITなしでは動作が遅くなります。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Be JIT veikia lėčiau."
           }
         },
         "zh-Hans" : {
@@ -306,6 +318,12 @@
             "value" : "JITなしで起動"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleisti be JIT"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -335,6 +353,12 @@
             "value" : "JITなしで起動しますか？"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleisti be JIT?"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -362,6 +386,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "StikDebugはJITを準備できませんでした。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "StikDebug nepavyko paruošti JIT."
           }
         },
         "zh-Hans" : {
@@ -422,6 +452,12 @@
             "value" : "JITの準備ができる前にStikDebugが切断されました。"
           }
         },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "StikDebug atsijungė anksčiau, nei JIT buvo paruoštas."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
@@ -449,6 +485,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "JITの準備後にCPUまたはメモリが変更されました。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paruošus JIT, pasikeitė procesorius arba atmintis."
           }
         },
         "zh-Hans" : {
@@ -507,6 +549,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このAndariumではJITを使えません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ši Andarium kopija negali naudoti JIT."
           }
         },
         "zh-Hans" : {

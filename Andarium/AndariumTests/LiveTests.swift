@@ -126,6 +126,36 @@ struct ConsoleSinkTests {
         #expect(firstBytes == 2 && sink.outputTail == "rebooted\n")
     }
 
+    /// What makes the start's log be written at once: a stage, a fault, and
+    /// what a kernel writes after its panic, for a while.
+    @Test func aNewStageAFaultAndWhatFollowsAPanicAreToldOf() {
+        let moved = Count()
+        let sink = ConsoleSink(report: { _, _, _ in }, diagnosisMoved: { moved.bump() })
+        sink.feed(Data("Linux version 6.18\n".utf8))
+        let first = moved.n
+        #expect(first == 1)
+        sink.feed(Data("nothing new\n".utf8))
+        #expect(moved.n == first)
+        sink.feed(Data("Kernel panic - not syncing: no init\n".utf8))
+        #expect(moved.n == first + 1)
+        for _ in 0..<200 { sink.feed(Data("Call trace\n".utf8)) }
+        #expect(moved.n > first + 1 && moved.n < first + 100, "told of \(moved.n) times")
+    }
+
+    /// init's reason stays the fault when the kernel panics after it; the
+    /// panic is told of all the same, for the process ends with it.
+    @Test func aPanicAfterAKnownFaultIsToldOf() {
+        let moved = Count()
+        let sink = ConsoleSink(report: { _, _, _ in }, diagnosisMoved: { moved.bump() })
+        sink.feed(Data("Linux version 6.18\ninit: Failed to mount required partitions early ...\n".utf8))
+        let known = moved.n
+        #expect(known == 1)
+        sink.feed(Data("Kernel panic - not syncing: Attempted to kill init!\n".utf8))
+        #expect(moved.n == known + 1)
+        sink.feed(Data("Call trace\n".utf8))
+        #expect(moved.n == known + 2)
+    }
+
     @Test func initsRecordOfAnAcceptedShutdownIsHeardOnceHoweverTheConsoleSplitsIt() {
         let collector = Collector()
         let down = Count()

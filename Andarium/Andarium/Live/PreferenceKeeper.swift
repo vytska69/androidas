@@ -6,8 +6,9 @@ import Observation
 
 /// Keeps what the person sets across launches: the Display sheet's "120 Hz"
 /// row, the display options chosen on Home, the screen area of its Display
-/// sheet, and Settings' "Show on screen", "Use the pointer as touch", "Side
-/// keys opacity when idle" and "When hot".
+/// sheet, Settings' "Show on screen", "Use the pointer as touch", "Side
+/// keys opacity when idle" and "When hot", and whether the boot screen's
+/// details are open.
 /// Each is written when it changes. A value the launch decided for its own run
 /// is not written, so a harness launch never replaces what the person stored
 /// (`AppModel.displayOptionsToKeep`, `showStatsToKeep`).
@@ -33,6 +34,7 @@ final class PreferenceKeeper {
         if let options = model.displayOptionsToKeep { DisplayOptionsStore.save(options, to: defaults) }
         if let on = model.showStatsToKeep { StatsPreference(defaults: defaults).keep(on) }
         if let on = model.pointerAsTouchToKeep { PointerPreference(defaults: defaults).keep(on) }
+        if let open = model.bootDetailsToKeep { BootDetailsPreference(defaults: defaults).keep(open) }
         // Only a choice is written: what nobody chose stays unstored, so that the
         // default reaches it.
         let keys = SideKeysPreference(defaults: defaults)
@@ -52,6 +54,7 @@ final class PreferenceKeeper {
             _ = (model.displayOptionsToKeep, model.showStatsToKeep, model.pointerAsTouchToKeep, model.heatLimitToKeep)
             _ = model.highRefreshToKeep
             _ = model.screenAreaToKeep
+            _ = model.bootDetailsToKeep
         } onChange: { [weak self] in
             // The model belongs to the main actor, so the change begins there;
             // the write waits until it has been made.

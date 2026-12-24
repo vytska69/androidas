@@ -49,6 +49,23 @@ public enum BootFault: Equatable, Sendable {
     }
 }
 
+/// Where a boot stands, without its log: what a screen compares and keeps. A
+/// copy of the whole `BootDiagnosis` that is held makes the next line of the
+/// console copy the log.
+public struct BootStanding: Equatable, Sendable {
+    /// The stage of the boot under way.
+    public var stage: BootStage
+    public var fault: BootFault?
+    /// There is a log to share.
+    public var hasLog: Bool
+
+    public init(stage: BootStage = .nothing, fault: BootFault? = nil, hasLog: Bool = false) {
+        self.stage = stage
+        self.fault = fault
+        self.hasLog = hasLog
+    }
+}
+
 /// Reads a boot's console for the stage it reached and what stopped it, and
 /// keeps the console's end for the person to share. It is fed what
 /// `ConsoleScanner` is, and outlives the run, whose end is when it is read.
@@ -66,8 +83,13 @@ public struct BootDiagnosis: Sendable {
     /// loop ends at the start of one.
     public private(set) var furthest = BootStage.nothing
     public private(set) var fault: BootFault?
+    /// The kernel of the boot under way panicked, whatever `fault` says: a
+    /// reason that was known before it stays the fault.
+    public private(set) var panicked = false
     /// How often Android had restarted before it was up when the runtime gave up.
     public private(set) var restartsInARow: Int?
+
+    public var standing: BootStanding { BootStanding(stage: stage, fault: fault, hasLog: hasLog) }
 
     private var lines = ConsoleLineSplitter()
     private var head = Data()
@@ -107,6 +129,7 @@ public struct BootDiagnosis: Sendable {
         lastFailed = nil
         faultIsOld = true
         isShuttingDown = false
+        panicked = false
     }
 
     /// The runtime ended the run because Android kept restarting. Its message is
@@ -179,7 +202,10 @@ public struct BootDiagnosis: Sendable {
         let isKnown = fault != nil && !faultIsOld
         if let found = Self.fault(in: line) {
             // The kernel's panic follows init's own reason, which says more.
-            if case .kernelPanic = found, isKnown { return }
+            if case .kernelPanic = found {
+                panicked = true
+                if isKnown { return }
+            }
             // What init stops on its way down has not failed.
             if case .serviceFailed = found, isKnown, isShuttingDown { return }
             set(found)

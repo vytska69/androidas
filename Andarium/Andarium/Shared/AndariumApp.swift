@@ -131,6 +131,7 @@ struct RootView: View {
                 // The keyboard of the text message bar goes over Android; it
                 // does not move it.
                 .ignoresSafeArea(.keyboard)
+                .allowsHitTesting(model.phase.guestTakesTouches)
             Group {
                 switch model.phase {
                 case .home:

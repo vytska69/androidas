@@ -3,11 +3,17 @@
 import AndariumCore
 import SwiftUI
 
-/// The boot, from Andarium's start to the guest's `sys.boot_completed`: a
-/// status line with a live dot, what is starting and the elapsed time; the
-/// title; and the steps in one panel, with no bar or percentage of the whole
-/// (only the disk write, which knows its length, says one). First start,
-/// update, recovery and restart are variants of the same screen. A launch
+/// The boot, from Andarium's start to the guest's `sys.boot_completed`: a bar
+/// at the top of the screen with a live dot, what is starting, the elapsed
+/// time, the step under way and how far Android has come (`BootStanding`).
+/// Nothing dims or covers the guest's display below it, so that Android's own
+/// boot animation is seen. The bar's details are closed until the person opens
+/// them, and the choice is kept (`AppModel.bootDetailsOpen`): the notice of a
+/// slow start, the steps in one panel, with no bar or percentage of the whole
+/// (only the disk write, which knows its length, says one), and the notes.
+/// They take part of the height (`BootBarLayout`) and scroll. What asks for an
+/// answer, the JIT question, and the card of an app that waits for Android
+/// show under the bar with the details closed too. A launch
 /// has one run, so the boot has no Cancel; the notice's Stop asks first.
 ///
 /// A first start also carries a panel saying that Android has no Google apps,
@@ -20,16 +26,15 @@ import SwiftUI
 /// without reaching Android puts a notice
 /// above the steps: what the screen is waiting for, the step and the time, Stop
 /// (which asks first) and, where Send feedback is compiled in, Send feedback.
-/// The boot goes on behind it, and it goes away when the boot completes. There
-/// is no way to dismiss it. It sits above the steps and pushes them down;
-/// where the screen is short, the screen scrolls.
+/// With the details closed the bar says it in a line. The boot goes on behind
+/// it, and it goes away when the boot completes. There is no way to dismiss it.
 ///
-/// A normal boot lays the guest's display out from the first frame and shows
-/// it dimmed behind this screen, so the guest is seen starting. The dim is a
-/// plain translucent fill and the panels are flat fills too, not materials or
-/// glass: the display costs the presentation pass it costs when it is
-/// visible, and the screen asks the render server for no blur of it.
-/// Recovery keeps an opaque screen.
+/// A boot lays the guest's display out from the first frame. It takes no
+/// touch before the run (`Phase.guestTakesTouches`). The bar and its panels
+/// are flat fills, not materials or glass: the display costs the presentation
+/// pass it costs when it is visible, and the screen asks the render server for
+/// no blur of it. Recovery keeps an opaque screen of its own, with all of
+/// this in one column.
 struct BootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
@@ -40,6 +45,10 @@ struct BootView: View {
     /// The Stop question is taken away for a moment so that it is presented
     /// again.
     @State private var stopWithdrawn = false
+    /// How far Android has come, by the console; nil where nothing reads one.
+    @State private var standing: BootStanding?
+    /// When VoiceOver hears how far the start is.
+    @State private var announcer = BootAnnouncer()
 
     struct Step {
         let title: String
@@ -52,41 +61,40 @@ struct BootView: View {
         let steps = shownSteps(guest: guest)
         let frozen = model.frozenBootStage.map { min($0, steps.count - 1) }
         let current = frozen ?? stage
-        VStack(spacing: 0) {
-            statusLine(frozen: frozen != nil && !clockRuns)
-            // Centred while it fits; taller than the screen (with the notice),
-            // it scrolls from its top.
-            GeometryReader { proxy in
-                ScrollView {
-                    content(
-                        guest: guest, system: model.system, steps: steps, current: current)
-                        .frame(minHeight: proxy.size.height, alignment: .center)
-                }
-                .scrollBounceBehavior(.basedOnSize)
+        Group {
+            if overGuest {
+                topBar(guest: guest, steps: steps, current: current, frozen: frozen != nil && !clockRuns)
+            } else {
+                recoveryScreen(guest: guest, steps: steps, current: current, frozen: frozen != nil && !clockRuns)
             }
         }
         .onCardHalf(.boot)
-        .background { backdrop }
-        // The screen is dark over the guest's display, whatever the system's
+        .background { if !overGuest { Color(.systemGroupedBackground).ignoresSafeArea() } }
+        // The bar is dark over the guest's display, whatever the system's
         // appearance is. UIKit presents the Stop alert and the feedback sheet
         // in the window's appearance, which a SwiftUI preference leaves
         // alone: the window is asked for dark while this screen is in it.
         // Recovery's own screen follows the system, and so does what follows
         // the boot.
-        .background { if dimmed { DarkWindow() } }
-        .environment(\.colorScheme, dimmed ? .dark : colorScheme)
+        .background { if overGuest { DarkWindow() } }
+        .background { stopQuestion }
+        .environment(\.colorScheme, overGuest ? .dark : colorScheme)
         .statusBarHidden(true)
         .task {
             // The notice comes from the clock, not from the console: a boot
             // whose line never comes is exactly the one it is for.
             while !Task.isCancelled {
                 model.updateSlowStart()
+                let now = model.driver?.bootDiagnosis()?.standing
+                if now != standing { standing = now }
+                speakProgress()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
         .onChange(of: model.slowStart.showing) { _, showing in
             guard showing else { return }
             Self.announce(Self.slowTitle(longByNature: model.slowStart.longByNature))
+            announcer.spoke(at: elapsedSeconds)
         }
         .onChange(of: model.slowStart.stopping) { _, stopping in
             guard stopping else { return }
@@ -94,7 +102,9 @@ struct BootView: View {
         }
         .onChange(of: min(current, steps.count - 1)) { _, active in
             // VoiceOver hears each step as it starts, after what it is saying.
-            guard current < steps.count else { return }
+            // Where the console says the stages, it hears those (`speakProgress`),
+            // which are finer, and only the steps that follow them.
+            guard current < steps.count, !overGuest || standing == nil || active >= BootSteps.rootAppStep else { return }
             VoiceOver.announce(steps[active].title, queued: true)
         }
         .task(id: kind) {
@@ -125,23 +135,14 @@ struct BootView: View {
         model.previewClockRuns
     }
 
-    /// The guest's display shows through, dimmed, on every boot but Recovery's.
-    private var dimmed: Bool { kind != .recovery }
+    /// The guest's display shows below the bar, on every boot but Recovery's.
+    private var overGuest: Bool { kind != .recovery }
 
     /// The dark screen asks for a dark alert; Recovery's follows the system's.
-    private var alertIsDark: Bool { dimmed || colorScheme == .dark }
+    private var alertIsDark: Bool { overGuest || colorScheme == .dark }
 
     /// The app's teal, lightened for the dark alert's buttons.
     private static let darkAlertTint = Color(red: 0.36, green: 0.82, blue: 0.78)
-
-    @ViewBuilder
-    private var backdrop: some View {
-        if dimmed {
-            Color.black.opacity(0.64).ignoresSafeArea()
-        } else {
-            Color(.systemGroupedBackground).ignoresSafeArea()
-        }
-    }
 
     /// The steps, with the first saying what the disk write is doing while
     /// one is under way.
@@ -188,6 +189,177 @@ struct BootView: View {
 
     // MARK: Parts
 
+    /// The bar over the guest's display, and what is open under it.
+    private func topBar(guest: Guest, steps: [Step], current: Int, frozen: Bool) -> some View {
+        GeometryReader { proxy in
+            BootBarLayout(limit: Self.barLimit(in: proxy.size.height, asking: asksOfJit)) {
+                ScrollView {
+                    barHead(steps: steps, current: current, frozen: frozen)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                if showsPanels {
+                    ScrollView {
+                        panels(guest: guest, steps: steps, current: current, full: model.bootDetailsOpen)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 12)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+            }
+            // Nearly opaque: the words are read over whatever Android draws.
+            .background(Color(.secondarySystemGroupedBackground).opacity(0.94))
+            .clipShape(.rect(cornerRadius: 26, style: .continuous))
+            .frame(maxWidth: 640)
+            .padding(.horizontal, 10)
+            .padding(.top, 6)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+        }
+    }
+
+    /// The most the bar takes of a screen `height` points tall: less than
+    /// half, so that the middle of Android's screen, where its animation is,
+    /// stays in sight; more of a low one, where less would show nothing, and
+    /// while the start waits for an answer: its buttons are to be seen, and
+    /// Android draws nothing before it.
+    static func barLimit(in height: CGFloat, asking: Bool = false) -> CGFloat {
+        asking ? height * 0.75 : max(height * 0.45, min(height * 0.75, 260))
+    }
+
+    /// The JIT question is up.
+    private var asksOfJit: Bool {
+        #if !NO_JIT
+        return model.jitQuestion != nil
+        #else
+        return false
+        #endif
+    }
+
+    /// Something shows under the bar: its details, or what waits for the
+    /// person.
+    private var showsPanels: Bool {
+        model.bootDetailsOpen || startingApp != nil || asksOfJit
+    }
+
+    /// The request to open an Android app that this start is for.
+    private var startingApp: AppOpenRequest? {
+        guard let pending = model.androidApps.open.pending, pending.stage == .starting else { return nil }
+        return pending.request
+    }
+
+    private func barHead(steps: [Step], current: Int, frozen: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            statusLine(frozen: frozen)
+            progressLines(step: steps[min(max(current, 0), steps.count - 1)])
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    detailsButton
+                    shareButton
+                }
+                // Too narrow for both labels: the share symbol alone, whose
+                // name VoiceOver still reads.
+                HStack(spacing: 10) {
+                    detailsButton
+                    shareButton.labelStyle(.iconOnly)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    detailsButton
+                    shareButton
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("boot-bar")
+    }
+
+    /// The step under way, the stage Android has reached in it and what went
+    /// wrong, where the console said so; read as one.
+    private func progressLines(step: Step) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // While the disk or the JIT is prepared the step says how far it is.
+            Text(verbatim: model.preparingDisk || model.preparingJit ? "\(step.title) \u{00B7} \(step.detail)" : step.title)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+            if let standing, standing.stage > .nothing {
+                Text(FirmwareWords.stage(standing.stage))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            if let fault = standing?.fault {
+                Text(FirmwareWords.fault(fault))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.orange)
+            }
+            if model.slowStart.showing, !model.bootDetailsOpen {
+                Text(Self.slowTitle(longByNature: model.slowStart.longByNature))
+                    .font(.subheadline)
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("boot-progress")
+    }
+
+    private var detailsButton: some View {
+        let open = model.bootDetailsOpen
+        return Button {
+            withAnimation(.snappy) { model.bootDetailsOpen = !open }
+        } label: {
+            HStack(spacing: 6) {
+                Text(open ? "Hide details" : "Show details")
+                Image(systemName: open ? "chevron.up" : "chevron.down")
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(minHeight: Self.slowButtonLabelHeight)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+        .accessibilityHint("Shows the steps of the start and, when it takes long, Stop.")
+        .accessibilityIdentifier("boot-details")
+    }
+
+    /// The console, from its first line on: a start that hangs is often known
+    /// by it long before the notice of a slow one.
+    @ViewBuilder
+    private var shareButton: some View {
+        if standing?.hasLog == true { ShareConsoleButton() }
+    }
+
+    /// Recovery's own screen: the status line, and all the rest in a column.
+    private func recoveryScreen(guest: Guest, steps: [Step], current: Int, frozen: Bool) -> some View {
+        VStack(spacing: 0) {
+            statusLine(frozen: frozen)
+                .padding(.horizontal, 24)
+                .frame(height: 44)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+            // Centred while it fits; taller than the screen (with the notice),
+            // it scrolls from its top.
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text("Recovery")
+                            .font(.largeTitle.weight(.bold))
+                            .padding(.horizontal, 4)
+                            .accessibilityAddTraits(.isHeader)
+                        panels(guest: guest, steps: steps, current: current, full: true)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 20)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: proxy.size.height, alignment: .center)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
+    }
+
     private func statusLine(frozen: Bool) -> some View {
         HStack(spacing: 8) {
             PulsingDot()
@@ -212,23 +384,14 @@ struct BootView: View {
         }
         // What is starting and how long it has taken, read as one.
         .accessibilityElement(children: .combine)
-        .padding(.horizontal, 24)
-        .frame(height: 44)
-        .frame(maxWidth: 640)
-        .frame(maxWidth: .infinity)
     }
 
-    private func content(
-        guest: Guest, system: SystemInfo, steps: [Step], current: Int
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(kind == .recovery ? "Recovery" : "Andarium")
-                .font(.largeTitle.weight(.bold))
-                .padding(.horizontal, 4)
-                .accessibilityAddTraits(.isHeader)
-
-            if let pending = model.androidApps.open.pending, pending.stage == .starting {
-                AppOpenBootCard(request: pending.request, dimmed: dimmed)
+    /// What waits for the person and, where `full`, the notice of a slow
+    /// start, the steps and the notes.
+    private func panels(guest: Guest, steps: [Step], current: Int, full: Bool) -> some View {
+        VStack(alignment: .leading, spacing: overGuest ? 12 : 18) {
+            if let startingApp {
+                AppOpenBootCard(request: startingApp, dimmed: overGuest)
             }
 
             // The JIT question takes the slow notice's place while it shows (the
@@ -237,54 +400,60 @@ struct BootView: View {
             #if !NO_JIT
             if let question = model.jitQuestion {
                 JitQuestionPanel(
-                    question: question, dimmed: dimmed,
+                    question: question, dimmed: overGuest,
                     start: { model.answerJitQuestion(.withoutJit) }, stop: { model.stopJitQuestion() })
-            } else if model.slowStart.showing {
+            } else if full, model.slowStart.showing {
                 slowNotice(steps: steps, current: current)
             }
             #else
-            if model.slowStart.showing {
+            if full, model.slowStart.showing {
                 slowNotice(steps: steps, current: current)
             }
             #endif
 
-            VStack(spacing: 0) {
-                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                    if index > 0 { Divider().padding(.leading, 54) }
-                    stepRow(step, state: index < current ? .done : (index == current ? .active : .pending))
-                }
-            }
-            .padding(.vertical, 4)
-            .modifier(BootPanel(dimmed: dimmed, radius: 26))
-
-            if let note = Self.note(kind, from: model.bootFrom, system: system) {
-                Label {
-                    Text(note.keepingTogether)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: Self.noteSymbol(kind))
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .modifier(BootPanel(dimmed: dimmed, radius: 22))
-            }
-
-            // Last, below every sentence the boot says of itself.
-            if !model.system.isImported, NoGoogleNotice.showsOnBoot(kind, firstBootPending: model.bootStartedUnfinished) {
-                NoGoogleBootNote()
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .modifier(BootPanel(dimmed: dimmed, radius: 22))
+            if full {
+                stepsPanel(steps, current: current)
+                notes
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 20)
-        .frame(maxWidth: 520)
-        .frame(maxWidth: .infinity)
+    }
+
+    private func stepsPanel(_ steps: [Step], current: Int) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                if index > 0 { Divider().padding(.leading, 54) }
+                stepRow(step, state: index < current ? .done : (index == current ? .active : .pending))
+            }
+        }
+        .padding(.vertical, 4)
+        .modifier(BootPanel(dimmed: overGuest, radius: 26))
+    }
+
+    @ViewBuilder
+    private var notes: some View {
+        if let note = Self.note(kind, from: model.bootFrom, system: model.system) {
+            Label {
+                Text(note.keepingTogether)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: Self.noteSymbol(kind))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(BootPanel(dimmed: overGuest, radius: 22))
+        }
+
+        // Last, below every sentence the boot says of itself.
+        if !model.system.isImported, NoGoogleNotice.showsOnBoot(kind, firstBootPending: model.bootStartedUnfinished) {
+            NoGoogleBootNote()
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(BootPanel(dimmed: overGuest, radius: 22))
+        }
     }
 
     // MARK: Slow start
@@ -295,6 +464,36 @@ struct BootView: View {
         longByNature
             ? String(localized: "Starting is taking a long time")
             : String(localized: "Starting is taking longer than usual")
+    }
+
+    /// How long the start has run.
+    private var elapsedSeconds: Int {
+        model.slowStart.began != nil ? model.bootElapsedSeconds() : Int(Date().timeIntervalSince(startedAt))
+    }
+
+    /// Tells VoiceOver what is new since the last second, after what it is
+    /// saying. A question that waits for an answer, and a start that is being
+    /// stopped, are not talked over: a stage reached meanwhile is said after.
+    private func speakProgress() {
+        guard overGuest, model.frozenBootStage == nil, !model.slowStart.stopping, !model.confirmingStop else { return }
+        #if !NO_JIT
+        guard model.jitQuestion == nil else { return }
+        #endif
+        for word in announcer.words(for: standing, at: elapsedSeconds) {
+            VoiceOver.announce(Self.words(for: word), queued: true)
+        }
+    }
+
+    static func words(for word: BootAnnouncer.Word) -> String {
+        switch word {
+        case .stage(let stage): FirmwareWords.stage(stage)
+        case .fault(let fault): FirmwareWords.fault(fault)
+        case .stillStarting(let minutes):
+            String(
+                localized:
+                    "Still starting: \(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)))",
+                comment: "VoiceOver says it about every two minutes while a start shows nothing new: the time it has run, as in 4 minutes.")
+        }
     }
 
     /// Spoken at once, not after VoiceOver's own speech.
@@ -337,7 +536,8 @@ struct BootView: View {
             // How far Android came, which the console says as it goes.
             TimelineView(.periodic(from: startedAt, by: 5)) { _ in
                 if let diagnosis = model.driver?.bootDiagnosis(), diagnosis.furthest < .completed {
-                    BootDiagnosisView(diagnosis: diagnosis)
+                    // The bar has the log's button.
+                    BootDiagnosisView(diagnosis: diagnosis, sharesLog: !overGuest)
                 }
             }
             ViewThatFits(in: .horizontal) {
@@ -347,9 +547,39 @@ struct BootView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(BootPanel(dimmed: dimmed, radius: 22))
+        .modifier(BootPanel(dimmed: overGuest, radius: 22))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("boot-slow-notice")
+    }
+
+    /// Stop's question, on a view of its own and not on the button: it is
+    /// asked, and answered, whether the details with the button are open or not.
+    private var stopQuestion: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            // An alert, not a confirmation dialog: on iPhone and iPad that is a
+            // popover that shows no Cancel.
+            // UIKit refuses it while the Send feedback sheet is going, and
+            // SwiftUI does not ask again: offered until it shows, put away
+            // by its buttons.
+            .alert(
+                "Stop the virtual machine?",
+                isPresented: Binding(get: { model.confirmingStop && !stopWithdrawn }, set: { _ in })
+            ) {
+                Button("Stop", role: .destructive) { model.stopStart() }
+                Button("Cancel", role: .cancel) { model.confirmingStop = false }
+            } message: {
+                Text("To start it again, close Andarium in the App Switcher and open it again.")
+            }
+            .taskFollowingActive(id: model.confirmingStop) { active in
+                guard active else { return }
+                await PresentedAlert.offer(
+                    $stopWithdrawn, while: { model.confirmingStop }, unless: { PresentedAlert.isUp })
+            }
+            // Cancel takes the tint: the app's teal is 2.1:1 to 2.3:1 on the
+            // dark alert's glass, this one 4.1:1 to 4.7:1. After the alert,
+            // so the alert is inside it.
+            .tint(alertIsDark ? Self.darkAlertTint : Color.accentColor)
     }
 
     /// The notice has Send feedback beside Stop.
@@ -391,29 +621,6 @@ struct BootView: View {
             .controlSize(.regular)
             .disabled(model.slowStart.stopping)
             .accessibilityIdentifier("boot-stop")
-            // An alert, not a confirmation dialog: on iPhone and iPad that is a
-            // popover that shows no Cancel.
-            // UIKit refuses it while the Send feedback sheet is going, and
-            // SwiftUI does not ask again: offered until it shows, put away
-            // by its buttons.
-            .alert(
-                "Stop the virtual machine?",
-                isPresented: Binding(get: { model.confirmingStop && !stopWithdrawn }, set: { _ in })
-            ) {
-                Button("Stop", role: .destructive) { model.stopStart() }
-                Button("Cancel", role: .cancel) { model.confirmingStop = false }
-            } message: {
-                Text("To start it again, close Andarium in the App Switcher and open it again.")
-            }
-            .taskFollowingActive(id: model.confirmingStop) { active in
-                guard active else { return }
-                await PresentedAlert.offer(
-                    $stopWithdrawn, while: { model.confirmingStop }, unless: { PresentedAlert.isUp })
-            }
-            // Cancel takes the tint: the app's teal is 2.1:1 to 2.3:1 on the
-            // dark alert's glass, this one 4.1:1 to 4.7:1. After the alert,
-            // so the alert is inside it; Stop's own red is inside it too.
-            .tint(alertIsDark ? Self.darkAlertTint : Color.accentColor)
             #if FEEDBACK_MAIL
             if model.feedbackAddress != nil {
                 Button {
@@ -613,9 +820,48 @@ struct EqualWidthRow: Layout {
     }
 }
 
-/// The boot screen's panels: a flat translucent fill over the dimmed
-/// display, which needs no backdrop sampling, and glass over Recovery's
-/// opaque screen.
+/// The bar at the top of the boot screen: its head and, where something is
+/// open, what is under it, one below the other. Each is a scroll view that is
+/// as tall as its content while both fit in `limit`; what is open gets the
+/// room the head leaves, and scrolls. With the largest text the head scrolls
+/// too, and what is open keeps enough to be read.
+struct BootBarLayout: Layout {
+    let limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // Asked for no height in particular, a scroll view is as tall as its content.
+        let ideals = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) }
+        return CGSize(
+            width: proposal.width ?? ideals.map(\.width).max() ?? 0,
+            height: BootBarHeights.of(ideals.map(\.height), limit: limit).reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let ideals = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height }
+        var y = bounds.minY
+        for (subview, height) in zip(subviews, BootBarHeights.of(ideals, limit: limit)) {
+            subview.place(
+                at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
+            y += height
+        }
+    }
+}
+
+nonisolated enum BootBarHeights {
+    /// What is open is never lower than this, unless its content is.
+    static let leastOpen: CGFloat = 120
+
+    /// The heights of the head and of what is open, by their contents' own.
+    static func of(_ ideals: [CGFloat], limit: CGFloat) -> [CGFloat] {
+        guard let first = ideals.first else { return [] }
+        let head = min(first, limit)
+        return [head] + ideals.dropFirst().map { min($0, max(limit - head, leastOpen)) }
+    }
+}
+
+/// The boot screen's panels: a flat translucent fill in the bar over the
+/// guest's display, which needs no backdrop sampling, and glass over
+/// Recovery's opaque screen.
 struct BootPanel: ViewModifier {
     let dimmed: Bool
     let radius: CGFloat

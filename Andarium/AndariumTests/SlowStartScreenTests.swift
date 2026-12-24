@@ -41,6 +41,8 @@ struct SlowStartScreenTests {
         if attached { model.driver = driver }
         let clock = Clock(t0)
         model.clock = { clock.now }
+        // The notice and its buttons are in the bar's details.
+        model.bootDetailsOpen = true
         return Fixture(model: model, driver: driver, clock: clock)
     }
 

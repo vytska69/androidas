@@ -54,6 +54,7 @@ struct SlowStartCaptureTests {
         model.launchApplied = true
         model.driver = StubDriver(plan: .normal)
         model.phase = .booting(.normal)
+        model.bootDetailsOpen = true
         model.frozenBootStage = 3
         model.frozenElapsed = 197
         model.slowStart.begin(at: model.clock() - 197)

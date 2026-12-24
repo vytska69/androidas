@@ -4,8 +4,8 @@ import AndariumCore
 import SwiftUI
 
 /// The guest's display, kept under the boot and the run so it is one view
-/// from the first frame to the last. The runtime draws into it; the boot
-/// screen covers it until the guest has something to show.
+/// from the first frame to the last. The runtime draws into it, in sight
+/// below the boot screen's bar from the start.
 struct GuestLayer: View {
     @Environment(AppModel.self) private var model
     /// Whether the window scene fills the screen. Until the view is in a
@@ -89,8 +89,8 @@ struct GuestLayer: View {
         return display
     }
 
-    /// Android's screen for VoiceOver while the session shows it; the boot
-    /// screen covers it before. Touches go straight through while Android's
+    /// Android's screen for VoiceOver while the session shows it; while
+    /// Android starts the boot screen's bar speaks. Touches go straight through while Android's
     /// screen reader is on, which then speaks instead of VoiceOver.
     private var accessibility: GuestDisplayAccessibility? { Self.accessibility(of: model) }
 

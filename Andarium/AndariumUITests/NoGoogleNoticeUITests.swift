@@ -49,7 +49,13 @@ final class NoGoogleNoticeUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 600), "the virtual machine was not created")
         start.tap()
 
-        // The first start's boot screen: its own note, and below it the panel.
+        // The first start's boot screen is a bar over Android's screen; its own
+        // note, and below it the panel, are in the details, which begin closed.
+        let details = app.buttons["boot-details"]
+        XCTAssertTrue(details.waitForExistence(timeout: 120), "the boot screen has no Show details")
+        XCTAssertEqual(details.value as? String, "Collapsed")
+        XCTAssertFalse(labelled("No Google apps", in: app).exists, "the details are open")
+        details.tap()
         let panel = labelled("No Google apps", in: app)
         XCTAssertTrue(panel.waitForExistence(timeout: 120), "the first start has no panel")
         XCTAssertTrue(panel.label.contains(reason), "the panel says \(panel.label)")

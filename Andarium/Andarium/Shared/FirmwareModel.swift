@@ -359,6 +359,7 @@ final class FirmwareModel {
             try await app.eraseForNewSystem(withoutRuntime: eraseWithoutRuntime)
         } else {
             try InstanceFiles(directory: target.system.directory).removeAll()
+            StartLogKeeper(records: target.system.directory).removeAll()
             let settings = GuestLocations(directory: target.system.directory).settings
             if FileManager.default.fileExists(atPath: settings.path) { try FileManager.default.removeItem(at: settings) }
         }

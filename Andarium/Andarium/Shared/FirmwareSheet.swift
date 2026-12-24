@@ -398,11 +398,60 @@ struct SystemFirmwareCard: View {
     }
 }
 
+/// Shares the console of the last start and of the one before it, kept since
+/// they ran (`StartLogKeeper`).
+struct ShareLastStartLogButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button {
+            model.shareLastStartLog()
+        } label: {
+            Label("Share the last start\u{2019}s log", systemImage: "square.and.arrow.up")
+                .frame(minHeight: 30)
+        }
+        .accessibilityHint("Shares what the kernel and Android wrote during the last start and the one before it, as a text file.")
+        .accessibilityIdentifier("share-last-start-log")
+    }
+}
+
+/// Home's row for the log of the last start, where there is one: a start that
+/// ended Andarium with it left no other screen to share it from.
+struct StartLogCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.startLogKept {
+            ShareLastStartLogButton()
+                .labelStyle(StartLogRowStyle())
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
+        }
+    }
+}
+
+/// The button's label as a row like the one for the system above it.
+private struct StartLogRowStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            IconTile(symbol: "square.and.arrow.up")
+                .accessibilityHidden(true)
+            configuration.title
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 54)
+        .contentShape(Rectangle())
+    }
+}
+
 /// What is known of a boot that does not come to its end: the last stage, the
 /// reason where the console gave one, and the console to share.
 struct BootDiagnosisView: View {
     @Environment(AppModel.self) private var model
     let diagnosis: BootDiagnosis
+    /// The log's button is here; the boot screen's bar has one of its own.
+    var sharesLog = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -410,17 +459,24 @@ struct BootDiagnosisView: View {
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("boot-last-stage")
-            if diagnosis.hasLog {
-                Button {
-                    model.shareConsoleLog()
-                } label: {
-                    Label("Share console log", systemImage: "square.and.arrow.up")
-                        .frame(minHeight: 30)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityHint("Shares what the kernel and Android wrote during this start, as a text file.")
-                .accessibilityIdentifier("boot-share-console")
-            }
+            if sharesLog, diagnosis.hasLog { ShareConsoleButton() }
         }
+    }
+}
+
+/// Shares the console of the start under way, or of the one that just ended.
+struct ShareConsoleButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button {
+            model.shareConsoleLog()
+        } label: {
+            Label("Share console log", systemImage: "square.and.arrow.up")
+                .frame(minHeight: 30)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityHint("Shares what the kernel and Android wrote during this start, as a text file.")
+        .accessibilityIdentifier("boot-share-console")
     }
 }
