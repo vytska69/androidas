@@ -29,6 +29,11 @@ final class PropertyTests: XCTestCase {
             "persist.sys.fuse.bpf.override=true\npersist.sys.fuse.passthrough.enable=true\nro.fuse.bpf.enabled=true\n",
             "#ersist.sys.fuse.bpf.override=true\npersist.sys.fuse.passthrough.enable=true\n#o.fuse.bpf.enabled=true\n",
             ["persist.sys.fuse.bpf.override", "ro.fuse.bpf.enabled"])
+        // As a Pixel's product partition has them.
+        check(
+            "persist.radio.multisim.config=dsds\npersist.radio.reboot_on_modem_change=false\n",
+            "#ersist.radio.multisim.config=dsds\npersist.radio.reboot_on_modem_change=false\n",
+            ["persist.radio.multisim.config"])
         for text in [
             "", "#ro.bpf.kver_override=1\n", "ro.bpf.kver_overrides=1\n", "x=ro.bpf.kver_override=1\n",
             "ro.bpf.kver_override\n", "ro.build.fingerprint=a/b/c:17/ID/1:user/release-keys\n",

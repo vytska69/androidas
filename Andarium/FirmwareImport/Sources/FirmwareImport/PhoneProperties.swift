@@ -34,6 +34,14 @@ enum PhoneProperties {
         // Without the properties both ask the kernel.
         // vold: Utils.cpp, model/EmulatedVolume.cpp; MediaProvider: jni/FuseDaemon.cpp.
         "persist.sys.fuse.bpf.override", "ro.fuse.bpf.enabled",
+        // How many SIM cards the phone works with at once. With two the phone
+        // process asks the radio, which is not here, for the data connection again
+        // without a pause; with one it never asks. The support pack takes the
+        // telephony features away, and then the phone process has no phones, but
+        // a system can be built with features that cannot be taken away.
+        // frameworks/opt/telephony: data/PhoneSwitcher.java; Telephony:
+        // PhoneGlobals.java; frameworks/base: SystemConfig.java, RoSystemFeatures.
+        "persist.radio.multisim.config",
     ]
 
     /// The room a partition keeps behind its image for changed copies of files.

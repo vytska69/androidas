@@ -148,7 +148,11 @@ system disk is made for imported firmware (Android 17 or later).
 - `odm.img` leaves out the SELinux policy precompiled for the release's own
   system (init compiles the imported system's at boot) and adds the files of
   [`support-pack/`](support-pack): the host's adb key for a stock adbd, the
-  wake lock of a connected host, and Xiaomi's overlays of `mi_ext`. Its
+  wake lock of a connected host, Xiaomi's overlays of `mi_ext`, and
+  [`imported_hardware.xml`](support-pack/imported_hardware.xml), which takes a
+  phone's telephony features away: there is no radio, and a phone process that
+  looks for one never rests. Its properties keep Android from restarting because
+  a maker's application crashes for want of the maker's HAL. Its
   `build.prop` ends with the properties of a 64-bit vendor side behind the mark
   `#only-64-bit`, which the import takes away for a system without 32-bit
   support.
@@ -159,8 +163,11 @@ system disk is made for imported firmware (Android 17 or later).
   such a system starts with VoiceOver on
   (`androidboot.kernarium.screen_reader=1`),
   [`screen-reader.sh`](support-pack/screen-reader.sh) turns TalkBack on for the
-  foreground user as soon as Android has booted, without adb; afterwards the
-  person's own choice stands.
+  foreground user as soon as Android has booted, without adb. It writes again
+  while Android drops it, until TalkBack has run for a minute and the user is
+  unlocked, and gives up after about 15 minutes until the next start; its steps
+  are in logcat under `andarium_reader`. Afterwards the person's own choice
+  stands.
 
 An imported system must have `system/etc/selinux/mapping/202604.cil` and
 `system/etc/selinux/plat_sepolicy_genfs_202604.cil` (the vendor's API level);

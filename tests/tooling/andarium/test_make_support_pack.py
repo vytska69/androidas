@@ -26,11 +26,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 SCRIPT = REPOSITORY / "Andarium/scripts/make-support-pack.py"
 SOURCES = REPOSITORY / "Andarium/support-pack"
 RELEASE_FSTAB = REPOSITORY / "android/lineage-24/overlay/config/fstab.uml"
+RELEASE_FEATURES = REPOSITORY / "android/lineage-24/overlay/config/kernarium_core_hardware.xml"
 sys.path.insert(0, str(REPOSITORY / "Andarium/scripts"))
 sys.path.insert(0, str(REPOSITORY / "android/lineage-24/tools"))
 import android_image  # noqa: E402
@@ -332,11 +334,15 @@ class PackTests(unittest.TestCase):
         for path in changed:
             self.assertEqual(nodes[path].mode, before[path].mode)
             self.assertEqual(nodes[path].xattrs, before[path].xattrs)
-        script = nodes["etc/init/init.imported.rc"]
-        self.assertEqual(script.data, (SOURCES / "init.imported.rc").read_bytes())
-        self.assertEqual((script.mode, script.uid, script.gid), (FILE, 0, 0))
-        self.assertEqual(script.xattrs, {LABEL: CONFIGS})
-        self.assertEqual(nodes["etc/init"].xattrs, {LABEL: CONFIGS})
+        for path, source in {
+            "etc/init/init.imported.rc": "init.imported.rc",
+            "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
+        }.items():
+            added = nodes[path]
+            self.assertEqual(added.data, (SOURCES / source).read_bytes())
+            self.assertEqual((added.mode, added.uid, added.gid), (FILE, 0, 0))
+            self.assertEqual(added.xattrs, {LABEL: CONFIGS})
+            self.assertEqual(nodes[str(Path(path).parent)].xattrs, {LABEL: CONFIGS})
         self.assertIn(
             (SOURCES / "odm_sepolicy.cil").read_bytes(), nodes["etc/selinux/odm_sepolicy.cil"].data
         )
@@ -344,6 +350,56 @@ class PackTests(unittest.TestCase):
         self.assertTrue(properties.startswith("ro.product.odm.brand=x\n"))
         for name, value in packer.ODM_PROPERTIES.items():
             self.assertIn(f"\n{name}={value}\n", properties)
+
+    def test_no_feature_of_telephony_is_left_to_an_imported_system(self) -> None:
+        root = ElementTree.parse(SOURCES / "imported_hardware.xml").getroot()
+        # SystemConfig reads no other root, and "unavailable-feature" from odm.
+        self.assertEqual(root.tag, "permissions")
+        self.assertEqual({element.tag for element in root}, {"unavailable-feature"})
+        names = {element.get("name") for element in root}
+        # The feature itself starts the phone process, the other three its phones.
+        for part in ("", ".calling", ".messaging", ".data"):
+            self.assertIn(f"android.hardware.telephony{part}", names)
+        vendor = ElementTree.parse(RELEASE_FEATURES).getroot()
+        declared = {element.get("name") for element in vendor.iter("feature")}
+        declared = {name for name in declared if name.startswith("android.hardware.telephony")}
+        self.assertTrue(declared)
+        self.assertLessEqual(declared, names)
+        self.assertLessEqual(
+            {name.rpartition("telephony")[0] for name in names}, {"android.hardware."}
+        )
+
+    @unittest.skipUnless(shutil.which("secilc"), "no secilc here")
+    def test_the_policy_compiles_with_and_without_the_optional_type(self) -> None:
+        rules = (SOURCES / "odm_sepolicy.cil").read_text()
+        types = sorted(set(re.findall(r"\w+_202604", rules)))
+        platform = """
+            (handleunknown allow) (mls true) (policycap open_perms)
+            (sensitivity s0) (sensitivityorder (s0)) (category c0) (categoryorder (c0))
+            (sensitivitycategory s0 (c0)) (user u) (role r) (role object_r) (userrole u r)
+            (userrole u object_r) (level low (s0)) (levelrange range (low low))
+            (userlevel u low) (userrange u range) (type kernel) (roletype r kernel)
+            (sid kernel) (sidorder (kernel)) (sidcontext kernel (u r kernel range))
+            (class dir (search getattr write add_name mounton))
+            (class file (create open write getattr setattr))
+            (class property_service (set))
+            (classorder (dir file property_service))
+        """
+        platform += "".join(f"(type {name})(roletype object_r {name})\n" for name in types)
+        own = "device_config_configuration_prop"
+        for declaration in ("", f"(type {own})(roletype object_r {own})\n"):
+            with tempfile.TemporaryDirectory() as folder:
+                source, output = Path(folder, "all.cil"), Path(folder, "policy")
+                source.write_text(platform + declaration + rules)
+                command = ["secilc", "-m", "-M", "true", "-N", "-c", "30", "-o", str(output)]
+                result = subprocess.run(
+                    [*command, "-f", "/dev/null", str(source)],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(own.encode() in output.read_bytes(), bool(declaration))
 
     def test_both_odms_hold_a_64_bit_vendor_side_as_comments(self) -> None:
         self.make()
@@ -485,24 +541,77 @@ class PackTests(unittest.TestCase):
 
 
 class ScreenReaderStartTests(unittest.TestCase):
-    """screen-reader.sh in a real shell, against stand-ins for `am` and `settings`."""
+    """screen-reader.sh in a real shell, against stand-ins for Android's commands.
+
+    `sleep` is the clock: at each round it runs $FAKE/tick, which plays Android's
+    part or the person's. `dumpsys` prints the lines of a real Android 17."""
 
     TALKBACK = "com.android.talkback/com.google.android.marvin.talkback.TalkBackService"
+    ENGINE = "com.reecedunn.espeak"
+    SERVICES = "enabled_accessibility_services"
+    MARK = "andarium_screen_reader_offered"
+    # What AccessibilityManagerService does with an empty list of installed readers.
+    DROPS = f': >"$FAKE/store/{SERVICES}"\n'
 
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.store = self.root / "store"
         self.store.mkdir()
-        self.tool("am", 'cat "$FAKE/user"')
+        self.tool(
+            "am",
+            'case "$1" in\n'
+            'get-current-user) cat "$FAKE/user" ;;\n'
+            'get-started-user-state) cat "$FAKE/lock" ;;\n'
+            "*) exit 9 ;;\nesac",
+        )
         (self.root / "user").write_text("10\n")
+        (self.root / "lock").write_text("RUNNING_UNLOCKED\n")
+        (self.root / "installed").write_text("1")
+        (self.root / "tick").write_text("")
         self.tool(
             "settings",
             '[ "$1 $2 $4" = "--user 10 secure" ] || exit 9\n'
             '[ -e "$FAKE/fail-$3-$5" ] && exit 1\n'
             'case "$3" in\n'
             'get) cat "$FAKE/store/$5" 2>/dev/null || echo null ;;\n'
-            'put) printf "%s\\n" "$6" >"$FAKE/store/$5" ;;\n'
+            'put) printf "%s\\n" "$6" >"$FAKE/store/$5"; echo "$5" >>"$FAKE/puts" ;;\n'
             "esac\n",
+        )
+        self.tool(
+            "log", '[ "$1 $2 $3 $4" = "-p i -t andarium_reader" ] && echo "$5" >>"$FAKE/said"'
+        )
+        self.tool(
+            "pm",
+            'if [ "$1" = list ]; then [ -e "$FAKE/fail-list" ] && exit 1; cat "$FAKE/disabled" 2>/dev/null; exit 0; fi\n'
+            '[ "$2 $3" = "--user 10" ] || exit 9\n'
+            'echo "$1 $4" >>"$FAKE/changes"\n'
+            '[ -e "$FAKE/list-loads" ] && echo 1 >"$FAKE/installed"\nexit 0',
+        )
+        self.tool(
+            "sleep",
+            'n=$(($(cat "$FAKE/round" 2>/dev/null || echo 0) + 1)); echo $n >"$FAKE/round"\n'
+            '. "$FAKE/tick"',
+        )
+        self.tool(
+            "dumpsys",
+            '[ -e "$FAKE/no-dump" ] && exit 1\n'
+            f'on=$(cat "$FAKE/store/{self.SERVICES}" 2>/dev/null)\n'
+            'count=$(cat "$FAKE/installed"); bound= enabled= binding= crashed=\n'
+            'case "$count:$on" in 0:*) ;; *talkback*)\n'
+            f'    enabled="{{{self.TALKBACK}}}"\n'
+            '    if [ -e "$FAKE/starting" ]; then binding=$enabled\n'
+            '    elif [ -e "$FAKE/crashed" ]; then crashed=$enabled\n'
+            '    else bound="Service[label=TalkBack, requestA11yBtn=true]"; fi ;;\nesac\n'
+            "echo 'ACCESSIBILITY MANAGER (dumpsys accessibility)'\n"
+            "for user in 0 10; do\n"
+            '[ $user = 10 ] || echo "User state["\n'
+            'echo "     attributes:{id=$user, touchExplorationEnabled=false,'
+            ' installedServiceCount=$count, magnificationModes={0=1}}"\n'
+            'if [ $user = 0 ]; then echo "     Bound services:{}"; echo "     Enabled services:{}"\n'
+            'echo "     Binding services:{}"; echo "     Crashed services:{}"; continue; fi\n'
+            'echo "     Bound services:{$bound}"; echo "     Enabled services:{$enabled}"\n'
+            'echo "     Binding services:{$binding}"; echo "     Crashed services:{$crashed}"\n'
+            'echo "     Client list info:{"; echo "[com.android.talkback/com.x]"\ndone',
         )
 
     def tool(self, name: str, text: str) -> None:
@@ -511,13 +620,19 @@ class ScreenReaderStartTests(unittest.TestCase):
         path.chmod(0o755)
 
     def run_start(self) -> int:
+        for name in ("round", "said", "changes", "puts"):
+            (self.root / name).unlink(missing_ok=True)
         return subprocess.run(
             ["/bin/sh", str(SOURCES / "screen-reader.sh")],
             check=False,
             env={"PATH": f"{self.root}:/usr/bin:/bin", "FAKE": str(self.root)},
             capture_output=True,
-            timeout=30,
+            timeout=90,
         ).returncode
+
+    def lines(self, name: str) -> list[str]:
+        path = self.root / name
+        return path.read_text().splitlines() if path.exists() else []
 
     def settings(self) -> dict[str, str]:
         return {path.name: path.read_text().strip() for path in self.store.iterdir()}
@@ -526,49 +641,151 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(
             self.settings(),
-            {
-                "tts_default_synth": "com.reecedunn.espeak",
-                "enabled_accessibility_services": self.TALKBACK,
-                "accessibility_enabled": "1",
-                "andarium_screen_reader_offered": "1",
-            },
+            {"tts_default_synth": self.ENGINE, self.SERVICES: self.TALKBACK, self.MARK: "1"},
         )
+        # Each is written once, the mark last and after a minute, and no package changes.
+        self.assertEqual(self.lines("puts"), ["tts_default_synth", self.SERVICES, self.MARK])
+        self.assertGreaterEqual(int(self.lines("round")[0]), 12)
+        self.assertEqual(self.lines("changes"), [])
+        self.assertIn("done: TalkBack stays on", self.lines("said"))
+
+    def test_what_android_drops_is_written_again(self) -> None:
+        # As in the boot of an AOSP system: the list of readers is empty until a
+        # package changes.
+        (self.root / "installed").write_text("0")
+        (self.root / "list-loads").touch()
+        (self.root / "tick").write_text(f"[ $n = 2 ] && {self.DROPS}")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("puts").count(self.SERVICES), 2)
+        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.settings()[self.SERVICES], self.TALKBACK)
+        self.assertEqual(self.settings()[self.MARK], "1")
+
+    def test_what_android_drops_for_ever_leaves_the_mark_out(self) -> None:
+        (self.root / "installed").write_text("0")
+        (self.root / "tick").write_text(self.DROPS)
+        self.assertEqual(self.run_start(), 1)
+        self.assertEqual(int(self.lines("round")[0]), 180)
+        self.assertNotIn(self.MARK, self.settings())
+        self.assertEqual(
+            self.lines("changes")[:2], [f"enable {self.ENGINE}", f"default-state {self.ENGINE}"]
+        )
+        self.assertTrue(self.lines("said")[-1].startswith("gave up"))
+        # The next start tries again.
+        (self.root / "installed").write_text("1")
+        (self.root / "tick").write_text("")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings()[self.MARK], "1")
+
+    def test_talkback_that_never_runs_leaves_the_mark_out(self) -> None:
+        for state in ("starting", "crashed"):
+            with self.subTest(state):
+                (self.root / state).touch()
+                self.assertEqual(self.run_start(), 1)
+                self.assertNotIn(self.MARK, self.settings())
+                self.assertEqual(self.lines("changes"), [])
+                (self.root / state).unlink()
+
+    def test_the_mark_waits_for_the_unlocking(self) -> None:
+        (self.root / "lock").write_text("RUNNING_LOCKED\n")
+        (self.root / "tick").write_text(
+            '[ $n = 40 ] && echo RUNNING_UNLOCKED >"$FAKE/lock"\n'
+            f'[ $n = 39 ] && [ -e "$FAKE/store/{self.MARK}" ] && echo early >"$FAKE/early"\n:\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(int(self.lines("round")[0]), 40)
+        self.assertFalse((self.root / "early").exists())
+        self.assertEqual(self.settings()[self.MARK], "1")
+
+    def test_who_turns_it_off_before_the_unlocking_is_respected(self) -> None:
+        (self.root / "lock").write_text("RUNNING_LOCKED\n")
+        (self.root / "tick").write_text(f"[ $n = 20 ] && {self.DROPS}")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings()[self.SERVICES], "")
+        self.assertEqual(self.settings()[self.MARK], "1")
+
+    def test_who_turns_it_off_is_respected_where_the_mark_cannot_be_written(self) -> None:
+        (self.root / f"fail-put-{self.MARK}").touch()
+        (self.root / "tick").write_text(f"[ $n = 20 ] && {self.DROPS}")
+        self.assertEqual(self.run_start(), 1)
+        self.assertEqual(self.settings()[self.SERVICES], "")
+        self.assertEqual(self.lines("puts").count(self.SERVICES), 1)
+
+    def test_a_later_start_asks_a_busy_system_again(self) -> None:
+        self.run_start()
+        (self.root / "no-dump").touch()
+        (self.root / "installed").write_text("0")
+        (self.root / "list-loads").touch()
+        (self.root / "tick").write_text('[ $n = 2 ] && rm "$FAKE/no-dump"\n:\n')
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("said")[-1], "done: TalkBack is running")
+
+    def test_an_answer_of_another_form_is_no_obstacle(self) -> None:
+        (self.root / "no-dump").touch()
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings()[self.MARK], "1")
+        self.assertEqual(self.lines("changes"), [])
 
     def test_a_person_who_turned_it_off_finds_it_off(self) -> None:
         self.run_start()
-        (self.store / "enabled_accessibility_services").write_text("\n")
-        (self.store / "accessibility_enabled").write_text("0\n")
+        (self.store / self.SERVICES).write_text("\n")
         before = self.settings()
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.settings(), before)
+        self.assertEqual(self.lines("puts"), [])
+
+    def test_a_later_start_makes_sure_that_talkback_runs(self) -> None:
+        self.run_start()
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("round"), [])
+        (self.root / "installed").write_text("0")
+        (self.root / "list-loads").touch()
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("puts"), [])
+        # A voice that the person disabled, or may have, is not enabled for it.
+        (self.root / "installed").write_text("0")
+        (self.root / "fail-list").touch()
+        self.assertEqual(self.run_start(), 1)
+        self.assertEqual(self.lines("changes"), [])
+        (self.root / "fail-list").unlink()
+        (self.root / "installed").write_text("0")
+        (self.root / "disabled").write_text(f"package:{self.ENGINE}\n")
+        self.assertEqual(self.run_start(), 1)
+        self.assertEqual(self.lines("changes"), [])
 
     def test_other_services_and_a_chosen_voice_stay(self) -> None:
-        (self.store / "enabled_accessibility_services").write_text("com.x/.A:com.y/.B\n")
+        (self.store / self.SERVICES).write_text("com.x/.A:com.y/.B\n")
         (self.store / "tts_default_synth").write_text("com.z\n")
         self.assertEqual(self.run_start(), 0)
         settings = self.settings()
-        self.assertEqual(
-            settings["enabled_accessibility_services"], f"com.x/.A:com.y/.B:{self.TALKBACK}"
-        )
+        self.assertEqual(settings[self.SERVICES], f"com.x/.A:com.y/.B:{self.TALKBACK}")
         self.assertEqual(settings["tts_default_synth"], "com.z")
 
-    def test_what_fails_is_tried_again_at_the_next_start(self) -> None:
-        for failure in (
-            "get-tts_default_synth",
-            "get-enabled_accessibility_services",
-            "put-accessibility_enabled",
-        ):
+    def test_what_fails_is_tried_again(self) -> None:
+        for failure in (f"get-{self.SERVICES}", f"put-{self.SERVICES}", f"put-{self.MARK}"):
             with self.subTest(failure):
                 marker = self.root / f"fail-{failure}"
                 marker.touch()
                 self.assertNotEqual(self.run_start(), 0)
-                self.assertNotIn("andarium_screen_reader_offered", self.settings())
+                self.assertNotIn(self.MARK, self.settings())
                 marker.unlink()
         (self.root / "user").write_text("Error: no user\n")
         self.assertNotEqual(self.run_start(), 0)
-        (self.root / "user").write_text("10\n")
+        # In the same start, too.
+        for path in self.store.iterdir():
+            path.unlink()
+        for failure in ("get-tts_default_synth", f"put-{self.SERVICES}"):
+            (self.root / f"fail-{failure}").touch()
+        (self.root / "tick").write_text(
+            '[ $n = 3 ] && echo 10 >"$FAKE/user"\n[ $n = 6 ] && rm "$FAKE"/fail-*\n:\n'
+        )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.settings()["enabled_accessibility_services"], self.TALKBACK)
+        self.assertEqual(
+            self.settings(),
+            {"tts_default_synth": self.ENGINE, self.SERVICES: self.TALKBACK, self.MARK: "1"},
+        )
 
     def test_init_starts_the_script_where_the_host_asks_alone(self) -> None:
         text = (SOURCES / "init.screen-reader.rc").read_text()
