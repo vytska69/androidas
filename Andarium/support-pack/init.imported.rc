@@ -27,6 +27,20 @@ on property:sys.boot_completed=1 && property:ro.boot.kernarium.adb_key=*
 on post-fs-data && property:ro.miui.ui.version.code=*
     setprop persist.device_config.configuration.disable_rescue_party true
 
+# HyperOS's iorapd reads applications ahead with a driver of Xiaomi's kernel,
+# /dev/iorap_dev, and ends without it. Init would start it every five seconds for
+# ever, and each time have Android look for an update to take back. Its own script
+# starts it for a property that odm's scripts may not read, and before its class
+# starts. This is after both, as odm's scripts are read last, and what is stopped
+# stays so.
+on nonencrypted && property:ro.miui.ui.version.code=*
+    stop iorapd
+
+# HyperOS cannot be without the features of a phone; hyperos_hardware.xml has the
+# reason. imported_hardware.xml, which takes them away, is alone in this folder.
+on fs && property:ro.miui.ui.version.code=*
+    mount none /odm/etc/absent /odm/etc/sysconfig bind
+
 # The features that HyperOS cannot be without; hyperos_hardware.xml has the reason.
 # Android reads them from any folder of this name, and Xiaomi's own partitions add
 # nothing to this one.

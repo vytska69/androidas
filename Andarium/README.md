@@ -196,7 +196,10 @@ system disk is made for imported firmware (Android 17 or later).
   again. The program beside its source is made by `build.sh` with the Android NDK.
   For the same reason HyperOS, and no other system, is told of Bluetooth
   ([`hyperos_hardware.xml`](support-pack/hyperos_hardware.xml)): without the feature
-  its audio service ends the system server. The adapter it then finds stays off.
+  its audio service ends the system server. It is told of a phone without a SIM card
+  too, for its phone process ends again and again on a tablet. The adapter it then finds is off, and
+  where the host lends no Bluetooth it cannot be turned on. HyperOS's `iorapd`,
+  which needs a driver of Xiaomi's kernel, is stopped for good.
 
   Android's own log reaches the console, which is what the application keeps and
   shares, where Android does not start: [`boot-log.sh`](support-pack/boot-log.sh)

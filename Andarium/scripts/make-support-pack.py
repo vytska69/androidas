@@ -213,8 +213,8 @@ IMPORTED = {
     "etc/init/init.compile.rc": "init.compile.rc",
     "etc/init/init.imported.rc": "init.imported.rc",
     "etc/init/init.screen-reader.rc": "init.screen-reader.rc",
-    "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
     "etc/screen-reader.sh": "screen-reader.sh",
+    "etc/sysconfig/imported_hardware.xml": "imported_hardware.xml",
     f"etc/vintf/manifest/{LIGHT}.xml": f"light/{LIGHT}.xml",
 }
 # An empty directory, which init.imported.rc mounts over what an imported system

@@ -398,7 +398,7 @@ class PackTests(unittest.TestCase):
             "etc/boot-log.sh": "boot-log.sh",
             "etc/init/init.boot-log.rc": "init.boot-log.rc",
             "etc/init/init.imported.rc": "init.imported.rc",
-            "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
+            "etc/sysconfig/imported_hardware.xml": "imported_hardware.xml",
         }.items():
             added = nodes[path]
             self.assertEqual(added.data, (SOURCES / source).read_bytes())
@@ -649,6 +649,8 @@ class PackTests(unittest.TestCase):
             self.assertFalse([path for path in nodes if path.startswith("etc/absent/")])
         script = (SOURCES / "init.imported.rc").read_text()
         lines = [line.split() for line in script.splitlines() if line.startswith("    mount none")]
+        # The folder that HyperOS must not find has a test of its own.
+        lines = [line for line in lines if line[3] != "/odm/etc/sysconfig"]
         self.assertTrue(lines)
         targets = [line[3] for line in lines]
         self.assertEqual(targets, sorted(set(targets)))
@@ -754,7 +756,7 @@ class PackTests(unittest.TestCase):
                 ),
             )
 
-    def test_only_hyperos_is_told_of_bluetooth(self) -> None:
+    def test_only_hyperos_is_told_of_bluetooth_and_a_phone(self) -> None:
         self.make()
         source = (SOURCES / "hyperos_hardware.xml").read_bytes()
         for image in ("odm.img", "odm_screen_reader.img"):
@@ -773,6 +775,18 @@ class PackTests(unittest.TestCase):
             [
                 ("feature", "android.hardware.bluetooth"),
                 ("feature", "android.hardware.bluetooth_le"),
+                *(
+                    ("feature", f"android.hardware.telephony{part}")
+                    for part in (
+                        "",
+                        ".calling",
+                        ".data",
+                        ".gsm",
+                        ".messaging",
+                        ".radio.access",
+                        ".subscription",
+                    )
+                ),
             ],
         )
         script = (SOURCES / "init.imported.rc").read_text()
@@ -783,6 +797,29 @@ class PackTests(unittest.TestCase):
         )
         # The kernel takes two overlays on one directory, and this one has no other.
         self.assertEqual(script.count("mount overlay overlay /system_ext/etc/sysconfig "), 1)
+
+
+    def test_only_hyperos_stays_a_phone_and_loses_iorapd(self) -> None:
+        self.make()
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            # The whole folder is hidden, so nothing else may be in it.
+            self.assertEqual(
+                [name for name in nodes if name.startswith("etc/sysconfig/")],
+                ["etc/sysconfig/imported_hardware.xml"],
+            )
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        for command, trigger in (
+            (
+                "    mount none /odm/etc/absent /odm/etc/sysconfig bind",
+                "fs && property:ro.miui.ui.version.code=*",
+            ),
+            ("    stop iorapd", "nonencrypted && property:ro.miui.ui.version.code=*"),
+        ):
+            self.assertEqual([block[0] for block in blocks if command in block], [trigger])
+        rules = (SOURCES / "odm_sepolicy.cil").read_text()
+        self.assertIn("(allow init_202604 vendor_configs_file_202604 (dir (mounton)))", rules)
 
 
 class ScreenReaderStartTests(unittest.TestCase):

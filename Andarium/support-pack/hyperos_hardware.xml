@@ -10,8 +10,22 @@
      Android gives none to a system without this feature, and the system server
      ends (AudioServiceStubImpl.getBluetoothLowLatencyStatus). With the feature
      there is an adapter, which is off.
+     It cannot be a tablet either. Without calling, messaging and data its phone
+     process makes one phone and a list for none, and ends when it looks into that
+     list (MiuiDisplayInfoController.shouldDelayForSpecialScenario); with
+     messaging alone it ends for want of the phone's calls (MiuiDataControllerImpl
+     .onRegisterAllEvents). Android starts it again each time, for ever. With these
+     features it is a phone without a SIM card. It has one slot, as the import takes
+     the property away that would make it two (PhoneProperties.swift).
 -->
 <permissions>
     <feature name="android.hardware.bluetooth" />
     <feature name="android.hardware.bluetooth_le" />
+    <feature name="android.hardware.telephony" />
+    <feature name="android.hardware.telephony.calling" />
+    <feature name="android.hardware.telephony.data" />
+    <feature name="android.hardware.telephony.gsm" />
+    <feature name="android.hardware.telephony.messaging" />
+    <feature name="android.hardware.telephony.radio.access" />
+    <feature name="android.hardware.telephony.subscription" />
 </permissions>
