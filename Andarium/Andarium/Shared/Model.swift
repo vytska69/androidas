@@ -2517,7 +2517,8 @@ final class AppModel {
     /// Writes the console of the start under way beside the session records,
     /// with the same left out as in `shareConsoleLog`, so that it can be
     /// shared after Andarium was closed or ended with the guest. Called as the
-    /// start reaches a stage or a fault, every 15 seconds and at its end;
+    /// start reaches a stage or a fault, every 15 seconds, as Andarium leaves
+    /// the foreground or memory runs short, and at its end;
     /// nothing is written of a run after its start.
     func keepStartLog() {
         guard case .booting = phase, let startLogs, let diagnosis = driver?.bootDiagnosis(), diagnosis.hasLog

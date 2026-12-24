@@ -74,7 +74,8 @@ final class ConsoleSink {
         let standing = diagnosis.standing
         if standing != before {
             diagnosisMoved()
-        } else if case .kernelPanic = standing.fault, panicChunks > 0 {
+        } else if diagnosis.panicked, panicChunks > 0 {
+            // Also where the fault is the reason init gave before the panic.
             panicChunks -= 1
             diagnosisMoved()
         }
@@ -2668,6 +2669,8 @@ final class LiveRuntime: RuntimeDriver {
                 $0.active = false
                 $0.speechCheck?.cancel()
                 $0.model?.applicationActive = false
+                // The App Switcher is up: what it closes says nothing after this.
+                $0.keepStartLog()
                 $0.stylus?.release()
                 $0.motion.stop()
                 $0.updateGuestRotation()
@@ -2690,6 +2693,7 @@ final class LiveRuntime: RuntimeDriver {
             // A guest kept running behind its screen is what iOS ends first
             // when memory runs short: what it wrote is on disk before.
             (UIApplication.didReceiveMemoryWarningNotification, {
+                $0.keepStartLog()
                 $0.speechCheck?.cancel()
                 $0.speech?.memoryWarning()
                 $0.memoryWarning()
