@@ -537,6 +537,12 @@ Unconfirmed suspends, guests without a console, resident quiesces and
 kept-running guests (Picture in Picture, background jobs) never hibernate, and
 a guest's first hold state sticks across repeated quiesces.
 
+The image belongs to its process and is no saved start: the guest's kernel
+memory names host threads, descriptors, address-space generations and libc
+addresses, and the GPU contexts behind it live in the host. What a restore in
+another process would take, and why none is built, is in
+[`optimization-history.md`](optimization-history.md#android-boot-and-memory-investigations).
+
 ## Tests and structural audit
 
 Test suites and workflows live in [`testing.md`](testing.md).
