@@ -34,8 +34,11 @@ public enum GuestRotationPolicy: Equatable, Sendable {
                 fixed=$(wm fixed-to-user-rotation)
             """# + "\n" + validate + "\n" + #"""
                 umask 077
-                printf '%s\n%s\n%s\n' "$automatic" "$angle" "$fixed" > "$state.new"
-                mv "$state.new" "$state"
+                # An earlier attempt that the host gave up on may still be running:
+                # what it saved came before its change, and stays.
+                printf '%s\n%s\n%s\n' "$automatic" "$angle" "$fixed" > "$state.$$"
+                [ -f "$state" ] || mv "$state.$$" "$state"
+                rm -f "$state.$$"
             fi
             wm fixed-to-user-rotation enabled
             wm user-rotation lock 0
@@ -66,34 +69,48 @@ public enum GuestRotationPolicy: Equatable, Sendable {
 
 /// One guest command at a time, coalescing geometry changes while adb is busy.
 /// A boot or restart invalidates every completion from the previous guest.
+///
+/// A command that fails is tried again: right after a boot Android can be too
+/// busy to answer in time, and much later on a slow device. Only a policy that
+/// every attempt failed for is reported, once.
 @MainActor
 public final class GuestRotationController {
+    /// How long to wait after each attempt that failed, about four minutes in all.
+    public nonisolated static let retries: [Duration] = [5, 10, 20, 30, 60, 60, 60].map { .seconds($0) }
+
     public private(set) var applied: GuestRotationPolicy?
     private var desired = GuestRotationPolicy.guest
     private var failed: GuestRotationPolicy?
     private var epoch: UInt64 = 0
     private var task: Task<Void, Never>?
+    /// Between two attempts, when no command is in flight.
+    private var waiting = false
+    private let retries: [Duration]
     private let apply: @MainActor (GuestRotationPolicy) async throws -> Void
     private let changed: @MainActor () -> Void
-    private let failure: @MainActor (Error) -> Void
+    private let failure: @MainActor (GuestRotationPolicy, Error) -> Void
 
     public init(
+        retries: [Duration] = GuestRotationController.retries,
         apply: @escaping @MainActor (GuestRotationPolicy) async throws -> Void,
         changed: @escaping @MainActor () -> Void,
-        failure: @escaping @MainActor (Error) -> Void
+        failure: @escaping @MainActor (GuestRotationPolicy, Error) -> Void
     ) {
+        self.retries = retries
         self.apply = apply
         self.changed = changed
         self.failure = failure
     }
 
     public func update(policy: GuestRotationPolicy, ready: Bool) {
-        if policy != desired { failed = nil }
+        if policy != desired {
+            failed = nil
+            // The new policy does not wait for the old one's next attempt.
+            if waiting { invalidate() }
+        }
         desired = policy
         guard ready else {
-            epoch &+= 1
-            task?.cancel()
-            task = nil
+            invalidate()
             applied = nil
             failed = nil
             return
@@ -101,25 +118,50 @@ public final class GuestRotationController {
         guard task == nil, applied != desired, failed != desired else { return }
         let current = epoch
         task = Task { [weak self] in
-            guard let self else { return }
-            while current == epoch, applied != desired {
-                let next = desired
-                do {
-                    try await apply(next)
-                    guard !Task.isCancelled, current == epoch else { return }
-                    applied = next
-                    changed()
-                } catch {
-                    guard !Task.isCancelled, current == epoch else { return }
-                    // A shell command may have changed one setting before
-                    // failing. The next policy must reconcile that state.
-                    applied = nil
-                    failed = next
-                    failure(error)
-                    if desired == next { break }
-                }
-            }
-            if current == epoch { task = nil }
+            await self?.reconcile(epoch: current)
         }
+    }
+
+    private func invalidate() {
+        epoch &+= 1
+        task?.cancel()
+        task = nil
+        waiting = false
+    }
+
+    private func reconcile(epoch current: UInt64) async {
+        var attempts = 0
+        while current == epoch, applied != desired {
+            let next = desired
+            do {
+                try await apply(next)
+                guard !Task.isCancelled, current == epoch else { return }
+                applied = next
+                attempts = 0
+                changed()
+            } catch {
+                guard !Task.isCancelled, current == epoch else { return }
+                // A shell command may have changed one setting before
+                // failing. The next policy must reconcile that state.
+                applied = nil
+                guard desired == next else {
+                    attempts = 0
+                    continue
+                }
+                guard attempts < retries.count else {
+                    failed = next
+                    failure(next, error)
+                    if desired == next { break }
+                    attempts = 0
+                    continue
+                }
+                waiting = true
+                try? await Task.sleep(for: retries[attempts])
+                guard !Task.isCancelled, current == epoch else { return }
+                waiting = false
+                attempts += 1
+            }
+        }
+        if current == epoch { task = nil }
     }
 }

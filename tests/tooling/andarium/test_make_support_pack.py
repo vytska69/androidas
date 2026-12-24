@@ -26,11 +26,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 SCRIPT = REPOSITORY / "Andarium/scripts/make-support-pack.py"
 SOURCES = REPOSITORY / "Andarium/support-pack"
 RELEASE_FSTAB = REPOSITORY / "android/lineage-24/overlay/config/fstab.uml"
+RELEASE_FEATURES = REPOSITORY / "android/lineage-24/overlay/config/kernarium_core_hardware.xml"
 sys.path.insert(0, str(REPOSITORY / "Andarium/scripts"))
 sys.path.insert(0, str(REPOSITORY / "android/lineage-24/tools"))
 import android_image  # noqa: E402
@@ -332,11 +334,15 @@ class PackTests(unittest.TestCase):
         for path in changed:
             self.assertEqual(nodes[path].mode, before[path].mode)
             self.assertEqual(nodes[path].xattrs, before[path].xattrs)
-        script = nodes["etc/init/init.imported.rc"]
-        self.assertEqual(script.data, (SOURCES / "init.imported.rc").read_bytes())
-        self.assertEqual((script.mode, script.uid, script.gid), (FILE, 0, 0))
-        self.assertEqual(script.xattrs, {LABEL: CONFIGS})
-        self.assertEqual(nodes["etc/init"].xattrs, {LABEL: CONFIGS})
+        for path, source in {
+            "etc/init/init.imported.rc": "init.imported.rc",
+            "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
+        }.items():
+            added = nodes[path]
+            self.assertEqual(added.data, (SOURCES / source).read_bytes())
+            self.assertEqual((added.mode, added.uid, added.gid), (FILE, 0, 0))
+            self.assertEqual(added.xattrs, {LABEL: CONFIGS})
+            self.assertEqual(nodes[str(Path(path).parent)].xattrs, {LABEL: CONFIGS})
         self.assertIn(
             (SOURCES / "odm_sepolicy.cil").read_bytes(), nodes["etc/selinux/odm_sepolicy.cil"].data
         )
@@ -344,6 +350,56 @@ class PackTests(unittest.TestCase):
         self.assertTrue(properties.startswith("ro.product.odm.brand=x\n"))
         for name, value in packer.ODM_PROPERTIES.items():
             self.assertIn(f"\n{name}={value}\n", properties)
+
+    def test_no_feature_of_telephony_is_left_to_an_imported_system(self) -> None:
+        root = ElementTree.parse(SOURCES / "imported_hardware.xml").getroot()
+        # SystemConfig reads no other root, and "unavailable-feature" from odm.
+        self.assertEqual(root.tag, "permissions")
+        self.assertEqual({element.tag for element in root}, {"unavailable-feature"})
+        names = {element.get("name") for element in root}
+        # The feature itself starts the phone process, the other three its phones.
+        for part in ("", ".calling", ".messaging", ".data"):
+            self.assertIn(f"android.hardware.telephony{part}", names)
+        vendor = ElementTree.parse(RELEASE_FEATURES).getroot()
+        declared = {element.get("name") for element in vendor.iter("feature")}
+        declared = {name for name in declared if name.startswith("android.hardware.telephony")}
+        self.assertTrue(declared)
+        self.assertLessEqual(declared, names)
+        self.assertLessEqual(
+            {name.rpartition("telephony")[0] for name in names}, {"android.hardware."}
+        )
+
+    @unittest.skipUnless(shutil.which("secilc"), "no secilc here")
+    def test_the_policy_compiles_with_and_without_the_optional_type(self) -> None:
+        rules = (SOURCES / "odm_sepolicy.cil").read_text()
+        types = sorted(set(re.findall(r"\w+_202604", rules)))
+        platform = """
+            (handleunknown allow) (mls true) (policycap open_perms)
+            (sensitivity s0) (sensitivityorder (s0)) (category c0) (categoryorder (c0))
+            (sensitivitycategory s0 (c0)) (user u) (role r) (role object_r) (userrole u r)
+            (userrole u object_r) (level low (s0)) (levelrange range (low low))
+            (userlevel u low) (userrange u range) (type kernel) (roletype r kernel)
+            (sid kernel) (sidorder (kernel)) (sidcontext kernel (u r kernel range))
+            (class dir (search getattr write add_name mounton))
+            (class file (create open write getattr setattr))
+            (class property_service (set))
+            (classorder (dir file property_service))
+        """
+        platform += "".join(f"(type {name})(roletype object_r {name})\n" for name in types)
+        own = "device_config_configuration_prop"
+        for declaration in ("", f"(type {own})(roletype object_r {own})\n"):
+            with tempfile.TemporaryDirectory() as folder:
+                source, output = Path(folder, "all.cil"), Path(folder, "policy")
+                source.write_text(platform + declaration + rules)
+                command = ["secilc", "-m", "-M", "true", "-N", "-c", "30", "-o", str(output)]
+                result = subprocess.run(
+                    [*command, "-f", "/dev/null", str(source)],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(own.encode() in output.read_bytes(), bool(declaration))
 
     def test_both_odms_hold_a_64_bit_vendor_side_as_comments(self) -> None:
         self.make()

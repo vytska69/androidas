@@ -54,7 +54,7 @@ struct GuestRotationControllerTests {
         let controller = GuestRotationController(apply: { policy in
             commands.append(policy)
             if commands.count == 1 { await withCheckedContinuation { release = $0 } }
-        }, changed: {}, failure: { Issue.record("unexpected failure: \($0)") })
+        }, changed: {}, failure: { Issue.record("unexpected failure of \($0): \($1)") })
         controller.update(policy: .host, ready: false)
         #expect(commands.isEmpty)
         controller.update(policy: .host, ready: true)
@@ -74,7 +74,7 @@ struct GuestRotationControllerTests {
         let controller = GuestRotationController(apply: { _ in
             commands += 1
             if commands == 1 { await withCheckedContinuation { release = $0 } }
-        }, changed: {}, failure: { Issue.record("unexpected failure: \($0)") })
+        }, changed: {}, failure: { Issue.record("unexpected failure of \($0): \($1)") })
         controller.update(policy: .host, ready: true)
         try #require(await eventually { release != nil })
         controller.update(policy: .guest, ready: false)
@@ -90,10 +90,10 @@ struct GuestRotationControllerTests {
         enum Failure: Error { case command }
         var commands: [GuestRotationPolicy] = []
         var failures = 0
-        let controller = GuestRotationController(apply: { policy in
+        let controller = GuestRotationController(retries: [], apply: { policy in
             commands.append(policy)
             if policy == .host { throw Failure.command }
-        }, changed: {}, failure: { _ in failures += 1 })
+        }, changed: {}, failure: { _, _ in failures += 1 })
         controller.update(policy: .guest, ready: true)
         try #require(await eventually { controller.applied == .guest })
         controller.update(policy: .host, ready: true)
@@ -103,5 +103,74 @@ struct GuestRotationControllerTests {
         #expect(commands == [.guest, .host])
         controller.update(policy: .guest, ready: true)
         #expect(await eventually { commands == [.guest, .host, .guest] })
+    }
+
+    @Test func aCommandThatABusyGuestDoesNotAnswerIsTriedAgainWithoutAReport() async throws {
+        enum Failure: Error { case timedOut }
+        var commands: [GuestRotationPolicy] = []
+        let controller = GuestRotationController(
+            retries: Array(repeating: .milliseconds(5), count: 3),
+            apply: { policy in
+                commands.append(policy)
+                if commands.count < 4 { throw Failure.timedOut }
+            }, changed: {}, failure: { Issue.record("unexpected failure of \($0): \($1)") })
+        controller.update(policy: .host, ready: true)
+        #expect(await eventually { controller.applied == .host })
+        #expect(commands == [.host, .host, .host, .host])
+    }
+
+    @Test func aPolicyIsReportedOnceAfterItsLastAttempt() async throws {
+        enum Failure: Error { case command }
+        var commands = 0
+        var failures: [GuestRotationPolicy] = []
+        let controller = GuestRotationController(
+            retries: Array(repeating: .milliseconds(5), count: 2),
+            apply: { _ in
+                commands += 1
+                throw Failure.command
+            }, changed: {}, failure: { policy, _ in failures.append(policy) })
+        controller.update(policy: .guest, ready: true)
+        try #require(await eventually { !failures.isEmpty })
+        controller.update(policy: .guest, ready: true)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(commands == 3 && failures == [.guest])
+        // The next foreground, or the next boot, asks again.
+        controller.update(policy: .guest, ready: false)
+        controller.update(policy: .guest, ready: true)
+        #expect(await eventually { failures == [.guest, .guest] })
+        #expect(commands == 6)
+    }
+
+    @Test func aNewPolicyDoesNotWaitForTheOldOnesNextAttempt() async throws {
+        enum Failure: Error { case command }
+        var commands: [GuestRotationPolicy] = []
+        let controller = GuestRotationController(
+            retries: [.seconds(3600)],
+            apply: { policy in
+                commands.append(policy)
+                if policy == .host { throw Failure.command }
+            }, changed: {}, failure: { Issue.record("unexpected failure of \($0): \($1)") })
+        controller.update(policy: .host, ready: true)
+        try #require(await eventually { commands == [.host] })
+        try? await Task.sleep(for: .milliseconds(50))
+        controller.update(policy: .guest, ready: true)
+        #expect(await eventually { controller.applied == .guest })
+        #expect(commands == [.host, .guest])
+    }
+
+    @Test func aBackgroundedSessionAsksNothingMore() async throws {
+        enum Failure: Error { case command }
+        var commands = 0
+        let controller = GuestRotationController(
+            retries: [.milliseconds(50)],
+            apply: { _ in
+                commands += 1
+                throw Failure.command
+            }, changed: {}, failure: { Issue.record("unexpected failure of \($0): \($1)") })
+        controller.update(policy: .host, ready: true)
+        try #require(await eventually { commands == 1 })
+        controller.update(policy: .host, ready: false)
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(commands == 1)
     }
 }

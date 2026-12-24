@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!--
+     The telephony of an imported phone, which this machine does not have.
+
+     A phone's product partition can declare it, as a Pixel's does with the
+     feature file of its satellite messages. The phone process then makes a phone
+     for each SIM slot (packages/services/Telephony, PhoneGlobals.onCreate), and
+     with two of them it asks the missing radio for the data connection again
+     without a pause for ever (frameworks/opt/telephony, PhoneSwitcher
+     .onDdsSwitchResponse). Without the features it does nothing, as on a tablet.
+
+     Android takes an unavailable feature away after it has read the files of all
+     partitions (SystemConfig.readAllPermissions), whichever declares it. All of
+     them have to be here: with one of calling, messaging and data left, a system
+     still counts modems (TelephonyManager.getActiveModemCount). The vendor
+     partition's declaration of messaging is for the text messages of this
+     project's own release, whose receiver an imported system does not have.
+-->
+<permissions>
+    <unavailable-feature name="android.hardware.telephony" />
+    <unavailable-feature name="android.hardware.telephony.calling" />
+    <unavailable-feature name="android.hardware.telephony.carrierlock" />
+    <unavailable-feature name="android.hardware.telephony.cdma" />
+    <unavailable-feature name="android.hardware.telephony.data" />
+    <unavailable-feature name="android.hardware.telephony.euicc" />
+    <unavailable-feature name="android.hardware.telephony.euicc.mep" />
+    <unavailable-feature name="android.hardware.telephony.gsm" />
+    <unavailable-feature name="android.hardware.telephony.ims" />
+    <unavailable-feature name="android.hardware.telephony.ims.singlereg" />
+    <unavailable-feature name="android.hardware.telephony.mbms" />
+    <unavailable-feature name="android.hardware.telephony.messaging" />
+    <unavailable-feature name="android.hardware.telephony.radio.access" />
+    <unavailable-feature name="android.hardware.telephony.satellite" />
+    <unavailable-feature name="android.hardware.telephony.subscription" />
+</permissions>
