@@ -147,21 +147,25 @@ system disk is made for imported firmware (Android 17 or later).
   them; `empty.img` stands for each one the firmware lacks.
 - `odm.img` leaves out the SELinux policy precompiled for the release's own
   system (init compiles the imported system's at boot) and adds the files of
-  [`support-pack/`](support-pack): the host's adb key for a stock adbd, the
-  wake lock of a connected host, Xiaomi's overlays of `mi_ext` and `mi_product`, and
+  [`support-pack/`](support-pack): the host's adb key for a stock adbd, the wake
+  lock of a connected host, Xiaomi's overlays of `mi_ext` and `mi_product`, and
   [`imported_hardware.xml`](support-pack/imported_hardware.xml), which takes a
   phone's telephony features away: there is no radio, and a phone process that
-  looks for one never rests. Its properties keep Android from restarting because
-  a maker's application crashes for want of the maker's HAL. Its
-  `build.prop` ends with the properties of a 64-bit vendor side behind the mark
-  `#only-64-bit`, which the import takes away for a system without 32-bit
-  support.
+  looks for one never rests. Android does not check or compile applications
+  before its first screen: [`init.compile.rc`](support-pack/init.compile.rc)
+  leaves that to [`compile.sh`](support-pack/compile.sh), which does it once for
+  each version of the system, slowly, some minutes after Android and the screen
+  reader have started, and goes on at the next start; logcat has it under
+  `andarium_compile`. Its properties keep Android from restarting because a
+  maker's application crashes for want of the maker's HAL. Its `build.prop` ends
+  with the properties of a 64-bit vendor side behind the mark `#only-64-bit`,
+  which the import takes away for a system without 32-bit support.
 - `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
-  NG in `/odm/app`, their files as the release stores and signs them, and their
-  licences. The import puts it in the place of `odm.img` for a firmware that has
-  no screen reader, and a firmware that has one is left as it is. The first time
-  such a system starts with VoiceOver on
-  (`androidboot.kernarium.screen_reader=1`),
+  NG in `/odm/app`, their files as the release stores and signs them with the
+  results of ART's check of their code (`.vdex`), and their licences. The import
+  puts it in the place of `odm.img` for a firmware that has no screen reader,
+  and a firmware that has one is left as it is. The first time such a system
+  starts with VoiceOver on (`androidboot.kernarium.screen_reader=1`),
   [`screen-reader.sh`](support-pack/screen-reader.sh) turns TalkBack on for the
   foreground user as soon as Android has booted, without adb. It writes again
   while Android drops it, until TalkBack has run for a minute and the user is

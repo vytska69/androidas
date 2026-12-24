@@ -131,14 +131,22 @@ ODM_64_BIT_PROPERTIES = {
 # the package manager expects beside the application, by their place in the odm
 # image. /odm/app is one of the directories it scans in every system (AOSP
 # PackagePartitions.java), and the label is the one of the platform's own
-# file_contexts for it, which applications and the package manager may read. The
-# files precompiled for the release's own system are left out.
+# file_contexts for it, which applications and the package manager may read.
+#
+# Of the files precompiled for the release's own system the .vdex holds what the
+# check of the code found, and ART takes it by itself in another system with the
+# same applications: it compares the code's checksums, and what the check assumed
+# of other classes when it loads one (oat_file_assistant.cc, OatFileInfoBackedByVdex;
+# vdex_file.cc, ComputeClassStatus). So the reader need not wait for the check at
+# its first start. The .odex names the release's paths and is left out.
 READER = "odm_screen_reader"
 READER_SOURCE = "product"
 READER_FILES = {
     "app/TalkBack/TalkBack.apk": "app/TalkBack/TalkBack.apk",
+    "app/TalkBack/oat/arm64/TalkBack.vdex": "app/TalkBack/oat/arm64/TalkBack.vdex",
     "app/eSpeakNG/eSpeakNG.apk": "app/eSpeakNG/eSpeakNG.apk",
     "app/eSpeakNG/lib/arm64/libttsespeak.so": "lib64/libttsespeak.so",
+    "app/eSpeakNG/oat/arm64/eSpeakNG.vdex": "app/eSpeakNG/oat/arm64/eSpeakNG.vdex",
 }
 READER_LABEL = b"u:object_r:vendor_app_file:s0"
 # The licences of the release's product partition, the applications' among them.
@@ -149,6 +157,8 @@ READER_START = {
 }
 # What both odm images gain, by its place there.
 IMPORTED = {
+    "etc/compile.sh": "compile.sh",
+    "etc/init/init.compile.rc": "init.compile.rc",
     "etc/init/init.imported.rc": "init.imported.rc",
     "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
 }
