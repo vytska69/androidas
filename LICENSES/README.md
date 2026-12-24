@@ -39,7 +39,8 @@ These keep the licence they came with, under their own notices:
   `third_party`, which their regenerators export as Apache-2.0, stay
   Apache-2.0; everything else is GPL-2.0-or-later.
 - `Andarium/FirmwareImport/Sources/CFirmware/third_party/`: the decoders of XZ
-  Embedded (0BSD), Brotli (MIT) and Zstandard (BSD-3-Clause), each with its own
+  Embedded (0BSD), Brotli (MIT) and Zstandard (BSD-3-Clause), and libsepol
+  (LGPL-2.1-or-later) with its CIL compiler (BSD-2-Clause), each with its own
   licence file.
 - `tests/unit/x86_64/corpus/LICENSE.*`: the notice of the third-party material
   beside it.

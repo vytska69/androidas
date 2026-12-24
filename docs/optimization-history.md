@@ -330,6 +330,7 @@ work, and several image workloads were dominated by pair-vector transfers.
 | Apple asymmetric CPU topology | Rejected and reverted. Public topology/QoS hints could steer carriers but reduced useful Android capacity on the target device. |
 | Physical-device boot profiling | Measured. After RAM changes, the remaining gap is dominated by host execution and scheduling service for the full gadget/MMU working set. |
 | Expedited RCU grace periods until boot completes | Accepted. Mainline ends the boot-time expedite when init starts, where the Android common kernel kept it for 20 s; expediting through `sys.boot_completed` reached boot completion about 2.7 s earlier. Normal grace periods return after boot. |
+| Compile an imported system's SELinux policy at import | Accepted. Init found no precompiled policy for the pair of a foreign system and this vendor side, so every start ran `secilc` under the guest's engine. Android's own compiler in the importer gives the same bytes, and init's hash check still decides. |
 | Batch sparse UBD discard | Accepted in both maintained kernel lines. A 512 MiB raw discard collapsed from 16,384 requests to four, an order of magnitude lower wall time on macOS and the iPad while reclaiming the same allocation. |
 | Engine metadata in domain heaps and thread scratch | Accepted. A restarted guest left the MMU's indexes in the default malloc zone, which keeps emptied chunks and flips their pages in the footprint; they now live in per-domain heaps released whole. A footprint that flips cannot be bounded from the zone's side: the owner owns the lifetime. |
 | Gadget program caches and record tables in domain heaps | Accepted, because the Geekbench gate found it neutral or faster. Slabs come from a heap per executor; address spaces share one record-table heap that goes back with the last lease, the lease count and release in one critical section. |
@@ -1074,6 +1075,7 @@ Shrank AArch32/T32 gadget stream words by about a fifth while keeping Geekbench 
 | AOT33 | Run an entry into rewritten code for 16384 instructions in JIT mode too, as the gadget executor does (AOT25), one constant of the entry loop for both engines; the JIT's own was 4096 | Not merged; built and exact, with the budget pinned in the differential and tooling tests. A phone A/B at six vCPUs with the accepted release and its AOT artifact showed no gain it could resolve, so a longer series, which delays an interrupt, a signal, the quiesce of a mapping change and another vCPU's exclusive operation fourfold, was not worth its cost. A budget gain measured under the gadget engine did not show under the JIT: measure an entry budget per engine on the device. |
 | AOT34 | Inline SHA-512 instructions to eliminate engine round trips in Android's crypto loops | Kept after the SHA-512 differential row passed on both engines. The new magic lets older runtimes refuse a blob with a new native feature requirement. Reading the accepted format preserves default builds. |
 | AOT35 | Discover unsized assembly entries to reduce engine round trips in software decode | Kept after differential execution on both engines and matching decoded output. Follow known control flow through text gaps, since symbols and executable mappings alone do not distinguish instructions from inline data and padding. |
+| AOT36 | Accept the release's translated code library by library in an imported system, wherever a library's code pages are the release's | Measured, not built. No library of an imported HyperOS had the release's code, and of the LineageOS builds for phones only the ART module's libc++ did; what else matches is the project's own vendor side, which is nearly all Mesa. A device's architecture variant and a daily build's compiler change every hot library, and an ext4 module has no page the kernel reports as immutable. |
 
 ## Shared gadget space retirement
 
@@ -1102,3 +1104,17 @@ Cache single-slot direct verdicts by mapping epoch and reuse the native space
 on each thread to avoid shared lock contention. Accepted, with larger copy and
 signal gains on the phone than on the Mac. Cache only locally owned direct
 slots so that one writer guard can invalidate verdicts before slot changes.
+
+## Time until TalkBack speaks in an imported Android
+
+Seven first starts in the iOS Simulator, by their logs (measured, from the end of
+the boot animation): the setting is written after 28 to 84 s, TalkBack's process
+starts after 29 to 129 s, its first words are ready after 173 to 252 s and are
+lost each time, and the first speech is made after 191 to 418 s.
+
+| Attempt | Disposition and lesson |
+| --- | --- |
+| Write the accessibility setting between Android's settings provider and its accessibility service, instead of after the boot | Built and tested against stand-ins, not yet in a boot. From the end of the provider's installation the gap was 7 to 16 s (measured, seven starts); the script needs about four commands in it, and without it waits for the list of readers instead. A setting that precedes the service is not dropped by its race, for the service removes only what it has read; one written into an empty list of readers is, which took one more round in two of seven starts. |
+| Start the added voice before TalkBack asks for it | Built, not yet in a boot. The voice starts and unpacks its data in 26 to 67 s after the request, and Android's 30 s limit ran out in five of seven starts. TalkBack then connects anew, and a phrase during that ends the new connection as well: 15 to 189 s passed between the first lost words and the first speech. |
+| Carry TalkBack's machine code for the release | Not possible. ART takes it only with the same boot class path, and the release has TalkBack at the `verify` filter anyway; the `.vdex` in the pack already spares the check of the code (47 to 87 s without it). |
+| Compile the reader and its voice before all other packages | Built, not yet in a boot. For later starts; by the profile of the first session, which also gives ART the classes of the start. |

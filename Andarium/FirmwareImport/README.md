@@ -7,7 +7,7 @@ machine boots: the firmware's `system`, `system_ext`, `product` and the brand's
 own partitions (`mi_ext`, `mi_product`, `my_*`, `prism`, `optics`), joined on
 one read-only disk with the vendor side of the application's support pack. A complete release
 of this project is taken over unchanged. It depends on Foundation, zlib, bzip2
-and the decoders carried in
+and the libraries carried in
 [`third_party`](Sources/CFirmware/third_party/README.md), and it builds on iOS,
 macOS and Linux.
 
@@ -52,6 +52,15 @@ complete. Both block and are cancelled through a closure.
   compressed. Too little space for the image leaves the pack's empty one, as does a
   system without compressed modules or a pack without the partition. The manifest
   says which under `modules`, and `bytesNeeded` counts the image.
+- The SELinux policy of the imported system and the pack's vendor side is
+  compiled at import (`PrecompiledPolicy`) with Android's own compiler, and goes
+  into the empty files that the pack's odm images have for it. It is byte for byte
+  what init's `secilc` makes of the same files, and init checks its hashes against
+  the system's. The files stay empty, and every start compiles the policy, for
+  an Android version other than the pack's, for a system that has `system_ext` or
+  `product` as folders, and for a policy the compiler refuses. The manifest has
+  the outcome under `policy_precompiled`. A change of the CIL files that init
+  gives `secilc`, of its options or of `SEPOLICY_VERSION` must be made here too.
 - An incremental or encrypted package is refused. A system that may not boot is
   imported with a warning.
 - The package has no words for people: the application words its errors and

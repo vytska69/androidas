@@ -11,7 +11,8 @@ accepted release:
   recovery.img   the release's, unchanged;
   vendor.img     the release's, unchanged;
   odm.img        the release's with the files of Andarium/support-pack/ added and
-                 the precompiled SELinux policy of the release's system left out;
+                 the precompiled SELinux policy of the release's system emptied,
+                 for the import to fill with the one of the system it takes;
   odm_screen_reader.img  the same with the release's TalkBack and eSpeak NG in
                  /odm/app, for a firmware that has no screen reader; it takes
                  the place of odm;
@@ -195,7 +196,23 @@ IMPORTED = {
     "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
     "etc/screen-reader.sh": "screen-reader.sh",
 }
+# An empty directory, which init.imported.rc mounts over what an imported system
+# must not find. Every domain may read one with the label of odm's etc.
+ABSENT = "etc/absent"
+# The overlay that takes the wait for the wallpaper out of the start, by its place
+# in both odm images. Its sources and the way it is made are beside it. The label
+# is the platform's for /odm/overlay, which the zygote and the system server read.
+OVERLAY = "overlay/AndariumBootOverlay.apk"
+OVERLAY_SOURCE = "boot-overlay/AndariumBootOverlay.apk"
+OVERLAY_LABEL = b"u:object_r:vendor_overlay_file:s0"
 PRECOMPILED = "etc/selinux/precompiled_sepolicy"
+PRECOMPILED_FILES = (
+    PRECOMPILED,
+    *(
+        f"{PRECOMPILED}.{part}_sepolicy_and_mapping.sha256"
+        for part in ("plat", "system_ext", "product")
+    ),
+)
 
 
 class PackError(Exception):
@@ -345,7 +362,10 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
     nodes = small_erofs.read(image)
     # The policy compiled for the release's own system matches no other, and init
     # would load it, without the rules added here, for a system with the same hashes.
-    nodes = {path: node for path, node in nodes.items() if not path.startswith(PRECOMPILED)}
+    # Empty hashes match no system, so init compiles the policy unless the import has
+    # filled the files (PrecompiledPolicy.swift).
+    if missing := sorted(set(PRECOMPILED_FILES) - nodes.keys()):
+        raise PackError(f"the release's odm has no {missing[0]}")
     policy, properties = "etc/selinux/odm_sepolicy.cil", "etc/build.prop"
     for path in ("etc", policy, properties):
         if path not in nodes:
@@ -361,6 +381,11 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
         node = nodes[path]
         return file_like(path, node.mode, (node.data or b"").rstrip(b"\n") + b"\n" + more)
 
+    for path in PRECOMPILED_FILES:
+        node = nodes[path]
+        nodes[path] = small_erofs.Node(
+            node.mode, node.uid, node.gid, node.mtime, dict(node.xattrs), b""
+        )
     values = "".join(f"{name}={value}\n" for name, value in sorted(ODM_PROPERTIES.items()))
     values += "".join(
         f"{ODM_64_BIT_MARK}{name}={value}\n" for name, value in ODM_64_BIT_PROPERTIES.items()
@@ -368,7 +393,7 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
     for name in ODM_PROPERTIES:
         if re.search(rf"^{re.escape(name)}=".encode(), nodes[properties].data, re.MULTILINE):
             raise PackError(f"the release's odm sets {name} itself")
-    if taken := sorted(nodes.keys() & IMPORTED.keys()):
+    if taken := sorted(nodes.keys() & {*IMPORTED, ABSENT, OVERLAY}):
         raise PackError(f"the release's odm has a {taken[0]}")
     nodes[policy] = grown(policy, (SOURCES / "odm_sepolicy.cil").read_bytes())
     nodes[properties] = grown(
@@ -377,6 +402,13 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
     for path, source in IMPORTED.items():
         nodes.setdefault(str(Path(path).parent), file_like("etc", stat.S_IFDIR | 0o755, None))
         nodes[path] = file_like("etc", stat.S_IFREG | 0o644, (SOURCES / source).read_bytes())
+    nodes[ABSENT] = file_like("etc", stat.S_IFDIR | 0o755, None)
+    labelled = {"security.selinux": OVERLAY_LABEL}
+    for path, mode, data in (
+        (str(Path(OVERLAY).parent), stat.S_IFDIR | 0o755, None),
+        (OVERLAY, stat.S_IFREG | 0o644, (SOURCES / OVERLAY_SOURCE).read_bytes()),
+    ):
+        nodes.setdefault(path, replace(file_like("etc", mode, data), xattrs=labelled))
     if reader is not None:
         path = READER_NOTICE[0]
         reader[path] = replace(reader[path], xattrs=dict(nodes["etc"].xattrs))

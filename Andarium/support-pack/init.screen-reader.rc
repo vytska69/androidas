@@ -16,5 +16,11 @@ service andarium_screen_reader /system/bin/sh /odm/etc/screen-reader.sh
     oneshot
     disabled
 
+# With the zygote, for the setting has to be there before Android's accessibility
+# service; and at the end of the start once more, which does nothing while the
+# script runs and else looks whether TalkBack still does.
+on property:init.svc.zygote=running && property:ro.boot.kernarium.screen_reader=1
+    start andarium_screen_reader
+
 on property:sys.boot_completed=1 && property:ro.boot.kernarium.screen_reader=1
     start andarium_screen_reader

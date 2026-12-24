@@ -5,8 +5,8 @@ import PackageDescription
 
 // Turns a firmware file into the system folder a virtual machine boots. No
 // UIKit and no Andarium module: `swift test` runs it on macOS and on Linux.
-// zlib and bzip2 are the system's; the other decompressors are carried under
-// Sources/CFirmware/third_party.
+// zlib and bzip2 are the system's; the other decompressors and the compiler of
+// SELinux policies are carried under Sources/CFirmware/third_party.
 let package = Package(
     name: "FirmwareImport",
     platforms: [.macOS("15.0"), .iOS("26.0")],
@@ -19,11 +19,14 @@ let package = Package(
             exclude: [
                 "third_party/README.md",
                 "third_party/brotli/LICENSE",
+                "third_party/libsepol/LICENSE",
                 "third_party/xz/COPYING",
                 "third_party/zstd/LICENSE",
             ],
             cSettings: [
                 .headerSearchPath("third_party/brotli/include"),
+                .headerSearchPath("third_party/libsepol/include"),
+                .headerSearchPath("third_party/libsepol/cil/include"),
                 .define("XZ_USE_CRC64"),
                 .define("XZ_DEC_ANY_CHECK"),
                 .define("XZ_DEC_MICROLZMA"),

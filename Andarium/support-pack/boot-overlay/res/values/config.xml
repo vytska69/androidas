@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<resources>
+    <!-- Android has booted, for itself and for the screen reader that waits for
+         it, once the display is on, and that waits for the wallpaper. The
+         system's interface may draw it after everything else it starts: up to
+         150 seconds in which no screen reader could start. Without the wait the
+         lock screen counts as shown until the interface answers; only the picture
+         comes later (WindowManagerService.performEnableScreen,
+         DisplayContent.shouldWaitForSystemDecorWindowsOnBoot). A system with
+         Android's theme service on still waits for the wallpaper's colours. -->
+    <bool name="config_checkWallpaperAtBoot">false</bool>
+</resources>

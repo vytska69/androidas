@@ -154,8 +154,11 @@ system disk is made for imported firmware (Android 17 or later).
   system has compressed modules; `odm.img` also sets `apexd.config.use_fiemap=false`,
   as the release does, so that a data disk used with an unpacked system still starts
   one with compressed modules.
-- `odm.img` leaves out the SELinux policy precompiled for the release's own
-  system (init compiles the imported system's at boot) and adds the files of
+- `odm.img` has empty files in place of the SELinux policy precompiled for the
+  release's own system. The import
+  [fills them](FirmwareImport/README.md#contracts) with the imported system's,
+  and init compiles it at every start where they stay empty. The image adds the
+  files of
   [`support-pack/`](support-pack): the host's adb key for a stock adbd, the wake
   lock of a connected host, Xiaomi's overlays of `mi_ext` and `mi_product`, and
   [`imported_hardware.xml`](support-pack/imported_hardware.xml), which takes a
@@ -168,25 +171,52 @@ system disk is made for imported firmware (Android 17 or later).
   `andarium_compile`. Its properties keep Android from restarting because a
   maker's application crashes for want of the maker's HAL; HyperOS overrides
   them, so `init.imported.rc` switches its rescue off, and with it the rescue
-  from a system server that does not stay up. Its `build.prop` ends
+  from a system server that does not stay up. The same script hides the packages
+  that drive a Pixel's own modem, display and camera, which ran and crashed
+  without them. The overlay of
+  [`boot-overlay/`](support-pack/boot-overlay) lets Android finish its start
+  before the system's interface has drawn the wallpaper, so the screen reader
+  starts then; until the interface answers, Android itself keeps the lock screen
+  shown and secure. Its `build.prop` ends
   with the properties of a 64-bit vendor side behind the mark `#only-64-bit`,
   which the import takes away for a system without 32-bit support.
 
   The first time an imported system starts with VoiceOver on
   (`androidboot.kernarium.screen_reader=1`),
   [`screen-reader.sh`](support-pack/screen-reader.sh) turns its TalkBack on for
-  the foreground user as soon as Android has booted, without adb: the added one,
-  Google's or Samsung's. It runs as root, because HyperOS refuses the shell user,
-  and so the application's own switch over adb, the permission to write settings
-  until the person allows it in the developer options. It writes again while
-  Android drops TalkBack, until it has run for a minute and the user is unlocked,
-  and gives up after about 15 minutes until the next start; its steps are in
-  logcat under `andarium_reader`. Afterwards the person's own choice stands.
+  the foreground user, without adb: the added one, Google's or Samsung's. It
+  starts with the zygote and writes the setting after Android's settings are
+  there and before its accessibility service, which then finds TalkBack as at a
+  later start and binds it while the rest of Android still starts. It also
+  starts the added voice where that is the chosen one, for Android gives a voice
+  30 seconds to connect and TalkBack loses its first words with that. It runs as
+  root, because HyperOS refuses the shell user, and so the application's own
+  switch over adb, the permission to write settings until the person allows it
+  in the developer options. A setting written while the accessibility service
+  knows no installed readers would be dropped, so the script then makes Android
+  read them, by a change, taken back at once, of a package that has no process,
+  and writes afterwards. It repeats that until TalkBack has run for a minute
+  after the start and the user is unlocked, and gives up after about 15 minutes
+  until the next start; its steps are in logcat under `andarium_reader`.
+  Afterwards the person's own choice stands, and a later start only makes sure
+  that a TalkBack that was left on runs.
 - `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
   NG in `/odm/app`, their files as the release stores and signs them with the
   results of ART's check of their code (`.vdex`), and their licences. The import
   puts it in the place of `odm.img` for a firmware that has no screen reader.
   The script then also chooses eSpeak NG where no voice is chosen.
+
+`boot-overlay/AndariumBootOverlay.apk` is committed, for the pack is made without
+Android's tools. After a change of its sources make it again, against the
+`android.jar` of API 28, and sign it with a key made for this and thrown away, so
+that nobody can sign an update of it; its version is then a new one:
+
+```sh
+aapt2 compile --dir res -o res.zip
+aapt2 link -I android.jar --manifest AndroidManifest.xml -o unsigned.apk res.zip
+apksigner sign --ks throwaway.jks --min-sdk-version 28 --v1-signing-enabled false \
+  --out AndariumBootOverlay.apk unsigned.apk
+```
 
 An imported system must have `system/etc/selinux/mapping/202604.cil` and
 `system/etc/selinux/plat_sepolicy_genfs_202604.cil` (the vendor's API level);

@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -97,9 +98,12 @@ def odm_nodes() -> dict[str, small_erofs.Node]:
         "etc/selinux": node(DIRECTORY),
         "etc/selinux/odm_sepolicy.cil": node(FILE, POLICY, b"\n"),
         "etc/selinux/precompiled_sepolicy": node(FILE, POLICY, b"policy" * 2000),
-        "etc/selinux/precompiled_sepolicy.plat_sepolicy_and_mapping.sha256": node(
-            FILE, data=b"0" * 64 + b"\n"
-        ),
+        **{
+            f"etc/selinux/precompiled_sepolicy.{part}_sepolicy_and_mapping.sha256": node(
+                FILE, data=b"0" * 64 + b"\n"
+            )
+            for part in ("plat", "system_ext", "product")
+        },
     }
 
 
@@ -376,10 +380,14 @@ class PackTests(unittest.TestCase):
         self.make()
         nodes = small_erofs.read((self.pack / "odm.img").read_bytes())
         before = odm_nodes()
-        self.assertFalse([path for path in nodes if "precompiled" in path])
+        # The policy of the release's system is gone; the import fills the files.
+        precompiled = [path for path in before if "precompiled" in path]
+        self.assertEqual(precompiled, list(packer.PRECOMPILED_FILES))
+        for path in precompiled:
+            self.assertEqual(nodes[path], dataclasses.replace(before[path], data=b""), path)
         changed = {"etc/build.prop", "etc/selinux/odm_sepolicy.cil"}
         for path, node in before.items():
-            if "precompiled" in path or path in changed:
+            if path in precompiled or path in changed:
                 continue
             self.assertEqual(nodes[path], node, path)
         for path in changed:
@@ -401,6 +409,12 @@ class PackTests(unittest.TestCase):
         self.assertTrue(properties.startswith("ro.product.odm.brand=x\n"))
         for name, value in packer.ODM_PROPERTIES.items():
             self.assertIn(f"\n{name}={value}\n", properties)
+
+    def test_a_release_without_a_precompiled_policy_is_refused(self) -> None:
+        nodes = odm_nodes()
+        del nodes[packer.PRECOMPILED_FILES[-1]]
+        with self.assertRaisesRegex(packer.PackError, "product_sepolicy_and_mapping"):
+            packer.patched_odm(small_erofs.write(nodes))
 
     def test_no_feature_of_telephony_is_left_to_an_imported_system(self) -> None:
         root = ElementTree.parse(SOURCES / "imported_hardware.xml").getroot()
@@ -605,6 +619,57 @@ class PackTests(unittest.TestCase):
         prefix = "persist.device_config.configuration."
         self.assertTrue(any(limit.startswith(prefix) for limit in packer.ODM_PROPERTIES))
 
+    def test_hidden_packages_get_an_empty_directory(self) -> None:
+        self.make()
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            self.assertEqual(nodes["etc/absent"].mode, DIRECTORY)
+            self.assertEqual(nodes["etc/absent"].xattrs, {LABEL: CONFIGS})
+            self.assertFalse([path for path in nodes if path.startswith("etc/absent/")])
+        script = (SOURCES / "init.imported.rc").read_text()
+        lines = [line.split() for line in script.splitlines() if line.startswith("    mount none")]
+        self.assertTrue(lines)
+        targets = [line[3] for line in lines]
+        self.assertEqual(targets, sorted(set(targets)))
+        for line in lines:
+            self.assertEqual((line[2], line[4:]), ("/odm/etc/absent", ["bind"]))
+            # One package each, and none of what Android or a person needs.
+            self.assertRegex(line[3], r"^/(product|system_ext)/(priv-)?app/[^/]+$")
+            self.assertNotRegex(line[3], "(?i)systemui|settings|talkback|launcher|setup|tts")
+
+    def test_the_overlay_only_stops_the_wait_for_the_wallpaper(self) -> None:
+        self.make()
+        source = SOURCES / "boot-overlay"
+        apk = source / "AndariumBootOverlay.apk"
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            label = {LABEL: b"u:object_r:vendor_overlay_file:s0"}
+            self.assertEqual((nodes["overlay"].mode, nodes["overlay"].xattrs), (DIRECTORY, label))
+            node = nodes["overlay/AndariumBootOverlay.apk"]
+            self.assertEqual((node.mode, node.xattrs, node.data), (FILE, label, apk.read_bytes()))
+        with zipfile.ZipFile(apk) as archive:
+            self.assertEqual(archive.namelist(), ["AndroidManifest.xml", "resources.arsc"])
+            resources = archive.read("resources.arsc")
+            manifest = archive.read("AndroidManifest.xml")
+        # Signed: the package manager takes no other, even from a system partition.
+        self.assertIn(b"APK Sig Block 42", apk.read_bytes())
+        namespace = "{http://schemas.android.com/apk/res/android}"
+        root = ElementTree.parse(source / "AndroidManifest.xml").getroot()
+        overlay = root.find("overlay")
+        self.assertEqual(overlay.get(f"{namespace}targetPackage"), "android")
+        # The resource is not declared overlayable, which counts from 29 on.
+        self.assertEqual(root.find("uses-sdk").get(f"{namespace}targetSdkVersion"), "28")
+        # The one resource of the sources is in the package with its value: a
+        # resource table ends with the last entry's value, here 0 of type bool.
+        values = ElementTree.parse(source / "res/values/config.xml").getroot()
+        self.assertEqual([(item.tag, item.text) for item in values], [("bool", "false")])
+        self.assertIn(values[0].get("name").encode(), resources)
+        self.assertEqual(resources[-8:], struct.pack("<HBBI", 8, 0, 0x12, 0))
+        text = root.get("package")
+        self.assertTrue(
+            text.encode() in manifest or text.encode("utf-16-le") in manifest, "another package"
+        )
+
     def test_the_scripts_mounts_have_directories_of_their_own(self) -> None:
         # lowerdir names the added directory first and the covered one second.
         script = (SOURCES / "init.imported.rc").read_text()
@@ -645,7 +710,16 @@ class ScreenReaderStartTests(unittest.TestCase):
             'case "$1" in\n'
             'get-current-user) cat "$FAKE/user" ;;\n'
             'get-started-user-state) cat "$FAKE/lock" ;;\n'
+            'start-service) echo "$*" >>"$FAKE/services" ;;\n'
             "*) exit 9 ;;\nesac",
+        )
+        self.tool("getprop", 'cat "$FAKE/prop-$1" 2>/dev/null || echo')
+        (self.root / "prop-sys.boot_completed").write_text("1\n")
+        self.tool("cmd", 'echo "$*" >>"$FAKE/services"')
+        self.tool(
+            "service",
+            '[ ! -e "$FAKE/no-accessibility" ] || no=1\n'
+            '[ "$*" = "check accessibility" ] && echo "Service $2: ${no:+not }found"',
         )
         (self.root / "user").write_text("10\n")
         (self.root / "lock").write_text("RUNNING_UNLOCKED\n")
@@ -676,6 +750,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         )
         self.tool(
             "sleep",
+            'echo $1 >>"$FAKE/slept"\n'
             'n=$(($(cat "$FAKE/round" 2>/dev/null || echo 0) + 1)); echo $n >"$FAKE/round"\n'
             '. "$FAKE/tick"',
         )
@@ -711,7 +786,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "packages").write_text(text)
 
     def run_start(self) -> int:
-        for name in ("round", "said", "changes", "puts"):
+        for name in ("round", "said", "changes", "puts", "services", "slept"):
             (self.root / name).unlink(missing_ok=True)
         return subprocess.run(
             ["/bin/sh", str(SOURCES / "screen-reader.sh")],
@@ -754,9 +829,9 @@ class ScreenReaderStartTests(unittest.TestCase):
             path.unlink()
         (self.root / "installed").write_text("0")
         (self.root / "list-loads").touch()
-        (self.root / "tick").write_text(f"[ $n = 2 ] && {self.DROPS}")
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("changes"), ["enable com.google.android.tts"])
+        self.assertEqual(self.lines("services"), [])
+        self.assertEqual(self.lines("changes"), self.changed("com.google.android.tts"))
         self.assertEqual(self.settings(), {self.SERVICES: self.GOOGLE, self.MARK: "1"})
 
     def test_android_s_short_form_of_a_service_is_the_same_service(self) -> None:
@@ -805,16 +880,126 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 1)
         self.assertEqual(self.settings(), {})
 
-    def test_what_android_drops_is_written_again(self) -> None:
+    @staticmethod
+    def changed(package: str) -> list[str]:
+        """One change that makes Android read the list, and back."""
+        return [f"enable {package}", f"default-state {package}"]
+
+    def early(self) -> None:
+        """The start of Android with the zygote, before its services are there."""
+        (self.root / "prop-sys.boot_completed").write_text("\n")
+        (self.root / "no-accessibility").touch()
+        (self.root / "lock").write_text("User is not started: 10\n")
+
+    def test_with_the_zygote_the_setting_precedes_the_accessibility_service(self) -> None:
+        self.early()
+        packages = (self.root / "packages").rename(self.root / "listed")
+        (self.root / f"fail-get-{self.MARK}").touch()
+        (self.root / "installed").write_text("0")
+        # The packages, the settings, the accessibility service, the user, the end.
+        (self.root / "tick").write_text(
+            f'[ $n = 2 ] && mv "{packages}" "$FAKE/packages"\n'
+            f'[ $n = 4 ] && rm "$FAKE/fail-get-{self.MARK}"\n'
+            f'[ $n = 5 ] && {{ rm "$FAKE/no-accessibility"; cp -r "$FAKE/store" "$FAKE/found"; }}\n'
+            '[ $n = 8 ] && echo BOOTING >"$FAKE/lock"\n'
+            '[ $n = 10 ] && echo 1 >"$FAKE/installed"\n'
+            '[ $n = 40 ] && echo 1 >"$FAKE/prop-sys.boot_completed"\n'
+            '[ $n = 45 ] && echo RUNNING_UNLOCKED >"$FAKE/lock"\n:\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual((self.root / "found" / self.SERVICES).read_text().strip(), self.TALKBACK)
+        # One write of each, the mark a minute after the start and not sooner.
+        self.assertEqual(self.lines("puts"), [self.SERVICES, "tts_default_synth", self.MARK])
+        self.assertGreaterEqual(int(self.lines("round")[0]), 51)
+        # Asks often for the settings alone, whose lead is short.
+        self.assertEqual(self.lines("slept")[:6], ["4", "4", "1", "1", "10", "10"])
+        # The voice runs before TalkBack asks for it, and once.
+        self.assertEqual(
+            self.lines("services"),
+            [
+                f"deviceidle tempwhitelist -u 10 -d 600000 {self.ENGINE}",
+                f"start-service --user 10 -n {self.ENGINE}/.TtsService",
+            ],
+        )
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
+
+    def test_who_comes_late_during_the_start_waits_for_the_list(self) -> None:
+        self.early()
+        (self.root / "no-accessibility").unlink()
+        (self.root / "no-dump").touch()
+        (self.root / "installed").write_text("0")
+        (self.root / "tick").write_text(
+            '[ $n = 3 ] && rm "$FAKE/no-dump"\n'
+            '[ $n = 6 ] && { echo BOOTING >"$FAKE/lock"; : >"$FAKE/list-loads"; }\n'
+            f'[ $n = 6 ] && [ -e "$FAKE/store/{self.SERVICES}" ] && : >"$FAKE/early"\n'
+            '[ $n = 9 ] && { echo 1 >"$FAKE/prop-sys.boot_completed"\n'
+            'echo RUNNING_UNLOCKED >"$FAKE/lock"; }\n:\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertFalse((self.root / "early").exists())
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
+        self.assertEqual(self.lines("puts").count(self.SERVICES), 1)
+        self.assertEqual(self.settings()[self.MARK], "1")
+
+    def test_a_later_start_repairs_what_android_drops_during_it(self) -> None:
+        self.run_start()
+        self.early()
+        (self.root / "starting").touch()
+        (self.root / "tick").write_text(
+            '[ $n = 2 ] && { rm "$FAKE/no-accessibility"; echo BOOTING >"$FAKE/lock"; }\n'
+            f"[ $n = 4 ] && {self.DROPS}"
+            '[ $n = 7 ] && rm "$FAKE/starting"\n:\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("puts"), [self.SERVICES])
+        self.assertEqual(self.lines("said")[-1], "done: TalkBack is running")
+        # One that was off before stays off, without a round.
+        self.early()
+        (self.store / self.SERVICES).write_text("\n")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("puts") + self.lines("round"), [])
+
+    def test_a_chosen_voice_is_the_only_one_started(self) -> None:
+        self.run_start()
+        self.assertEqual(len(self.lines("services")), 2)
+        (self.store / "tts_default_synth").write_text("com.z\n")
+        self.run_start()
+        self.assertEqual(self.lines("services"), [])
+
+    def test_a_system_user_without_a_person_is_not_asked_early(self) -> None:
+        self.early()
+        (self.root / "prop-ro.fw.mu.headless_system_user").write_text("true\n")
+        (self.root / "user").write_text("0\n")
+        (self.root / "tick").write_text(
+            '[ $n = 5 ] && { echo 10 >"$FAKE/user"; echo RUNNING_UNLOCKED >"$FAKE/lock"\n'
+            'rm "$FAKE/no-accessibility"; echo 1 >"$FAKE/prop-sys.boot_completed"; }\n:\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings()[self.SERVICES], self.TALKBACK)
+
+    def test_a_package_without_a_process_is_changed_where_there_is_one(self) -> None:
+        self.packages("com.android.talkback", self.ENGINE, "com.android.backupconfirm")
+        (self.root / "installed").write_text("0")
+        (self.root / "list-loads").touch()
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("changes"), self.changed("com.android.backupconfirm"))
+
+    def test_what_android_would_drop_is_not_written(self) -> None:
         # As in the boot of an AOSP system: the list of readers is empty until a
         # package changes.
         (self.root / "installed").write_text("0")
         (self.root / "list-loads").touch()
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("puts").count(self.SERVICES), 1)
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
+        self.assertEqual(self.settings()[self.SERVICES], self.TALKBACK)
+        self.assertEqual(self.settings()[self.MARK], "1")
+
+    def test_what_android_drops_is_written_again(self) -> None:
         (self.root / "tick").write_text(f"[ $n = 2 ] && {self.DROPS}")
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("puts").count(self.SERVICES), 2)
-        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
-        self.assertEqual(self.settings()[self.SERVICES], self.TALKBACK)
+        self.assertEqual(self.lines("changes"), [])
         self.assertEqual(self.settings()[self.MARK], "1")
 
     def test_what_android_drops_for_ever_leaves_the_mark_out(self) -> None:
@@ -874,7 +1059,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "list-loads").touch()
         (self.root / "tick").write_text('[ $n = 2 ] && rm "$FAKE/no-dump"\n:\n')
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
         self.assertEqual(self.lines("said")[-1], "done: TalkBack is running")
 
     def test_an_answer_of_another_form_is_no_obstacle(self) -> None:
@@ -898,7 +1083,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "installed").write_text("0")
         (self.root / "list-loads").touch()
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
         self.assertEqual(self.lines("puts"), [])
         # A voice that the person disabled, or may have, is not enabled for it.
         (self.root / "installed").write_text("0")
@@ -956,7 +1141,10 @@ class ScreenReaderStartTests(unittest.TestCase):
         triggers = [line for line in lines if line.startswith("on ")]
         self.assertEqual(
             triggers,
-            ["on property:sys.boot_completed=1 && property:ro.boot.kernarium.screen_reader=1"],
+            [
+                f"on property:{when} && property:ro.boot.kernarium.screen_reader=1"
+                for when in ("init.svc.zygote=running", "sys.boot_completed=1")
+            ],
         )
 
 
@@ -1037,10 +1225,27 @@ class CompileTests(unittest.TestCase):
             self.lines("compiled"), ["com.a", "com.b", "com.c", "com.android.systemui"]
         )
         # Nothing before Android has had its time.
-        self.assertEqual(self.lines("slept"), ["180", "1", "1", "1", "1"])
+        self.assertEqual(self.lines("slept"), ["300", "1", "1", "1", "1"])
         self.assertTrue(self.lines("said")[-1].startswith("done"))
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("compiled") + self.lines("slept"), [])
+
+    def test_the_screen_reader_and_its_voice_come_first(self) -> None:
+        names = (*self.PACKAGES, "com.reecedunn.espeak", "com.google.android.marvin.talkback")
+        text = "".join(f"package:{name}\n" for name in names)
+        (self.root / "packages").write_text(text)
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(
+            self.lines("compiled"),
+            ["com.google.android.marvin.talkback", "com.reecedunn.espeak"]
+            + ["com.a", "com.b", "com.c", "com.android.systemui"],
+        )
+        # They are the ones that the other script knows.
+        script = (SOURCES / "screen-reader.sh").read_text()
+        readers = re.search(r'(?ms)^readers="(.*?)"$', script)[1].split()
+        ordered = (SOURCES / "compile.sh").read_text()
+        for name in (*(reader.split("/")[0] for reader in readers), "com.reecedunn.espeak"):
+            self.assertRegex(ordered, rf"(?m)[ |]{re.escape(name)}(?= [|]|\))")
 
     def test_another_version_of_a_module_starts_it_again(self) -> None:
         self.run_start()
@@ -1054,15 +1259,15 @@ class CompileTests(unittest.TestCase):
             'echo $(($(cat "$FAKE/clock") + took)) >"$FAKE/clock"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept"), ["180", "12", "30", "1", "1"])
+        self.assertEqual(self.lines("slept"), ["300", "12", "30", "1", "1"])
 
     def test_it_waits_for_the_screen_readers_script(self) -> None:
         (self.root / "reader").write_text("running\n")
         (self.root / "tick").write_text(
-            '[ $(cat "$FAKE/clock") -lt 1250 ] || echo stopped >"$FAKE/reader"\n'
+            '[ $(cat "$FAKE/clock") -lt 1370 ] || echo stopped >"$FAKE/reader"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:9], ["180", *["10"] * 7, "1"])
+        self.assertEqual(self.lines("slept")[:9], ["300", *["10"] * 7, "1"])
         # Not for ever.
         (self.root / "mark").unlink()
         (self.root / "reader").write_text("running\n")
@@ -1111,10 +1316,10 @@ class CompileTests(unittest.TestCase):
     def test_it_waits_for_memory_and_gives_up_without_it(self) -> None:
         (self.root / "available").write_text("MemAvailable:     200000 kB\n")
         (self.root / "tick").write_text(
-            '[ $(cat "$FAKE/clock") -lt 1200 ] || echo "MemAvailable: 300000 kB" >"$FAKE/available"\n'
+            '[ $(cat "$FAKE/clock") -lt 1320 ] || echo "MemAvailable: 300000 kB" >"$FAKE/available"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:4], ["180", "10", "10", "1"])
+        self.assertEqual(self.lines("slept")[:4], ["300", "10", "10", "1"])
         (self.root / "mark").unlink()
         (self.root / "available").write_text("MemAvailable:     200000 kB\n")
         (self.root / "tick").write_text("")
