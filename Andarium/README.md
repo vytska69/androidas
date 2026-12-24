@@ -523,6 +523,13 @@ show the end screen and require reopening the app.
   (`Phase.guestTakesTouches`). Recovery keeps an opaque screen. VoiceOver hears
   each new stage once and, after two minutes without news, that the start goes
   on (`BootAnnouncer`).
+- **The log of a start, afterwards.** While Android starts, its console is
+  written beside the session records (`StartLogKeeper`, `start-logs/`, not in
+  backups): at each stage or fault, every 15 seconds and at the end, with the
+  application's folders left out as in the shared log. It outlives a guest kernel
+  panic, which ends the app. **Share the last start's log** on Home and on the
+  end screen shares it with the start before; erasing the virtual machine, or an
+  import that erases it, deletes both.
 - **Slow start.** After a patience threshold on the pause-aware `GuestRunClock`
   (`SlowStart`), the boot screen offers synced Stop (`RunStop`/`StopSettle`)
   and Send feedback with a masked start log attached. The log includes stage

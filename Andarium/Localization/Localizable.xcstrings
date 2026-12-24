@@ -26346,6 +26346,74 @@
           }
         }
       }
+    },
+    "Share the last start’s log" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir el registro del último inicio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回の起動のログを共有"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bendrinti paskutinio paleidimo žurnalą"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享上次启动的日志"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分享上次啟動的記錄"
+          }
+        }
+      }
+    },
+    "Shares what the kernel and Android wrote during the last start and the one before it, as a text file." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparte, como archivo de texto, lo que escribieron el kernel y Android durante el último inicio y el anterior."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前回とその前の起動中にカーネルとAndroidが書き出した内容を、テキストファイルで共有します。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bendrina tekstinį failą su tuo, ką per paskutinį paleidimą ir per ankstesnį išvedė branduolys ir Android."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以文本文件共享内核和Android在上次启动及再前一次启动期间输出的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以文字檔分享核心和Android在上次啟動及再前一次啟動期間輸出的內容。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

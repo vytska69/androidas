@@ -173,6 +173,7 @@ struct HomeView: View {
                         guestSections
                     }
                     SystemFirmwareCard()
+                    StartLogCard()
                     EraseCard()
                         .id("erase")
                 }
@@ -220,6 +221,7 @@ struct HomeView: View {
             developmentSections
             guestSections
             SystemFirmwareCard()
+            StartLogCard()
             EraseCard()
                 .id("erase")
         }
@@ -237,6 +239,7 @@ struct HomeView: View {
             developmentSections
             guestSections
             SystemFirmwareCard()
+            StartLogCard()
             EraseCard()
                 .id("erase")
         }
@@ -258,6 +261,7 @@ struct HomeView: View {
             VStack(spacing: 22) {
                 guestSections
                 SystemFirmwareCard()
+                StartLogCard()
                 EraseCard()
                     .id("erase")
             }

@@ -14,14 +14,21 @@ final class ConsoleSink {
     private let goingDown: () -> Void
     private let zygoteStarted: () -> Void
     private let firstByte: () -> Void
+    private let diagnosisMoved: () -> Void
     private var waitingForFirstByte = true
+    /// The chunks after a kernel's panic that are still told of: what follows
+    /// its first line says where it was, and the process ends soon after.
+    private var panicChunks = ConsoleSink.panicChunkLimit
+    private static let panicChunkLimit = 64
     /// How far this start got and what its console wrote.
     private(set) var diagnosis = BootDiagnosis()
 
     /// `report` gets the milestones a chunk completes, whether Android
     /// reported `sys.boot_completed` in it and whether the recovery image
     /// started in it; `goingDown` hears that init accepted a power-off or a
-    /// restart in it, and `zygoteStarted` that init started the zygote. A chunk that has both reports what came before the
+    /// restart in it, and `zygoteStarted` that init started the zygote;
+    /// `diagnosisMoved` that the start reached another stage or a fault was
+    /// found in it. A chunk that has both reports what came before the
     /// record, then the record, then what came after it, so that the events
     /// reach the runtime in the order of the lines whatever the chunking.
     init(
@@ -29,6 +36,7 @@ final class ConsoleSink {
         goingDown: @escaping () -> Void = {},
         zygoteStarted: @escaping () -> Void = {},
         firstByte: @escaping () -> Void = {},
+        diagnosisMoved: @escaping () -> Void = {},
         retainOutput: Bool = false
     ) {
         scanner = ConsoleScanner(retainOutput: retainOutput)
@@ -36,6 +44,7 @@ final class ConsoleSink {
         self.goingDown = goingDown
         self.zygoteStarted = zygoteStarted
         self.firstByte = firstByte
+        self.diagnosisMoved = diagnosisMoved
     }
 
     /// The guest restarted itself in place (`LiveRuntime.guestRestarted`): the
@@ -44,6 +53,7 @@ final class ConsoleSink {
         waitingForFirstByte = true
         scanner.beginBoot()
         diagnosis.beginBoot()
+        panicChunks = Self.panicChunkLimit
     }
 
     func bootScreenClosed() {
@@ -59,7 +69,15 @@ final class ConsoleSink {
             waitingForFirstByte = false
             firstByte()
         }
+        let before = diagnosis.standing
         diagnosis.feed(data)
+        let standing = diagnosis.standing
+        if standing != before {
+            diagnosisMoved()
+        } else if case .kernelPanic = standing.fault, panicChunks > 0 {
+            panicChunks -= 1
+            diagnosisMoved()
+        }
         let reports = scanner.reports(feeding: data)
         var milestones: [BootMilestone] = []
         var completed = false
@@ -1679,10 +1697,14 @@ final class LiveRuntime: RuntimeDriver {
                 self?.zygoteStarted()
             },
             firstByte: { timeline?.reach(.firstByte, at: clock.seconds) },
+            // At once: a guest kernel that panics ends the process.
+            diagnosisMoved: { [weak self] in self?.keepStartLog() },
             retainOutput: retainOutput)
     }
 
     func bootScreenClosed() { console?.bootScreenClosed() }
+
+    private func keepStartLog() { model?.keepStartLog() }
 
     func bootDiagnosis() -> BootDiagnosis? { console?.diagnosis ?? endedDiagnosis }
 

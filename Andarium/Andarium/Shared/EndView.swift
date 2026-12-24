@@ -52,6 +52,13 @@ struct EndView: View {
                     .frame(maxWidth: 380, alignment: .leading)
                     .padding(.top, 20)
             }
+            // Where the end has no log of its own to share: a start that ended
+            // before its console began, and a run that ended after its start.
+            if unfinishedBoot?.hasLog != true, model.startLogKept {
+                ShareLastStartLogButton()
+                    .buttonStyle(.bordered)
+                    .padding(.top, 20)
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(report)
