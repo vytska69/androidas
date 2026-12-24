@@ -207,6 +207,7 @@ IMPORTED = {
     "etc/boot-animation.sh": "boot-animation.sh",
     "etc/boot-log.sh": "boot-log.sh",
     "etc/compile.sh": "compile.sh",
+    "etc/hyperos/sysconfig/hyperos_hardware.xml": "hyperos_hardware.xml",
     f"etc/init/{LIGHT}.rc": f"light/{LIGHT}.rc",
     "etc/init/init.boot-log.rc": "init.boot-log.rc",
     "etc/init/init.compile.rc": "init.compile.rc",

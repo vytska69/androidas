@@ -194,6 +194,9 @@ system disk is made for imported firmware (Android 17 or later).
   release does without, but the system server of HyperOS 4 takes the notification
   light at its start without asking whether there is one, and ended there again and
   again. The program beside its source is made by `build.sh` with the Android NDK.
+  For the same reason HyperOS, and no other system, is told of Bluetooth
+  ([`hyperos_hardware.xml`](support-pack/hyperos_hardware.xml)): without the feature
+  its audio service ends the system server. The adapter it then finds stays off.
 
   Android's own log reaches the console, which is what the application keeps and
   shares, where Android does not start: [`boot-log.sh`](support-pack/boot-log.sh)

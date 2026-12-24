@@ -746,8 +746,43 @@ class PackTests(unittest.TestCase):
             self.assertEqual(below, target)
             self.assertIn(
                 above.removesuffix(target),
-                ("/mnt/vendor/mi_ext", "/mnt/vendor/mi_product", "/product/pangu"),
+                (
+                    "/mnt/vendor/mi_ext",
+                    "/mnt/vendor/mi_product",
+                    "/product/pangu",
+                    "/odm/etc/hyperos/sysconfig",
+                ),
             )
+
+    def test_only_hyperos_is_told_of_bluetooth(self) -> None:
+        self.make()
+        source = (SOURCES / "hyperos_hardware.xml").read_bytes()
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            # Not in a folder of odm's that Android reads by itself.
+            path = "etc/hyperos/sysconfig/hyperos_hardware.xml"
+            self.assertEqual(
+                [name for name in nodes if name.endswith("hyperos_hardware.xml")], [path]
+            )
+            self.assertEqual((nodes[path].mode, nodes[path].data), (FILE, source))
+            for name in (path, "etc/hyperos", "etc/hyperos/sysconfig"):
+                self.assertEqual(nodes[name].xattrs, {LABEL: CONFIGS})
+        root = ElementTree.fromstring(source)
+        self.assertEqual(
+            [(element.tag, element.get("name")) for element in root],
+            [
+                ("feature", "android.hardware.bluetooth"),
+                ("feature", "android.hardware.bluetooth_le"),
+            ],
+        )
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        found = [block for block in blocks if any("/odm/etc/hyperos" in line for line in block)]
+        self.assertEqual(
+            [block[0] for block in found], ["fs && property:ro.miui.ui.version.code=*"]
+        )
+        # The kernel takes two overlays on one directory, and this one has no other.
+        self.assertEqual(script.count("mount overlay overlay /system_ext/etc/sysconfig "), 1)
 
 
 class ScreenReaderStartTests(unittest.TestCase):

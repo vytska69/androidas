@@ -27,6 +27,12 @@ on property:sys.boot_completed=1 && property:ro.boot.kernarium.adb_key=*
 on post-fs-data && property:ro.miui.ui.version.code=*
     setprop persist.device_config.configuration.disable_rescue_party true
 
+# The features that HyperOS cannot be without; hyperos_hardware.xml has the reason.
+# Android reads them from any folder of this name, and Xiaomi's own partitions add
+# nothing to this one.
+on fs && property:ro.miui.ui.version.code=*
+    mount overlay overlay /system_ext/etc/sysconfig ro lowerdir=/odm/etc/hyperos/sysconfig:/system_ext/etc/sysconfig,userxattr
+
 # The vendor's init turned the boot animation off at early-init. boot-animation.sh
 # has the reason, and turns a slow one on again. Init waits for it, for the reader
 # of the property is SurfaceFlinger, of the class core, which starts at boot, after
