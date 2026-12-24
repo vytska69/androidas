@@ -29,11 +29,15 @@ public struct FirmwareInfo: Sendable, Equatable {
     public var partitions: [String]
     /// The size of the finished system disk.
     public var bytesNeeded: Int64
+    /// The part of `bytesNeeded` that the import does without where there is no
+    /// space for it.
+    public var bytesOptional: Int64
     public var warnings: [FirmwareWarning]
 
     public init(
         fileName: String, kind: Kind, name: String, brand: String? = nil, androidVersion: String? = nil,
-        sdk: Int? = nil, partitions: [String], bytesNeeded: Int64, warnings: [FirmwareWarning] = []
+        sdk: Int? = nil, partitions: [String], bytesNeeded: Int64, bytesOptional: Int64 = 0,
+        warnings: [FirmwareWarning] = []
     ) {
         self.fileName = fileName
         self.kind = kind
@@ -43,6 +47,7 @@ public struct FirmwareInfo: Sendable, Equatable {
         self.sdk = sdk
         self.partitions = partitions
         self.bytesNeeded = bytesNeeded
+        self.bytesOptional = bytesOptional
         self.warnings = warnings
     }
 }

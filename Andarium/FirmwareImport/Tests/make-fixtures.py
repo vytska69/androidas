@@ -17,6 +17,7 @@ import hashlib
 import io
 import json
 import lzma
+import os
 import random
 import shutil
 import stat
@@ -784,6 +785,11 @@ def modules(folder: Path, work: Path) -> None:
     hopeless = system_tree(work / "hopeless", props(37, "17"))
     write(hopeless / "system/apex", {"bad.capex": kept["bad-digest.capex"]})
     erofs(folder / "hopeless.img", hopeless)
+    # A file of a size no module has, which is a hole.
+    hole = system_tree(work / "hole", props(37, "17"))
+    write(hole / "system/apex", {"good.capex": good, "hole.apex": b""})
+    os.truncate(hole / "system/apex/hole.apex", 17 << 30)
+    ext4(folder / "hole.img", hole, 24576, "-b", "4096")
 
     # Owners, modes, times and labels, as mkfs.erofs and mke2fs do not make them here.
     label = "u:object_r:some_file:s0"

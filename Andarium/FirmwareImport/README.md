@@ -51,7 +51,8 @@ complete. Both block and are cancelled through a closure.
   that `apexd` would ask for and its hash tree has that root; any other stays
   compressed. Too little space for the image leaves the pack's empty one, as does a
   system without compressed modules or a pack without the partition. The manifest
-  says which under `modules`, and `bytesNeeded` counts the image.
+  says which under `modules`. `bytesNeeded` counts the image and `bytesOptional`
+  says how much of that the import can do without.
 - The SELinux policy of the imported system and the pack's vendor side is
   compiled at import (`PrecompiledPolicy`) with Android's own compiler, and goes
   into the empty files that the pack's odm images have for it. It is byte for byte

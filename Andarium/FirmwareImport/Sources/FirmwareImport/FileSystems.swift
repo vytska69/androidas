@@ -112,7 +112,10 @@ private final class Reader<System: FileSystem>: FolderReader {
 
     func stream(_ path: String) throws -> ByteSource? {
         guard let node = try node(path), system.isFile(node) else { return nil }
-        return try system.stream(node)
+        let source = try system.stream(node)
+        // A hole can make a file of any size.
+        guard source.size <= largestStream else { throw FirmwareImportError.unsupported(path) }
+        return source
     }
 
     func attributes(_ path: String) throws -> FileAttributes? {
@@ -141,6 +144,8 @@ private func little(_ value: UInt32, _ count: Int) -> [UInt8] {
     (0..<count).map { UInt8(truncatingIfNeeded: value >> UInt32(8 * $0)) }
 }
 
+/// The largest file read in parts: sizes of many of them can be added.
+private let largestStream: Int64 = 16 << 30
 /// The largest folder read whole.
 private let folderLimit = 16 << 20
 

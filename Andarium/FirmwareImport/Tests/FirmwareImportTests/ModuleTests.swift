@@ -70,6 +70,9 @@ final class ModuleTests: XCTestCase {
             [try Fixtures.file("modules/good.zip")], support: try Fixtures.support(), isCancelled: { false })
         let result = try run("modules/good.zip")
         XCTAssertEqual(look, result.info)
+        let empty = try Data(contentsOf: try Fixtures.file("support/empty.img")).count
+        let image = try Data(contentsOf: result.image).count
+        XCTAssertEqual(Int(result.info.bytesOptional), image - empty)
         try check(result.image, ["system": "system", "system_ext": "nested", "product": "product"])
         XCTAssertEqual(
             result.record,
@@ -104,9 +107,16 @@ final class ModuleTests: XCTestCase {
         XCTAssertEqual(result.record, ["unpacked": [], "kept": ["system/apex/bad.capex"]])
     }
 
+    func testAFileLargerThanAnyModule() throws {
+        let result = try run("modules/hole.img")
+        XCTAssertTrue(try isEmptyImage(result))
+        XCTAssertNil(result.record)
+    }
+
     func testASystemWithoutCompressedModulesHasTheEmptyImage() throws {
         let result = try run("gsi.img")
         XCTAssertTrue(try isEmptyImage(result))
+        XCTAssertEqual(result.info.bytesOptional, 0)
         XCTAssertNil(result.record)
     }
 

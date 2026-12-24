@@ -30,9 +30,8 @@ public enum FirmwareImporter {
                 partitions: partitions.mapValues(\.source), vendorAPI: plan.support.vendorAPI, work: work)
             if !facts.isReadable { facts.use(firmware.metadata) }
             var info = try plan.info(name, facts)
-            // Counted here, so the person knows; the import can also do without.
             if plan.unpacksModules, let modules = try UnpackedModules(partitions.mapValues(\.source), work: work) {
-                info.bytesNeeded = plan.disk.size(lastImage: modules.imageBytes)
+                plan.count(plan.disk.size(lastImage: modules.imageBytes), in: &info)
             }
             return info
         }
@@ -166,6 +165,12 @@ private struct ImportPlan {
                 taken: Set(taken), neededSDK: support.sdk, canAddReader: support.odmWithReader != nil))
     }
 
+    /// The size with the modules unpacked, which are left out for want of space.
+    func count(_ size: Int64, in info: inout FirmwareInfo) {
+        info.bytesNeeded = size
+        info.bytesOptional = max(0, size - disk.size)
+    }
+
     func write(_ folder: URL, _ fileName: String, work: Work) throws -> FirmwareInfo {
         try requireSpace(disk.size, in: folder)
         if !firmware.checks.isEmpty {
@@ -203,7 +208,7 @@ private struct ImportPlan {
         var modules: UnpackedModules.Record?
         if unpacksModules {
             modules = try UnpackedModules(finished, work: work)?.write(to: &chosen, at: image, file: file, work: work)
-            info.bytesNeeded = chosen.size
+            count(chosen.size, in: &info)
             written = try FileSource(image)
         }
         try file.synchronize()
