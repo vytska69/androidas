@@ -1102,3 +1102,17 @@ Cache single-slot direct verdicts by mapping epoch and reuse the native space
 on each thread to avoid shared lock contention. Accepted, with larger copy and
 signal gains on the phone than on the Mac. Cache only locally owned direct
 slots so that one writer guard can invalidate verdicts before slot changes.
+
+## Time until TalkBack speaks in an imported Android
+
+Seven first starts in the iOS Simulator, by their logs (measured, from the end of
+the boot animation): the setting is written after 28 to 84 s, TalkBack's process
+starts after 29 to 129 s, its first words are ready after 173 to 252 s and are
+lost each time, and the first speech is made after 191 to 418 s.
+
+| Attempt | Disposition and lesson |
+| --- | --- |
+| Write the accessibility setting between Android's settings provider and its accessibility service, instead of after the boot | Built and tested against stand-ins, not yet in a boot. The gap was 9 to 24 s. A setting that precedes the service is not dropped by its race, for the service removes only what it has read; one written into an empty list of readers is, which took one more round in two of seven starts. |
+| Start the added voice before TalkBack asks for it | Built, not yet in a boot. The voice starts and unpacks its data in 26 to 67 s after the request, and Android's 30 s limit ran out in five of seven starts. TalkBack then connects anew, and a phrase during that ends the new connection as well: 15 to 189 s passed between the first lost words and the first speech. |
+| Carry TalkBack's machine code for the release | Not possible. ART takes it only with the same boot class path, and the release has TalkBack at the `verify` filter anyway; the `.vdex` in the pack already spares the check of the code (47 to 87 s without it). |
+| Compile the reader and its voice before all other packages | Built, not yet in a boot. For later starts; by the profile of the first session, which also gives ART the classes of the start. |

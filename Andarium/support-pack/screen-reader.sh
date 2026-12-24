@@ -6,13 +6,20 @@
 # (ScreenReader.swift), but as root: the firmware of some makers (Xiaomi) takes
 # the permission to write settings from adb's user.
 #
+# It starts with the zygote and writes the setting in the seconds between
+# Android's settings and its accessibility service (SystemServer.java,
+# InstallSystemProviders and StartAccessibilityManagerService). The service then
+# finds TalkBack there, as at every later start, and binds it while the rest of
+# Android still starts. Where that moment is missed, the setting waits until the
+# service can keep it.
+#
 # Why one write is not enough (AccessibilityManagerService.java of Android 17):
 # what a changed package posts (scheduleUpdatePermittedServices) can run before
 # the service has read which screen readers are installed. The service then takes
-# itself for initialised and switchUser returns without reading them. With an
-# empty list it removes TalkBack from the setting, or leaves it there without
-# starting it, until any package changes. So this script writes again, and
-# changes a package itself: the voice, whose process that ends, not TalkBack.
+# itself for initialised and switchUser returns without reading them. A setting
+# that is there already it leaves alone, without starting TalkBack, until any
+# package changes; from one that is written now, it removes TalkBack. So this
+# script changes a package itself, and writes where the list is not empty.
 
 tag=andarium_reader
 mark=andarium_screen_reader_offered
@@ -24,12 +31,19 @@ com.samsung.android.accessibility.talkback/com.samsung.android.marvin.talkback.T
 # The voice that comes with the added TalkBack, and the ones of firmware.
 engine=com.reecedunn.espeak
 voices="$engine com.google.android.tts com.samsung.SMT"
+# The package to change is the first of these that the system has. Its process
+# ends with that, so the first ones are of AOSP and have none that runs.
+changeable="com.android.backupconfirm com.android.htmlviewer $voices"
 # A round is five seconds and what the commands take. TalkBack has to run for
 # `hold` of them, until the user is unlocked; after `rounds` the next start
-# tries again.
+# tries again. They count from the end of the start of Android, before which a
+# round is longer, for the start needs the processors. `patience` rounds are for
+# an empty list of readers; then the setting is written nevertheless.
 pause=5
+early_pause=10
 hold=12
 rounds=180
+patience=10
 
 said=
 say() {
@@ -49,14 +63,34 @@ put() {
     fi
 }
 
+booted=
+booted() {
+    [ -n "$booted" ] || [ "$(getprop sys.boot_completed)" != 1 ] || booted=1
+    [ -n "$booted" ]
+}
+rest() {
+    if booted; then sleep $pause; else sleep $early_pause; fi
+}
+# Before it, no application's service can start and no list of readers be read.
+started=
+user_started() {
+    [ -n "$started" ] || case "$(am get-started-user-state "$user" 2>/dev/null)" in
+        *BOOTING* | *RUNNING*) started=1 ;;
+    esac
+    [ -n "$started" ]
+}
+
 has() {
     case "$packages" in *"|package:$1|"*) ;; *) return 1 ;; esac
 }
 # Sets `talkback` to the system's own, or to nothing where it has none, `short`
 # to the form in which Android itself writes it (flattenToShortString: Google's
-# is .TalkBackService there) and `changed` to the voice that `refresh` may change.
+# is .TalkBackService there) and `changed` to what `refresh` may change.
 find_reader() {
-    packages=$(pm list packages --user "$user" 2>/dev/null) && [ -n "$packages" ] || return 1
+    if ! packages=$(pm list packages --user "$user" 2>/dev/null) || [ -z "$packages" ]; then
+        packages=
+        return 1
+    fi
     packages="|$(printf '%s' "$packages" | tr '\n' '|')|"
     talkback=
     for service in $readers; do
@@ -69,7 +103,7 @@ find_reader() {
         fi
     done
     changed=
-    for name in $voices; do
+    for name in $changeable; do
         if has "$name"; then
             changed=$name
             break
@@ -91,6 +125,27 @@ choose_voice() {
     fi
 }
 
+# Starts the added voice where it is the chosen one, before TalkBack asks for it.
+# Android gives the voice 30 seconds to connect (ServiceConnector.java); a first
+# start, which unpacks its data, took longer in five of seven, and TalkBack then
+# drops its first words and connects anew up to three times. A service of an
+# application in the background may start only from the list for a while; Android
+# stops it by itself once nobody is bound to it and that time is over.
+warm=0
+warm_voice() {
+    [ $warm -lt 3 ] && has $engine && get tts_default_synth || return 0
+    warm=$((warm + 1))
+    if [ "$value" != $engine ]; then
+        warm=3
+        return 0
+    fi
+    cmd deviceidle tempwhitelist -u "$user" -d 600000 $engine >/dev/null 2>&1
+    if am start-service --user "$user" -n $engine/.TtsService >/dev/null 2>&1; then
+        say "started the voice"
+        warm=3
+    fi
+}
+
 # Android itself keeps accessibility_enabled; a 1 from here would outlive a
 # TalkBack that it dropped.
 turn_on() {
@@ -101,6 +156,7 @@ turn_on() {
 # absent; unknown where its answer has another form.
 look() {
     state=unknown
+    installed=
     dump=$(dumpsys -t 30 accessibility 2>/dev/null)
     # Every user's state is there; another's says nothing.
     case "$dump" in *"attributes:{id=$user,"*) ;; *) return ;; esac
@@ -126,10 +182,10 @@ look() {
     case "$crashed" in *"$package/"*) state=crashed ;; esac
 }
 
-# Changes the voice's package between its two enabled states, which makes the
-# accessibility service read the installed screen readers. A state that the
+# Changes a package between its two enabled states, which makes the accessibility
+# service read the installed screen readers. A state that the
 # package has already changes nothing, so the next call takes the other. One
-# that the person disabled stays so, and without a voice nothing is changed.
+# that the person disabled stays so, and without a package nothing is changed.
 next=enable
 wait=0
 refresh() {
@@ -143,6 +199,24 @@ refresh() {
     case $next in enable) next=default-state ;; *) next=enable ;; esac
 }
 
+# Whether the accessibility service would keep TalkBack in the setting now: it
+# does not exist yet, or it knows the installed readers. Asks it to read them
+# where it does not.
+asked=0
+keeps() {
+    case "$(service check accessibility 2>/dev/null)" in *": not found"*) return 0 ;; esac
+    look
+    if [ -z "$installed" ]; then
+        # Too busy, or of another form: during the start there is time to wait.
+        booted
+        return
+    fi
+    [ "$installed" = 0 ] && [ -n "$changed" ] && [ $asked -lt $patience ] || return 0
+    ! booted || asked=$((asked + 1))
+    ! user_started || refresh
+    return 1
+}
+
 # Returns only where the mark is missing and cannot be written.
 finish() {
     [ -n "$offered" ] || put $mark 1 || return 0
@@ -150,19 +224,35 @@ finish() {
     exit 0
 }
 
+# The users of a system whose first one has no person are known at its end.
+if [ "$(getprop ro.fw.mu.headless_system_user)" = true ]; then
+    until booted; do sleep $early_pause; done
+fi
+
+# The packages are there some seconds before the settings, and the accessibility
+# service some seconds after those.
 round=0
+user=
+talkback=
+packages=
 while :; do
-    user=$(am get-current-user 2>/dev/null)
+    [ -n "$user" ] || user=$(am get-current-user 2>/dev/null)
     case "$user" in
-        '' | *[!0-9]*) say "no user yet" ;;
-        *) get $mark && offered=$value && find_reader && break ;;
+        '' | *[!0-9]*) user= ;;
+        *) if [ -n "$packages" ] || find_reader; then get $mark && offered=$value && break; fi ;;
     esac
-    round=$((round + 1))
-    if [ $round -ge 24 ]; then
-        say "gave up: Android names no user, reads no settings or lists no packages"
-        exit 1
+    if booted; then
+        round=$((round + 1))
+        if [ $round -ge 24 ]; then
+            say "gave up: Android names no user, reads no settings or lists no packages"
+            exit 1
+        fi
+        sleep $pause
+    elif [ -n "$packages" ]; then
+        sleep 1
+    else
+        sleep 4
     fi
-    sleep $pause
 done
 if [ -z "$talkback" ]; then
     say "this system has no TalkBack"
@@ -174,24 +264,32 @@ round=0
 held=0
 missing=0
 wrote=
+seen=
 while [ $round -lt $rounds ]; do
-    round=$((round + 1))
-    [ -n "$offered" ] || choose_voice
+    ! booted || round=$((round + 1))
+    # During the start the setting comes first: the voice is asked for later.
+    [ -n "$offered" ] || [ -z "$booted$wrote" ] || choose_voice
     if ! get enabled_accessibility_services; then
         say "could not read the setting"
-        sleep $pause
+        rest
         continue
     fi
     services=$value
     case ":$services:" in
         *":$talkback:"* | *":$short:"*)
             wrote=1
+            seen=1
+            if ! user_started; then
+                rest
+                continue
+            fi
+            warm_voice
             look
             say "TalkBack is on and $state; ${installed:-?} readers installed"
             case $state in
                 running | unknown)
                     missing=0
-                    held=$((held + 1))
+                    ! booted || held=$((held + 1))
                     # A system too busy to answer in time is asked again.
                     [ -z "$offered" ] || [ $state = unknown ] || finish "TalkBack is $state"
                     if [ $held -ge $hold ]; then
@@ -211,22 +309,25 @@ while [ $round -lt $rounds ]; do
             esac
             ;;
         *)
-            [ -z "$offered" ] || finish "the person turned TalkBack off"
+            # What goes during the start, Android dropped, not the person.
+            [ -z "$offered" ] || { [ -n "$seen" ] && ! booted; } ||
+                finish "the person turned TalkBack off"
             if [ $held -ge $hold ]; then
                 # Without the mark, too, it stays off; the mark is tried again.
                 finish "TalkBack ran and was turned off"
-                sleep $pause
+                rest
                 continue
             fi
             held=0
-            if [ -n "$wrote" ]; then
-                say "Android dropped TalkBack from the setting (round $round)"
-                refresh
+            [ -z "$wrote" ] || say "Android dropped TalkBack from the setting (round $round)"
+            if keeps; then
+                turn_on && wrote=1
+            else
+                say "Android does not know the installed readers yet"
             fi
-            turn_on && wrote=1
             ;;
     esac
-    sleep $pause
+    rest
 done
 [ $held -lt $hold ] || finish "TalkBack stays on, the user is still locked"
 say "gave up: TalkBack does not run; the next start tries again"
