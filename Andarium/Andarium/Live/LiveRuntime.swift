@@ -308,9 +308,11 @@ final class LiveRuntime: RuntimeDriver {
             }
         }, changed: { [weak self] in
             self?.updateMotionSensors()
-        }, failure: { [weak self] error in
+        }, failure: { [weak self] policy, error in
             print("Andarium: display rotation unavailable: \(error)")
-            guard let model = self?.model, model.alert == nil else { return }
+            // Where Android turns its display itself, as on an iPhone, the
+            // display works without this: an alert would cover it for nothing.
+            guard policy == .host, let model = self?.model, model.alert == nil else { return }
             model.alert = AppAlert(
                 title: String(localized: "Display rotation unavailable"),
                 message: String(localized: "Close and reopen Andarium to try again."))
