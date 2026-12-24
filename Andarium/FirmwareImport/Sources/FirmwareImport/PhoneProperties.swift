@@ -42,6 +42,12 @@ enum PhoneProperties {
         // frameworks/opt/telephony: data/PhoneSwitcher.java; Telephony:
         // PhoneGlobals.java; frameworks/base: SystemConfig.java, RoSystemFeatures.
         "persist.radio.multisim.config",
+        // Turns wireless displays on, whatever the system's resources say. They
+        // need Wi-Fi Direct, which the virtual machine's network has not, and the
+        // system server ends when it registers them. HyperOS has it. The vendor
+        // side may not set it (persist_debug_prop).
+        // frameworks/base: DisplayManagerService.java, WifiDisplayAdapter.java.
+        "persist.debug.wfd.enable",
     ]
 
     /// The room a partition keeps behind its image for changed copies of files.

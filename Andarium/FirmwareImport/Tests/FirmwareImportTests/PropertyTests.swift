@@ -34,6 +34,11 @@ final class PropertyTests: XCTestCase {
             "persist.radio.multisim.config=dsds\npersist.radio.reboot_on_modem_change=false\n",
             "#ersist.radio.multisim.config=dsds\npersist.radio.reboot_on_modem_change=false\n",
             ["persist.radio.multisim.config"])
+        // As HyperOS's system partition has it.
+        check(
+            "persist.debug.wfd.enable=1\npersist.sys.wfd.virtual=0\n",
+            "#ersist.debug.wfd.enable=1\npersist.sys.wfd.virtual=0\n",
+            ["persist.debug.wfd.enable"])
         for text in [
             "", "#ro.bpf.kver_override=1\n", "ro.bpf.kver_overrides=1\n", "x=ro.bpf.kver_override=1\n",
             "ro.bpf.kver_override\n", "ro.build.fingerprint=a/b/c:17/ID/1:user/release-keys\n",
