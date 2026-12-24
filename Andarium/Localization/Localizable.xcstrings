@@ -25955,7 +25955,7 @@
         "lt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rodyti išsamiau"
+            "value" : "Rodyti daugiau"
           }
         },
         "zh-Hans" : {
@@ -25989,7 +25989,7 @@
         "lt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slėpti išsamią informaciją"
+            "value" : "Rodyti mažiau"
           }
         },
         "zh-Hans" : {
