@@ -1,10 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Turns on the screen reader that this odm image adds, where the person starts
-# the machine with VoiceOver: the first setup screen speaks without adb and
-# without anybody who sees it. The host states it at every start; the script
-# turns it on once, and at later starts makes sure that one left on runs.
+# Turns on the system's TalkBack, its own or the one that the odm image adds,
+# where the person starts the machine with VoiceOver: the first setup screen
+# speaks without adb and without anybody who sees it. The host states it at every
+# start; the script turns it on once, and at later starts makes sure that one
+# left on runs.
+#
+# It runs as root in the shell's domain, for HyperOS answers "no" when the shell
+# user asks for WRITE_SECURE_SETTINGS, unless a person with an account of the
+# maker allowed it (com.android.server.pm.PackageManagerServiceImpl,
+# preCheckUidPermission). Android's settings command serves root, too.
 service andarium_screen_reader /system/bin/sh /odm/etc/screen-reader.sh
-    user shell
+    user root
     group shell
     seclabel u:r:shell:s0
     oneshot
