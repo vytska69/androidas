@@ -36,6 +36,21 @@ on post-fs-data && property:ro.miui.ui.version.code=*
 on nonencrypted && property:ro.miui.ui.version.code=*
     stop iorapd
 
+# HyperOS's own libutils takes an address above 512 GiB, the most that the kernel of
+# a phone with pages of 4 KiB gives, for a broken one, and does not count references
+# to the object there: objects are freed in use, and servicemanager answers nobody.
+# This kernel gives 128 TiB and fills them from the top. The old layout fills them
+# from 64 GiB up, and 24 random bits, as many as such a phone has, move that by at
+# most 64 GiB more. Init would raise them to 29 after this, which is 2 TiB, and does
+# not start without 24 or more; so it gets a file to raise instead, and the kernel
+# keeps the 24. All this is before init.rc starts servicemanager, at init. Programs
+# themselves and their first stack stay high, where no such object is.
+on early-init && property:ro.miui.ui.version.code=*
+    write /proc/sys/vm/mmap_rnd_bits 24
+    write /dev/andarium_mmap_rnd_bits 24
+    mount none /dev/andarium_mmap_rnd_bits /proc/sys/vm/mmap_rnd_bits bind
+    write /proc/sys/vm/legacy_va_layout 1
+
 # HyperOS cannot be without the features of a phone; hyperos_hardware.xml has the
 # reason. imported_hardware.xml, which takes them away, is alone in this folder.
 on fs && property:ro.miui.ui.version.code=*
