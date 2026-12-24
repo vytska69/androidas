@@ -135,6 +135,10 @@ uml_add_arm64_unit_test(no_sve WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTIME_TEST_
 # definition and the words both engines translate from.
 uml_add_arm64_unit_test(sm0_vector_length WITHOUT_HARNESS)
 
+# What the other SVE words outside streaming mode compute, against digests
+# from an independent implementation, and the words that are refused.
+uml_add_arm64_unit_test(sm0_vector_words WITHOUT_HARNESS)
+
 # The verdict table the ahead-of-time component's address spaces would share
 # and the decision around it, against a stub of the memory layer's stamp
 # (header only; sharing is not enabled).
