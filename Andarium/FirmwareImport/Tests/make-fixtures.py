@@ -19,6 +19,7 @@ import json
 import lzma
 import random
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -26,6 +27,10 @@ import tarfile
 import zipfile
 import zlib
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import small_erofs  # noqa: E402
 
 BLOCK = 4096
 WORDS = "alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima".split()
@@ -363,7 +368,10 @@ def tar(files: dict[str, bytes], kind: int = tarfile.GNU_FORMAT) -> bytes:
 
 
 def archive(
-    path: Path, files: dict[str, bytes], stored: tuple[str, ...] = (), zip64: bool = False
+    path: Path | io.BytesIO,
+    files: dict[str, bytes],
+    stored: tuple[str, ...] = (),
+    zip64: bool = False,
 ) -> None:
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as output:
         for name, data in files.items():
@@ -451,7 +459,10 @@ def support_pack(folder: Path, work: Path) -> None:
                 "sdk": 37,
                 "vendor_api": 202604,
                 "partitions": partitions,
-                "optional_partitions": ["mi_ext", "mi_product", "my_product", "prism", "optics"],
+                "optional_partitions": [
+                    *("mi_ext", "mi_product", "my_product", "prism", "optics"),
+                    "apex_unpacked",
+                ],
             }
         )
     )
@@ -519,6 +530,175 @@ def phone_properties(folder: Path, tree: Path) -> None:
     data = bytearray(shared.read_bytes())
     data[1024 + 101] |= 0x40
     shared.write_bytes(data)
+
+
+KEY = hashlib.shake_256(b"a public key").digest(520)
+
+
+def hash_tree(data: bytes, salt: bytes) -> tuple[bytes, bytes]:
+    """The root of dm-verity's hash tree of whole blocks, and the tree."""
+    tree = b""
+    while len(data) > BLOCK:
+        level = b"".join(
+            hashlib.sha256(salt + data[at : at + BLOCK]).digest()
+            for at in range(0, len(data), BLOCK)
+        )
+        data = level + bytes(-len(level) % BLOCK)
+        tree = data + tree
+    return hashlib.sha256(salt + data).digest(), tree
+
+
+def zipped(files: dict[str, bytes], stored: tuple[str, ...] = ()) -> bytes:
+    output = io.BytesIO()
+    archive(output, files, stored)
+    return output.getvalue()
+
+
+def module_manifest(name: str, version: int, digest: str | None = None) -> bytes:
+    data = field(1, name.encode()) + field(2, version) + field(8, b"libc.so")
+    return data + (field(12, field(1, digest.encode())) if digest is not None else b"")
+
+
+def module(name: str, blocks: int, *, version: int = 370000000) -> tuple[bytes, str]:
+    """A module as Android's tools make it, but for the signatures, and the root
+    digest of its payload."""
+    content = b"".join(
+        RANDOM.randbytes(BLOCK) if number % 3 else text(BLOCK).ljust(BLOCK)
+        for number in range(blocks)
+    )
+    salt = RANDOM.randbytes(32)
+    root, tree = hash_tree(content, salt)
+    sizes = (1, len(content), len(content), len(tree), BLOCK, BLOCK, 0, 0, 0)
+    body = struct.pack(">IQQQIIIQQ32s4I60x", *sizes, b"sha256", 12, 32, 32, 0)
+    body += b"apex_payload" + salt + root
+    body += bytes(-len(body) % 8)
+    other = struct.pack(">QQ", 2, 8) + b"property"
+    descriptors = other + struct.pack(">QQ", 1, len(body)) + body
+    more = descriptors + KEY
+    more += bytes(-len(more) % 64)
+    block = struct.pack(">4sIIQQI", b"AVB0", 1, 0, 64, len(more), 0)
+    block += struct.pack(">10Q", 0, 0, 0, 0, len(descriptors), len(KEY), 0, 0, 0, len(descriptors))
+    block = block.ljust(256, b"\0") + bytes(64) + more
+    payload = content + tree
+    footer = struct.pack(">4sIIQQQ28x", b"AVBf", 1, 0, len(content), len(payload), len(block))
+    payload += block.ljust(BLOCK, b"\0") + bytes(BLOCK - 64) + footer
+    files = {
+        "apex_manifest.pb": module_manifest(name, version),
+        "AndroidManifest.xml": text(300),
+        "apex_pubkey": KEY,
+        "apex_payload.img": payload,
+    }
+    return zipped(files, ("apex_payload.img",)), root.hex()
+
+
+def compressed(name: str, original: bytes, digest: str, **other) -> bytes:
+    """The same module as it is delivered to save space."""
+    files = {
+        "apex_manifest.pb": module_manifest(name, other.get("version", 370000000), digest),
+        "apex_pubkey": other.get("key", KEY),
+        "original_apex": original,
+    }
+    return zipped(files)
+
+
+def modules(folder: Path, work: Path) -> None:
+    """Systems with compressed modules, and the folders they unpack to."""
+    folder.mkdir()
+
+    def add(tree: str, place: str, file: str, name: str, blocks: int) -> None:
+        original, digest = module(name, blocks)
+        write(work / tree, {f"{place}/{file}": compressed(name, original, digest)})
+        write(
+            folder / tree, {f"{file.removesuffix('.capex').removesuffix('.apex')}.apex": original}
+        )
+
+    tree = system_tree(work / "system", props(37, "17"))
+    # One block has no tree, 128 have one block of it, and 129 have two levels.
+    add("system", "system/apex", "com.android.one.capex", "com.android.one", 1)
+    add("system", "system/apex", "com.android.full.capex", "com.android.full", 128)
+    add("system", "system/apex", "com.google.wifi_compressed.apex", "com.android.wifi", 129)
+    plain = {
+        "com.android.runtime.apex": module("com.android.runtime", 5)[0],
+        "empty": b"",
+        # Enough names for a second block of them.
+        **{f"a-file-with-a-long-name-beside-the-modules.{index}": text(50) for index in range(90)},
+    }
+    write(tree / "system/apex", plain)
+    write(folder / "system", plain)
+    add("nested", "apex", "com.android.nested.capex", "com.android.nested", 300)
+    write(tree / "system/system_ext/etc", {"build.prop": b"a=b\n"})
+    shutil.copytree(work / "nested/apex", tree / "system/system_ext/apex")
+    add("product", "apex", "com.android.product.capex", "com.android.product", 40)
+    images = {
+        "system.img": erofs(work / "system.img", tree, "-zlz4hc", "-C65536"),
+        "product.img": ext4(work / "product.img", work / "product", 8192, "-b", "4096"),
+    }
+    archive(folder / "good.zip", images)
+
+    # What is not as it should be, beside one module that is.
+    doubtful = system_tree(work / "doubtful", props(37, "17"))
+    original, digest = module("com.android.other", 30)
+    good = compressed("com.android.other", original, digest)
+    damaged = bytearray(good)
+    damaged[good.index(b"original_apex") + 5000] ^= 1
+    swapped = module("com.android.other", 30)[0]
+    changed = bytearray(original)
+    changed[original.index(b"apex_payload.img") + 9000] ^= 1
+    kept = {
+        "bad-digest.capex": compressed("com.android.other", original, "00" * 32),
+        "changed.capex": compressed("com.android.other", bytes(changed), digest),
+        "clash.apex": original,
+        "clash.capex": good,
+        "damaged.capex": bytes(damaged),
+        "no-digest_compressed.apex": zipped(
+            {
+                "apex_manifest.pb": module_manifest("com.android.other", 370000000),
+                "apex_pubkey": KEY,
+                "original_apex": original,
+            }
+        ),
+        "not-a-module.capex": RANDOM.randbytes(9000),
+        "other-key.capex": compressed("com.android.other", original, digest, key=bytes(520)),
+        "other-name.capex": compressed("com.android.another", original, digest),
+        "other-version.capex": compressed("com.android.other", original, digest, version=1),
+        "swapped.capex": compressed("com.android.other", swapped, digest),
+        "twice.capex": compressed("com.android.other", good, digest),
+    }
+    write(doubtful / "system/apex", {**kept, "good.capex": good})
+    write(folder / "doubtful", {**kept, "good.apex": original})
+    # A folder with a link in it is left alone, and so is one without a good module.
+    (write(doubtful / "system/system_ext/apex", {"good.capex": good}) / "link.apex").symlink_to("x")
+    write(doubtful / "system/product/apex", {"bad.capex": kept["bad-digest.capex"]})
+    erofs(folder / "doubtful.img", doubtful)
+    hopeless = system_tree(work / "hopeless", props(37, "17"))
+    write(hopeless / "system/apex", {"bad.capex": kept["bad-digest.capex"]})
+    erofs(folder / "hopeless.img", hopeless)
+
+    # Owners, modes, times and labels, as mkfs.erofs and mke2fs do not make them here.
+    label = "u:object_r:some_file:s0"
+    labelled = write(work / "labelled", {"system/apex/a.apex": text(9000)})
+    image = folder / "labelled-ext4.img"
+    ext4(image, labelled, 4096, "-b", "4096")
+    ext4(folder / "labelled-ext4-small.img", labelled, 4096, "-b", "4096", "-I", "128")
+    for path in (image, folder / "labelled-ext4-small.img"):
+        for command in (
+            f"ea_set system/apex/a.apex security.selinux {label}",
+            "ea_set system/apex/a.apex user.other x",
+            "set_inode_field system/apex/a.apex mode 0100640",
+            "set_inode_field system/apex/a.apex uid 1000",
+            "set_inode_field system/apex/a.apex gid 2000",
+            "set_inode_field system/apex/a.apex mtime @1230768000",
+        ):
+            run("debugfs", "-w", "-R", command, path)
+    attributes = {"security.capability": b"x" * 20, "security.selinux": label.encode()}
+    nodes = {
+        path: small_erofs.Node(stat.S_IFDIR | 0o755, 0, 0, 5, attributes)
+        for path in ("", "system", "system/apex")
+    }
+    nodes["system/apex/a.apex"] = small_erofs.Node(
+        stat.S_IFREG | 0o640, 1000, 2000, 1230768000, attributes, text(9000)
+    )
+    (folder / "labelled-erofs.img").write_bytes(small_erofs.write(nodes))
 
 
 def main() -> None:
@@ -778,6 +958,7 @@ def main() -> None:
     (streams / "sample.lz4").write_bytes(lz4(sample))
     (streams / "sample-linked.lz4").write_bytes(lz4(sample, linked=True, block=4))
     shutil.rmtree(work / "their-vendor")
+    modules(output / "modules", work / "modules")
 
 
 if __name__ == "__main__":

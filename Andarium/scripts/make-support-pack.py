@@ -94,6 +94,24 @@ OPTIONAL = {
     "prism": ("/prism",),
     "optics": ("/optics",),
 }
+# The modules (APEX) that the imported system holds compressed, which the import
+# unpacks (UnpackedModules.swift). Each folder of the partition is a whole one and
+# is bound over the system's folder of the same modules, the second place being that
+# of a system that holds the partition in itself. This is done here, before the
+# first apexd: apexd and init remember between two starts whether a system has
+# compressed modules, so every apexd of every start has to see the same ones. An
+# overlay is no way to do it: first-stage init refuses one there on a user build.
+#
+# A bind of a folder that is not there fails, which nofail lets pass: that is so
+# with the empty image, and for a partition without compressed modules. So does one
+# whose mount point has a link in its path.
+MODULES = "apex_unpacked"
+MODULES_MOUNT = "/mnt/vendor/apex_unpacked"
+MODULES_FOLDERS = {
+    "system": ("/system/apex",),
+    "system_ext": ("/system_ext/apex", "/system/system_ext/apex"),
+    "product": ("/product/apex", "/system/product/apex"),
+}
 # Properties the release sets in product or system_ext, which an imported system
 # replaces, and whose lack the virtual hardware does not survive: a call into the
 # audio HAL takes longer than the default watchdog allows, and the HAL has no MMAP.
@@ -106,11 +124,19 @@ OPTIONAL = {
 # rescue from a system server that does not stay up is another path and remains.
 # HyperOS overwrites this value; init.imported.rc has what it heeds.
 #
+# apexd.config.use_fiemap is a setting of the release's product partition too: apexd
+# cannot pin a module on this data partition (lineage_andarium.mk), and with it off
+# init always keeps two mount namespaces. Without it a start whose modules were all
+# unpacked makes the next one activate every module before the data partition is
+# there (apexd.cpp and init/apex_init_util.cpp, mount_before_data), which another
+# system with compressed ones on the same data disk does not survive.
+#
 # A property here must have a label that the vendor's init may set, by the
 # platform's policy or by odm_sepolicy.cil.
 ODM_PROPERTIES = {
     "aaudio.mmap_exclusive_policy": "1",
     "aaudio.mmap_policy": "1",
+    "apexd.config.use_fiemap": "false",
     "audio.timecheck.second_chance_duration_ms": "200000",
     "audio.timecheck.timeout_duration_ms": "300000",
     "persist.device_config.configuration.major_user_impact_level_threshold": "50",
@@ -214,6 +240,15 @@ def patched_fstab(original: bytes) -> bytes:
                 f"{BY_NAME}{name} {mount_point} {kind} ro wait,first_stage_mount,nofail"
                 for kind in FILESYSTEMS
             ]
+    lines += [
+        "# The modules the import unpacked, over the system's folders of them.",
+        f"{BY_NAME}{MODULES} {MODULES_MOUNT} erofs ro wait,first_stage_mount,nofail",
+    ]
+    for folder, mount_points in MODULES_FOLDERS.items():
+        lines += [
+            f"{MODULES_MOUNT}/{folder} {mount_point} none bind first_stage_mount,nofail"
+            for mount_point in mount_points
+        ]
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
@@ -444,7 +479,7 @@ def make(release: Path, output: Path) -> dict:
             }
             for name in names
         ],
-        "optional_partitions": list(OPTIONAL),
+        "optional_partitions": [*OPTIONAL, MODULES],
     }
     for key in ("source_release_id", "sdk", "vendor_api"):
         if not description[key]:

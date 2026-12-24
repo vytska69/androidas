@@ -73,7 +73,7 @@ struct SystemDisk {
     }
 
     private(set) var partitions: [Partition]
-    let size: Int64
+    private(set) var size: Int64
 
     /// `room` is the size of an image that `replace` may put in a partition's
     /// place later.
@@ -93,7 +93,40 @@ struct SystemDisk {
         }
         guard result.count <= Self.entryCount else { throw FirmwareImportError.unsupported("partition count") }
         partitions = result
-        size = roundUp(at + Self.tableBytes + Self.sector, to: Self.alignment)
+        size = Self.size(partitionsEnd: at)
+    }
+
+    private static func size(partitionsEnd end: Int64) -> Int64 {
+        roundUp(end + tableBytes + sector, to: alignment)
+    }
+
+    /// The disk's size with an image of another size in the last partition.
+    func size(lastImage bytes: Int64) -> Int64 {
+        Self.size(partitionsEnd: (partitions.last?.start ?? 0) + roundUp(bytes, to: Self.alignment))
+    }
+
+    /// Fits the last partition and the tables to an image that the file has in its
+    /// place already.
+    mutating func resizeLast(_ name: String, imageBytes: Int64, file: OutputFile) throws {
+        guard let index = partitions.indices.last, partitions[index].name == name,
+            imageBytes > 0, imageBytes <= Self.largestPartition
+        else { throw FirmwareImportError.unsupported("\(name): size") }
+        partitions[index].imageBytes = imageBytes
+        partitions[index].contentBytes = imageBytes
+        partitions[index].expected = nil
+        size = size(lastImage: imageBytes)
+        // Shorter first: nothing of what was there stays behind the image.
+        try file.resize(partitions[index].start + imageBytes)
+        try writeTables(file)
+    }
+
+    /// Writes the last partition's own image again over whatever is there.
+    func restoreLast(_ name: String, file: OutputFile, work: Work) throws {
+        guard let last = partitions.last, last.name == name else { return }
+        try file.resize(last.start)
+        try file.resize(size)
+        try write(name, to: file, work: work)
+        try writeTables(file)
     }
 
     /// Puts another image in a partition that has the room for it.
@@ -197,14 +230,18 @@ struct SystemDisk {
     /// `later`, which `write(_:to:work:)` writes. The file is made at its full
     /// size, so what is zero is not written.
     func write(_ file: OutputFile, later: String? = nil, work: Work) throws {
-        try file.resize(size)
-        let (front, back) = try table()
-        try front.withUnsafeBytes { try file.write($0, at: 0) }
+        try writeTables(file)
         for partition in partitions where partition.name != later {
             try write(partition.name, to: file, work: work)
         }
-        try back.withUnsafeBytes { try file.write($0, at: size - Int64(back.count)) }
         try file.synchronize()
+    }
+
+    private func writeTables(_ file: OutputFile) throws {
+        try file.resize(size)
+        let (front, back) = try table()
+        try front.withUnsafeBytes { try file.write($0, at: 0) }
+        try back.withUnsafeBytes { try file.write($0, at: size - Int64(back.count)) }
     }
 
     func write(_ name: String, to file: OutputFile, work: Work) throws {

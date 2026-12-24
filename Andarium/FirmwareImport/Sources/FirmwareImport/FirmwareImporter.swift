@@ -29,7 +29,12 @@ public enum FirmwareImporter {
             var facts = try SystemFacts(
                 partitions: partitions.mapValues(\.source), vendorAPI: plan.support.vendorAPI, work: work)
             if !facts.isReadable { facts.use(firmware.metadata) }
-            return try plan.info(name, facts)
+            var info = try plan.info(name, facts)
+            // Counted here, so the person knows; the import can also do without.
+            if plan.unpacksModules, let modules = try UnpackedModules(partitions.mapValues(\.source), work: work) {
+                info.bytesNeeded = plan.disk.size(lastImage: modules.imageBytes)
+            }
+            return info
         }
     }
 
@@ -113,6 +118,8 @@ private struct ImportPlan {
     let support: SupportPack
     let taken: [String]
     let disk: SystemDisk
+    /// Whether the pack mounts the partition for the modules.
+    var unpacksModules: Bool { disk.partitions.last?.name == UnpackedModules.partition }
 
     init(_ firmware: Firmware, _ partitions: [String: Firmware.Partition], support: SupportPack) throws {
         self.firmware = firmware
@@ -128,7 +135,9 @@ private struct ImportPlan {
         }
         let extras = partitions.keys.filter(Firmware.isExtra).sorted()
         guard extras.count <= 32 else { throw FirmwareImportError.unsupported("partition count") }
-        for name in Set(extras).union(support.optionalPartitions).sorted() {
+        // Its size shows last, so it is the last one.
+        let modules = support.optionalPartitions.filter { $0 == UnpackedModules.partition }
+        for name in Set(extras).union(support.optionalPartitions).subtracting(modules).sorted() + modules {
             if let partition = partitions[name] {
                 images.append((name, partition.source, partition.sha256))
             } else if let empty = support.images["empty"] {
@@ -167,14 +176,14 @@ private struct ImportPlan {
         try work.begin(.reading, until: 0.85, total: disk.partitions.reduce(0) { $0 + $1.imageBytes })
         let file = try OutputFile(image, needed: disk.size)
         try disk.write(file, later: "odm", work: work)
-        let written = try FileSource(image)
+        var written = try FileSource(image)
         var finished: [String: ByteSource] = [:]
         for partition in disk.partitions where taken.contains(partition.name) {
             finished[partition.name] = try written.slice(partition.start, partition.imageBytes, partition.name)
         }
         var facts = try SystemFacts(partitions: finished, vendorAPI: support.vendorAPI, work: work)
         if !facts.isReadable { facts.use(firmware.metadata) }
-        let info = try info(fileName, facts)
+        var info = try info(fileName, facts)
         var chosen = disk
         if info.warnings.contains(.screenReaderAdded), let odm = support.odmWithReader {
             try chosen.replace("odm", with: odm.source, expected: odm.sha256)
@@ -188,6 +197,12 @@ private struct ImportPlan {
             properties.append(
                 .init(partition: "odm", file: Only64Bit.file, properties: [Only64Bit.property], isDone: false))
         }
+        var modules: UnpackedModules.Record?
+        if unpacksModules {
+            modules = try UnpackedModules(finished, work: work)?.write(to: &chosen, at: image, file: file, work: work)
+            info.bytesNeeded = chosen.size
+            written = try FileSource(image)
+        }
         try file.synchronize()
         try work.begin(.checking, until: 0.98, total: chosen.size)
         let digests = try chosen.digests(written, work: work)
@@ -197,7 +212,7 @@ private struct ImportPlan {
             folder.appendingPathComponent("guest/partition-layout.json"))
         try save(support.commandLine, folder.appendingPathComponent("boot/kernel-command-line.txt"))
         try save(
-            try manifest(info, facts, properties, disk: digests.disk),
+            try manifest(info, facts, properties, modules, disk: digests.disk),
             folder.appendingPathComponent("release-manifest.json"))
         return info
     }
@@ -205,7 +220,8 @@ private struct ImportPlan {
     /// What `SystemInfo` and `ReleaseIdentity` of AndariumCore read, and what
     /// was imported. It claims none of the project's own features.
     private func manifest(
-        _ info: FirmwareInfo, _ facts: SystemFacts, _ properties: [PhoneProperties.Record], disk: String
+        _ info: FirmwareInfo, _ facts: SystemFacts, _ properties: [PhoneProperties.Record],
+        _ modules: UnpackedModules.Record?, disk: String
     ) throws -> Data {
         let sdk = facts.sdk ?? support.sdk
         // Since Android 14 (34) the version is the SDK level less 20.
@@ -226,6 +242,7 @@ private struct ImportPlan {
         ]
         let changed = properties.filter(\.isDone).map(\.json)
         if !changed.isEmpty { origin["properties_disabled"] = changed }
+        if let modules { origin["modules"] = modules.json }
         origin["brand"] = info.brand
         origin["android"] = info.androidVersion
         origin["sdk"] = info.sdk

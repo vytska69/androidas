@@ -15,7 +15,7 @@ struct Payload {
     static let magic = Array("CrAU".utf8)
 
     /// The protobuf wire format: fields in order, whatever their meaning.
-    private struct Message {
+    struct Message {
         enum Value {
             case number(UInt64)
             case range(Range<Int>)
