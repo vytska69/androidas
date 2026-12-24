@@ -139,9 +139,12 @@ choose_voice() {
 #
 # Only a process counts as success. Before Android is ready for processes it takes
 # the request and holds it (mProcessesOnHold in ProcessList.java), for 35 and 56
-# seconds in two starts. Before the end of the start nothing is counted, for a
-# request can come too early in several ways; after it there are three attempts.
+# seconds in two starts. A request that it took is not repeated before the end of
+# the start: that only costs time then, and taking the entry away can stop a service
+# that nobody is bound to yet. Before that end nothing is counted, for a request
+# can come too early in several ways; after it there are three attempts.
 warm=0
+taken=
 warm_voice() {
     [ $warm -lt 3 ] && get tts_default_synth || return 0
     speaker=$value
@@ -168,7 +171,11 @@ warm_voice() {
         return 0
     fi
     case "$(service check deviceidle 2>/dev/null)" in *": not found"*) return 0 ;; esac
-    ! booted || warm=$((warm + 1))
+    if booted; then
+        warm=$((warm + 1))
+    elif [ -n "$taken" ]; then
+        return 0
+    fi
     # An entry from before the activity manager is known to the list never reaches
     # it, and a second one only prolongs that (DeviceIdleController.java,
     # addPowerSaveTempWhitelistAppDirectInternal): so it is taken away first.
@@ -176,6 +183,7 @@ warm_voice() {
     cmd deviceidle tempwhitelist -u "$user" -d 600000 "$speaker" >/dev/null 2>&1
     if am start-service --user "$user" -a android.intent.action.TTS_SERVICE \
         -p "$speaker" >/dev/null 2>&1; then
+        taken=1
         say "asked for the voice"
     fi
 }

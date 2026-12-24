@@ -1014,12 +1014,14 @@ class ScreenReaderStartTests(unittest.TestCase):
             '[ $n = 6 ] && { [ ! -e "$FAKE/services" ] || : >"$FAKE/early"\n'
             'rm "$FAKE/no-deviceidle"; }\n'
             '[ $n = 10 ] && { rm "$FAKE/refused"; : >"$FAKE/held"; }\n'
-            f'[ $n = 13 ] && : >"$FAKE/runs-{self.ENGINE}"\n'
-            '[ $n = 15 ] && { echo 1 >"$FAKE/prop-sys.boot_completed"\n'
+            f'[ $n = 18 ] && : >"$FAKE/runs-{self.ENGINE}"\n'
+            '[ $n = 16 ] && { echo 1 >"$FAKE/prop-sys.boot_completed"\n'
             'echo RUNNING_UNLOCKED >"$FAKE/lock"; }\n:\n'
         )
         self.assertEqual(self.run_start(), 0)
         self.assertFalse((self.root / "early").exists())
+        # Four are refused; the one that Android holds is not repeated until the end
+        # of the start, and then, without a process, twice.
         self.assertEqual(self.lines("services"), self.asked(self.ENGINE) * 7)
         self.assertIn("asked for the voice", self.lines("said"))
         self.assertIn("the voice runs", self.lines("said"))
