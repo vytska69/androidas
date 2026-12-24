@@ -148,6 +148,15 @@ struct BootBarScreenTests {
         #expect(guest(in: view) === display, "the display was made anew")
     }
 
+    // MARK: What VoiceOver hears
+
+    @Test func voiceOverHearsWordsAPersonUnderstands() {
+        #expect(BootView.words(for: .stage(.kernel)) == "The Linux kernel is starting")
+        #expect(BootView.words(for: .fault(.kernelPanic("no init"))) == "The kernel stopped: no init")
+        #expect(BootView.words(for: .stillStarting(minutes: 4)) == "Still starting: 4 minutes")
+        #expect(BootView.words(for: .stillStarting(minutes: 62)) == "Still starting: 1 hour, 2 minutes")
+    }
+
     // MARK: How much of the screen it takes
 
     @Test func openItTakesPartOfTheScreenOnly() {

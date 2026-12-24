@@ -47,6 +47,8 @@ struct BootView: View {
     @State private var stopWithdrawn = false
     /// How far Android has come, by the console; nil where nothing reads one.
     @State private var standing: BootStanding?
+    /// When VoiceOver hears how far the start is.
+    @State private var announcer = BootAnnouncer()
 
     struct Step {
         let title: String
@@ -85,12 +87,14 @@ struct BootView: View {
                 model.updateSlowStart()
                 let now = model.driver?.bootDiagnosis()?.standing
                 if now != standing { standing = now }
+                speakProgress()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
         .onChange(of: model.slowStart.showing) { _, showing in
             guard showing else { return }
             Self.announce(Self.slowTitle(longByNature: model.slowStart.longByNature))
+            announcer.spoke(at: elapsedSeconds)
         }
         .onChange(of: model.slowStart.stopping) { _, stopping in
             guard stopping else { return }
@@ -98,7 +102,9 @@ struct BootView: View {
         }
         .onChange(of: min(current, steps.count - 1)) { _, active in
             // VoiceOver hears each step as it starts, after what it is saying.
-            guard current < steps.count else { return }
+            // Where the console says the stages, it hears those (`speakProgress`),
+            // which are finer, and only the steps that follow them.
+            guard current < steps.count, !overGuest || standing == nil || active >= BootSteps.rootAppStep else { return }
             VoiceOver.announce(steps[active].title, queued: true)
         }
         .task(id: kind) {
@@ -452,6 +458,36 @@ struct BootView: View {
         longByNature
             ? String(localized: "Starting is taking a long time")
             : String(localized: "Starting is taking longer than usual")
+    }
+
+    /// How long the start has run.
+    private var elapsedSeconds: Int {
+        model.slowStart.began != nil ? model.bootElapsedSeconds() : Int(Date().timeIntervalSince(startedAt))
+    }
+
+    /// Tells VoiceOver what is new since the last second, after what it is
+    /// saying. A question that waits for an answer, and a start that is being
+    /// stopped, are not talked over: a stage reached meanwhile is said after.
+    private func speakProgress() {
+        guard overGuest, model.frozenBootStage == nil, !model.slowStart.stopping, !model.confirmingStop else { return }
+        #if !NO_JIT
+        guard model.jitQuestion == nil else { return }
+        #endif
+        for word in announcer.words(for: standing, at: elapsedSeconds) {
+            VoiceOver.announce(Self.words(for: word), queued: true)
+        }
+    }
+
+    static func words(for word: BootAnnouncer.Word) -> String {
+        switch word {
+        case .stage(let stage): FirmwareWords.stage(stage)
+        case .fault(let fault): FirmwareWords.fault(fault)
+        case .stillStarting(let minutes):
+            String(
+                localized:
+                    "Still starting: \(Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide)))",
+                comment: "VoiceOver says it about every two minutes while a start shows nothing new: the time it has run, as in 4 minutes.")
+        }
     }
 
     /// Spoken at once, not after VoiceOver's own speech.

@@ -520,7 +520,9 @@ show the end screen and require reopening the app.
   (`BootBarLayout`); the choice is kept (`BootDetailsPreference`). The JIT
   question and the card of an app that waits for Android show with the details
   closed too. The guest takes no touch before the run
-  (`Phase.guestTakesTouches`). Recovery keeps an opaque screen.
+  (`Phase.guestTakesTouches`). Recovery keeps an opaque screen. VoiceOver hears
+  each new stage once and, after two minutes without news, that the start goes
+  on (`BootAnnouncer`).
 - **Slow start.** After a patience threshold on the pause-aware `GuestRunClock`
   (`SlowStart`), the boot screen offers synced Stop (`RunStop`/`StopSettle`)
   and Send feedback with a masked start log attached. The log includes stage
