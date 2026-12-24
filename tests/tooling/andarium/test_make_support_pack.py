@@ -1637,6 +1637,12 @@ class BootAnimationTests(unittest.TestCase):
         self.animation("product/media", "720 1600 60\n")
         self.assertFalse(self.shown())
 
+    def test_a_file_of_another_name_alone_stays_off(self) -> None:
+        self.animation("product/media", "720 1600 60\n")
+        folder = self.root / "product/media"
+        (folder / "bootanimation.zip").rename(folder / "bootanimation-dark.zip")
+        self.assertFalse(self.shown())
+
     def test_init_waits_for_the_script_before_surfaceflinger(self) -> None:
         script = (SOURCES / "init.imported.rc").read_text()
         line = "exec u:r:shell:s0 shell shell -- /system/bin/sh /odm/etc/boot-animation.sh"

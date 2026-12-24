@@ -28,6 +28,14 @@ for path in /apex/com.android.bootanimation/etc /product/media /oem/media /syste
     fi
 done
 
+# ro.product.bootanim.file can give the product's another name, and this domain may
+# not read it. Where there is only such a file, its rate is not known.
+if [ -z "$file" ]; then
+    for path in "$root"/product/media/bootanimation*.zip; do
+        [ ! -e "$path" ] || exit 0
+    done
+fi
+
 if [ -n "$file" ]; then
     # The first line of the description: width, height, frames a second.
     line=$(timeout 5 unzip -p "$file" desc.txt 2>/dev/null | head -n 1 | tr -d '\r')
