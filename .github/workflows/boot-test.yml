@@ -295,6 +295,8 @@ jobs:
 
       - name: Collect
         if: always() && env.UDID != ''
+        env:
+          FIRMWARE: ${{ inputs.firmware }}
         run: |
           mkdir -p out
           serial=127.0.0.1:$ADB_PORT
@@ -325,7 +327,23 @@ jobs:
             sh_ dumpsys package com.android.talkback > out/talkback-package.txt || true
             limited 120 adb -s "$serial" logcat -b all -d -v threadtime > out/logcat-final.txt || true
           fi
-          log show --last 60m --predicate 'process == "Andarium"' --style compact > out/host-app.log 2>/dev/null || true
+          # The second start is to show what the packages gain that every start runs,
+          # so the first session lasts until compile.sh has done them.
+          if [ "$FIRMWARE" != release ] &&
+              [ "$(limited 10 adb -s "$serial" get-state 2>/dev/null || true)" = device ]; then
+            wait_start=$SECONDS
+            compiled=
+            while [ $((SECONDS - wait_start)) -lt 1200 ]; do
+              if limited 60 adb -s "$serial" logcat -d -s andarium_compile 2>/dev/null |
+                  grep -aqE 'what every start runs is done|: gave up|: not complete|: done after'; then
+                compiled=$((SECONDS - wait_start)); break
+              fi
+              sleep 15
+            done
+            echo "compile_waited_seconds=${compiled:-more than 1200}" | tee -a out/result.txt
+            limited 120 adb -s "$serial" logcat -b all -d -v threadtime -s andarium_compile artd dex2oat64 > out/compile.txt || true
+          fi
+          log show --last 90m --predicate 'process == "Andarium"' --style compact > out/host-app.log 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/*ndarium* out/ 2>/dev/null || true
           cp "$RUNNER_TEMP/xcodebuild.log" out/ 2>/dev/null || true
           tail -60 out/console.log || true
@@ -408,6 +426,7 @@ jobs:
           booted=
           reader=
           speech=
+          echo "second_launched_at=$(date -u +%T)" > out/second/result.txt
           while [ $((SECONDS - start)) -lt 2400 ]; do
             limited 10 adb connect "$serial" > /dev/null 2>&1 || true
             if [ "$(limited 10 adb -s "$serial" get-state 2>/dev/null || true)" = device ]; then
@@ -438,7 +457,15 @@ jobs:
             sleep 5
           done
           printf 'second_adb_seconds=%s\nsecond_boot_completed_seconds=%s\nsecond_reader_seconds=%s\nsecond_speech_seconds=%s\n' \
-            "$connected" "$booted" "$reader" "$speech" | tee out/second/result.txt
+            "$connected" "$booted" "$reader" "$speech" | tee -a out/second/result.txt
+          # The guest's own times, for the polls above see the reader only after the
+          # boot: TalkBack's process, the voice's, and the first words.
+          at() { { grep -aE -m1 "$1" out/second/logcat.txt || true; } | cut -c7-14; }
+          {
+            echo "second_talkback_process_at=$(at 'Start proc [0-9]+:[a-z.]*\.talkback/')"
+            echo "second_voice_process_at=$(at 'Start proc [0-9]+:com\.reecedunn\.espeak/')"
+            echo "second_first_words_at=$(at tts_speak_success)"
+          } | tee -a out/second/result.txt
           echo "second_zygote_starts=$(grep -ac "starting service 'zygote'" out/second/console.log || true)" |
             tee -a out/second/result.txt
           { echo; echo '### Second start'; cat out/second/result.txt; } >> "$GITHUB_STEP_SUMMARY"
