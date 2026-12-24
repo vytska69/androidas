@@ -138,7 +138,8 @@ private struct ImportPlan {
         taken = own.filter { partitions[$0] != nil } + extras
         // Which odm image it is and which files change shows only in the written
         // system, and the disk's size is the same whatever it is.
-        var room = support.odmWithReader.map { ["odm": $0.source.size] } ?? [:]
+        let odm = [support.images["odm"], support.odmWithReader].compactMap { $0?.source.size }.max() ?? 0
+        var room = ["odm": roundUp(odm, to: SystemDisk.alignment) + Only64Bit.room]
         for name in taken { room[name] = (partitions[name]?.source.size ?? 0) + PhoneProperties.room }
         disk = try SystemDisk(images, room: room)
     }
@@ -178,9 +179,15 @@ private struct ImportPlan {
         if info.warnings.contains(.screenReaderAdded), let odm = support.odmWithReader {
             try chosen.replace("odm", with: odm.source, expected: odm.sha256)
         }
-        let properties = try PhoneProperties.disable(
+        var properties = try PhoneProperties.disable(
             in: &chosen, partitions: taken, written: written, file: file, work: work)
         try chosen.write("odm", to: file, work: work)
+        if info.warnings.contains(.only64Bit),
+            try !Only64Bit.enable(in: &chosen, written: written, file: file, work: work)
+        {
+            properties.append(
+                .init(partition: "odm", file: Only64Bit.file, properties: [Only64Bit.property], isDone: false))
+        }
         try file.synchronize()
         try work.begin(.checking, until: 0.98, total: chosen.size)
         let digests = try chosen.digests(written, work: work)
@@ -212,7 +219,7 @@ private struct ImportPlan {
         var origin: [String: Any] = [
             "schema": 1, "file": info.fileName, "kind": info.kind.rawValue, "name": info.name,
             "partitions": info.partitions,
-            // A property that could not be disabled concerns only who looks for the
+            // A property that could not be changed concerns only who looks for the
             // reason of a start that fails, so the person is not told.
             "warnings": info.warnings.map(\.record)
                 + properties.filter { !$0.isDone }.map { ["kind": "propertiesKept"].merging($0.json) { $1 } },
@@ -239,6 +246,7 @@ extension FirmwareWarning {
         case .dynamicPartitionsMissing(let names): ["kind": "dynamicPartitionsMissing", "partitions": names]
         case .noScreenReader: ["kind": "noScreenReader"]
         case .screenReaderAdded: ["kind": "screenReaderAdded"]
+        case .only64Bit: ["kind": "only64Bit"]
         }
     }
 }
@@ -300,6 +308,7 @@ private struct ReleaseImport {
             partitions: sources, vendorAPI: android["vendor_api_level"] as? Int ?? 0, work: work)
         var warnings: [FirmwareWarning] = []
         if facts.hasScreenReader == false { warnings.append(.noScreenReader) }
+        if facts.isOnly64Bit == true { warnings.append(.only64Bit) }
         let major = (android["major"] as? Int).map(String.init)
         return FirmwareInfo(
             fileName: fileName, kind: .release,

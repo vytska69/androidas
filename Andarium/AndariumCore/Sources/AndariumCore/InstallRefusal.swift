@@ -79,7 +79,7 @@ public enum InstallRefusal: Error, Equatable, Sendable {
                 bundle: .module)
         case .noMatchingProcessor:
             String(
-                localized: "This app isn\u{2019}t made for ARM processors. Choose an ARM version of it.",
+                localized: "This app isn\u{2019}t made for this virtual machine\u{2019}s processor. Choose a 64-bit ARM version of it.",
                 bundle: .module)
         case .damagedOrEncrypted:
             String(

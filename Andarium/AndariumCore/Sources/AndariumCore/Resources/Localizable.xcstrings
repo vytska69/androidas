@@ -2539,30 +2539,30 @@
         }
       }
     },
-    "This app isn’t made for ARM processors. Choose an ARM version of it." : {
+    "This app isn’t made for this virtual machine’s processor. Choose a 64-bit ARM version of it." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta versión de la aplicación no es compatible con procesadores ARM. Elige una versión para ARM."
+            "value" : "Esta aplicación no es compatible con el procesador de esta máquina virtual. Elige una versión para ARM de 64 bits."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このアプリはARMプロセッサ向けではありません。ARM向けのバージョンを選択してください。"
+            "value" : "このアプリはこの仮想マシンのプロセッサ向けではありません。64ビットARM向けのバージョンを選択してください。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此应用不适用于ARM处理器。请选择适用于ARM的版本。"
+            "value" : "此应用不适用于此虚拟机的处理器。请选择适用于64位ARM的版本。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此應用程式不適用於ARM處理器。請選擇適用於ARM的版本。"
+            "value" : "此應用程式不適用於此虛擬機器的處理器。請選擇適用於64位元ARM的版本。"
           }
         }
       }

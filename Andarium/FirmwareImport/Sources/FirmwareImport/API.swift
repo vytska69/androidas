@@ -62,6 +62,9 @@ public enum FirmwareWarning: Sendable, Equatable {
     /// The firmware has no screen reader, and the import adds the support
     /// pack's with its speech engine.
     case screenReaderAdded
+    /// The system has no 32-bit support, so applications made for 32-bit
+    /// processors alone cannot be installed.
+    case only64Bit
 }
 
 public enum FirmwareImportError: Error, Equatable, Sendable {

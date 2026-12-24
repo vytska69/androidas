@@ -56,6 +56,8 @@ enum FirmwareWords {
             String(localized: "No screen reader was found in this firmware. VoiceOver cannot read inside Android, so Android may be silent.")
         case .screenReaderAdded:
             String(localized: "This firmware has no screen reader, so Andarium adds TalkBack with the eSpeak NG voice. If VoiceOver is on when you start Android, TalkBack turns on by itself.")
+        case .only64Bit:
+            String(localized: "This system runs only 64-bit apps. Apps made only for older 32-bit phones can\u{2019}t be installed. Most current apps are not affected.")
         }
     }
 

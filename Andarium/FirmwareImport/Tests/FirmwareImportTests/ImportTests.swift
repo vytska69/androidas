@@ -342,7 +342,9 @@ final class ImportTests: XCTestCase {
         let entries = try XCTUnwrap((layout["system_disk"] as? [String: Any])?["partitions"] as? [[String: Any]])
         let odm = try XCTUnwrap(entries.first { $0["name"] as? String == "odm" })
         // Without the other image there is no room kept for it.
-        XCTAssertEqual(odm["image_bytes"] as? Int, try Data(contentsOf: copy.appendingPathComponent("odm.img")).count)
+        XCTAssertEqual(
+            odm["image_bytes"] as? Int,
+            try Data(contentsOf: copy.appendingPathComponent("odm.img")).count + Int(Only64Bit.room))
     }
 
     func testTheAddedImageIsChecked() throws {

@@ -28,6 +28,12 @@ enum PhoneProperties {
         // The density of the phone's screen, in place of the one the host
         // application passes for its own (`init.vendor.rc`).
         "ro.sf.lcd_density",
+        // Whether the phone's kernel has fuse-bpf, which ours has not. vold believes
+        // it and leaves out the mounts of Android/data and Android/obb, but the
+        // FUSE daemon finds no program and refuses applications these folders.
+        // Without the properties both ask the kernel.
+        // vold: Utils.cpp, model/EmulatedVolume.cpp; MediaProvider: jni/FuseDaemon.cpp.
+        "persist.sys.fuse.bpf.override", "ro.fuse.bpf.enabled",
     ]
 
     /// The room a partition keeps behind its image for changed copies of files.
@@ -106,7 +112,7 @@ enum PhoneProperties {
         return records
     }
 
-    private static func isAboutTheImage(_ error: Error) -> Bool {
+    static func isAboutTheImage(_ error: Error) -> Bool {
         switch error as? FirmwareImportError {
         case .damaged, .unsupported: true
         default: false

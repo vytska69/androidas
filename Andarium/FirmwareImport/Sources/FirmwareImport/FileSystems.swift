@@ -12,6 +12,8 @@ protocol FileSystem: AnyObject {
     func entries(_ node: Node) throws -> [String: Int64]
     func node(_ number: Int64) throws -> Node
     func isFolder(_ node: Node) -> Bool
+    /// A regular file, not a link.
+    func isFile(_ node: Node) -> Bool
     func contents(_ node: Node, limit: Int) throws -> [UInt8]
     /// What to write to give a regular file, whose contents are `old`, other
     /// contents of the same length. Unsupported where that cannot be done
@@ -50,7 +52,7 @@ enum FileSystems {
 
 /// Files by path. Links are not followed.
 protocol FolderReader: AnyObject {
-    /// Nil when there is no such file.
+    /// Nil when there is no such file, or a link in its place.
     func file(_ path: String, limit: Int) throws -> [UInt8]?
     /// Nil when there is no such folder.
     func folder(_ path: String) throws -> [String]?
@@ -81,7 +83,7 @@ private final class Reader<System: FileSystem>: FolderReader {
     }
 
     func file(_ path: String, limit: Int) throws -> [UInt8]? {
-        guard let node = try node(path), !system.isFolder(node) else { return nil }
+        guard let node = try node(path), system.isFile(node) else { return nil }
         return try system.contents(node, limit: limit)
     }
 
@@ -204,6 +206,7 @@ private final class Ext4: FileSystem {
     }
 
     func isFolder(_ node: Node) -> Bool { node.mode & 0xf000 == 0x4000 }
+    func isFile(_ node: Node) -> Bool { node.mode & 0xf000 == 0x8000 }
 
     func contents(_ node: Node, limit: Int) throws -> [UInt8] {
         guard node.size <= Int64(limit) else { throw FirmwareImportError.damaged(Self.what) }
@@ -460,6 +463,7 @@ private final class Erofs: FileSystem {
     }
 
     func isFolder(_ node: Node) -> Bool { node.mode & 0xf000 == 0x4000 }
+    func isFile(_ node: Node) -> Bool { node.mode & 0xf000 == 0x8000 }
 
     func contents(_ node: Node, limit: Int) throws -> [UInt8] {
         guard node.size <= Int64(limit) else { throw damaged }

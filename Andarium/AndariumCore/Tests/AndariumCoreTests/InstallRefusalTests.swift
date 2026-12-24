@@ -31,7 +31,7 @@ struct InstallRefusalTests {
         #expect(InstallRefusal.damaged.message
             == "This file is damaged or its parts don\u{2019}t match. Download it again or choose another.")
         #expect(InstallRefusal.noMatchingProcessor.message
-            == "This app isn\u{2019}t made for ARM processors. Choose an ARM version of it.")
+            == "This app isn\u{2019}t made for this virtual machine\u{2019}s processor. Choose a 64-bit ARM version of it.")
         #expect(InstallRefusal.damagedOrEncrypted.message
             == "This file is damaged or encrypted. Download it again or choose another.")
         #expect(InstallRefusal.partTooLarge.message == "Android can\u{2019}t install an app with a part of 4 GiB or more.")

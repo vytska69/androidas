@@ -25,6 +25,10 @@ final class PropertyTests: XCTestCase {
             "ro.hardware.egl=adreno\nro.hardware=qcom\nro.sf.lcd_density=440\nro.hardware.egl=adreno\n",
             "#o.hardware.egl=adreno\nro.hardware=qcom\n#o.sf.lcd_density=440\n#o.hardware.egl=adreno\n",
             ["ro.hardware.egl", "ro.sf.lcd_density"])
+        check(
+            "persist.sys.fuse.bpf.override=true\npersist.sys.fuse.passthrough.enable=true\nro.fuse.bpf.enabled=true\n",
+            "#ersist.sys.fuse.bpf.override=true\npersist.sys.fuse.passthrough.enable=true\n#o.fuse.bpf.enabled=true\n",
+            ["persist.sys.fuse.bpf.override", "ro.fuse.bpf.enabled"])
         for text in [
             "", "#ro.bpf.kver_override=1\n", "ro.bpf.kver_overrides=1\n", "x=ro.bpf.kver_override=1\n",
             "ro.bpf.kver_override\n", "ro.build.fingerprint=a/b/c:17/ID/1:user/release-keys\n",
