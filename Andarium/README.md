@@ -199,7 +199,8 @@ system disk is made for imported firmware (Android 17 or later).
   after the start and the user is unlocked, and gives up after about 15 minutes
   until the next start; its steps are in logcat under `andarium_reader`.
   Afterwards the person's own choice stands, and a later start only makes sure
-  that a TalkBack that was left on runs.
+  that a TalkBack that was left on runs. It changes no package there before
+  Android has had its own turn to read the readers, for that would skip it.
 - `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
   NG in `/odm/app`, their files as the release stores and signs them with the
   results of ART's check of their code (`.vdex`), and their licences. The import

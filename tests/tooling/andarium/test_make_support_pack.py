@@ -959,6 +959,34 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("puts") + self.lines("round"), [])
 
+    def test_a_later_start_leaves_switch_user_its_turn(self) -> None:
+        # A package that changes before switchUser makes it bind no reader.
+        self.run_start()
+        self.early()
+        (self.root / "installed").write_text("0")
+        (self.root / "no-accessibility").unlink()
+        (self.root / "lock").write_text("BOOTING\n")
+        # Where switchUser binds nothing, the changes follow, two rounds apart.
+        (self.root / "tick").write_text(
+            '[ -e "$FAKE/changes" ] && grep -c . "$FAKE/changes" >>"$FAKE/counts"\n'
+            '[ $n = 8 ] && { [ ! -e "$FAKE/changes" ] || : >"$FAKE/early"\n'
+            'echo RUNNING_LOCKED >"$FAKE/lock"; }\n'
+            '[ $n = 11 ] && echo 1 >"$FAKE/installed"\n:\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertFalse((self.root / "early").exists())
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE) * 2)
+        self.assertEqual(self.lines("counts"), ["2", "2", "4"])
+        self.assertEqual(self.lines("puts"), [])
+        self.assertEqual(self.lines("said")[-1], "done: TalkBack is running")
+        # Where it binds TalkBack, no package changes at all.
+        (self.root / "prop-sys.boot_completed").write_text("\n")
+        (self.root / "lock").write_text("BOOTING\n")
+        (self.root / "installed").write_text("0")
+        (self.root / "tick").write_text('[ $n = 4 ] && echo 1 >"$FAKE/installed"\n:\n')
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("changes"), [])
+
     def test_a_chosen_voice_is_the_only_one_started(self) -> None:
         self.run_start()
         self.assertEqual(len(self.lines("services")), 2)

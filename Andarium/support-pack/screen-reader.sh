@@ -19,7 +19,9 @@
 # itself for initialised and switchUser returns without reading them. A setting
 # that is there already it leaves alone, without starting TalkBack, until any
 # package changes; from one that is written now, it removes TalkBack. So this
-# script changes a package itself, and writes where the list is not empty.
+# script changes a package itself, and writes where the list is not empty. Such a
+# change is one of those that spoil switchUser, so at a later start, where the
+# setting is there already, the script leaves switchUser its turn first.
 
 tag=andarium_reader
 mark=andarium_screen_reader_offered
@@ -187,11 +189,25 @@ look() {
 # has already changes nothing: at least one of them is a change, and none is left
 # behind. One that the person disabled stays so, and without a package nothing is
 # changed.
+#
+# At a later start it waits while the user is BOOTING: in four of four second
+# starts switchUser came within that time and would have bound TalkBack, but the
+# change that this script had made before made it return in three, and TalkBack's
+# process started 40 to 106 seconds after it instead of 2. A first start does not
+# wait: there the change is what bound TalkBack, before switchUser came. The first
+# change that Android sees can still be the one that it skips
+# (onSomePackagesChanged), so at a later start the next one follows sooner.
 wait=0
 refresh() {
+    if [ -n "$offered" ] && ! booted; then
+        case "$(am get-started-user-state "$user" 2>/dev/null)" in
+            *BOOTING*) return 0 ;;
+        esac
+    fi
     wait=$((wait - 1))
     [ $wait -lt 0 ] && [ -n "$changed" ] || return 0
     wait=3
+    [ -z "$offered" ] || wait=1
     disabled=$(pm list packages -d --user "$user" "$changed" 2>/dev/null) || return 0
     case "$disabled" in *$changed*) return 0 ;; esac
     say "asking Android to read the installed readers again ($changed)"
