@@ -691,6 +691,48 @@ class PackTests(unittest.TestCase):
             text.encode() in manifest or text.encode("utf-16-le") in manifest, "another package"
         )
 
+    def test_the_lights_hal_is_a_program_of_its_own_domain(self) -> None:
+        self.make()
+        source = SOURCES / "light"
+        name = "android.hardware.light-service.andarium"
+        program = (source / name).read_bytes()
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            for path in ("bin", "bin/hw"):
+                self.assertEqual(nodes[path].mode, DIRECTORY)
+                self.assertEqual(nodes[path].xattrs, {LABEL: b"u:object_r:vendor_file:s0"})
+            node = nodes[f"bin/hw/{name}"]
+            self.assertEqual((node.mode, node.uid, node.gid), (stat.S_IFREG | 0o755, 0, 0))
+            self.assertEqual(node.xattrs, {LABEL: b"u:object_r:hal_light_default_exec:s0"})
+            self.assertEqual(node.data, program)
+            for path, extension in (("etc/init", "rc"), ("etc/vintf/manifest", "xml")):
+                added = nodes[f"{path}/{name}.{extension}"]
+                self.assertEqual((added.mode, added.xattrs), (FILE, {LABEL: CONFIGS}))
+                self.assertEqual(added.data, (source / f"{name}.{extension}").read_bytes())
+                self.assertEqual(nodes[path].xattrs, {LABEL: CONFIGS})
+        # An arm64 program that a kernel with pages of 16 KiB loads as well.
+        self.assertEqual(program[:6], b"\x7fELF\x02\x01")
+        self.assertEqual(struct.unpack_from("<H", program, 18), (183,))
+        offset = struct.unpack_from("<Q", program, 32)[0]
+        size, count = struct.unpack_from("<HH", program, 54)
+        headers = [
+            struct.unpack_from("<IIQQQQQQ", program, offset + size * i) for i in range(count)
+        ]
+        loaded = [header for header in headers if header[0] == 1]
+        self.assertTrue(loaded)
+        self.assertEqual({header[7] for header in loaded}, {16384})
+        # What init starts, servicemanager lets register and the program registers.
+        script = (source / f"{name}.rc").read_text()
+        self.assertIn(f"\nservice vendor.light-default /odm/bin/hw/{name}\n", script)
+        hal = ElementTree.parse(source / f"{name}.xml").getroot().find("hal")
+        self.assertEqual(hal.get("format"), "aidl")
+        instance = f"{hal.findtext('name')}.{hal.findtext('fqname')}"
+        self.assertIn(f"    interface aidl {instance}\n", script)
+        code = (source / "light.cpp").read_text()
+        self.assertIn(f'"{instance}"', code)
+        self.assertIn(instance.encode() + b"\0", program)
+        self.assertIn(f"interface_version = {hal.findtext('version')};", code)
+
     def test_the_scripts_mounts_have_directories_of_their_own(self) -> None:
         # lowerdir names the added directory first and the covered one second.
         script = (SOURCES / "init.imported.rc").read_text()

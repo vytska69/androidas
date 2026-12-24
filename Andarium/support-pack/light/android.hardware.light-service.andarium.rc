@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# HyperOS cannot start without a lights HAL; light/light.cpp has the reason.
+service vendor.light-default /odm/bin/hw/android.hardware.light-service.andarium
+    interface aidl android.hardware.light.ILights/default
+    class hal
+    user nobody
+    group nobody

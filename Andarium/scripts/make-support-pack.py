@@ -194,18 +194,27 @@ READER_FILES = {
 READER_LABEL = b"u:object_r:vendor_app_file:s0"
 # The licences of the release's product partition, the applications' among them.
 READER_NOTICE = ("etc/NOTICE-screen-reader.xml.gz", "etc/NOTICE.xml.gz")
+# The lights HAL, without which the system server of HyperOS ends at every start
+# (light.cpp), in both odm images. The labels are the platform's for /odm/bin and the
+# vendor policy's for a lights HAL, which init starts in that HAL's own domain.
+LIGHT = "android.hardware.light-service.andarium"
+LIGHT_PROGRAM = f"bin/hw/{LIGHT}"
+LIGHT_LABEL = b"u:object_r:hal_light_default_exec:s0"
+PROGRAMS_LABEL = b"u:object_r:vendor_file:s0"
 # What both odm images gain, by its place there. What turns the screen reader on
 # serves a firmware's own as well as the added one.
 IMPORTED = {
     "etc/boot-animation.sh": "boot-animation.sh",
     "etc/boot-log.sh": "boot-log.sh",
     "etc/compile.sh": "compile.sh",
+    f"etc/init/{LIGHT}.rc": f"light/{LIGHT}.rc",
     "etc/init/init.boot-log.rc": "init.boot-log.rc",
     "etc/init/init.compile.rc": "init.compile.rc",
     "etc/init/init.imported.rc": "init.imported.rc",
     "etc/init/init.screen-reader.rc": "init.screen-reader.rc",
     "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
     "etc/screen-reader.sh": "screen-reader.sh",
+    f"etc/vintf/manifest/{LIGHT}.xml": f"light/{LIGHT}.xml",
 }
 # An empty directory, which init.imported.rc mounts over what an imported system
 # must not find. Every domain may read one with the label of odm's etc.
@@ -404,22 +413,27 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
     for name in ODM_PROPERTIES:
         if re.search(rf"^{re.escape(name)}=".encode(), nodes[properties].data, re.MULTILINE):
             raise PackError(f"the release's odm sets {name} itself")
-    if taken := sorted(nodes.keys() & {*IMPORTED, ABSENT, OVERLAY}):
+    if taken := sorted(nodes.keys() & {*IMPORTED, ABSENT, OVERLAY, LIGHT_PROGRAM}):
         raise PackError(f"the release's odm has a {taken[0]}")
     nodes[policy] = grown(policy, (SOURCES / "odm_sepolicy.cil").read_bytes())
     nodes[properties] = grown(
         properties, f"# from Andarium/scripts/make-support-pack.py\n{values}".encode()
     )
     for path, source in IMPORTED.items():
-        nodes.setdefault(str(Path(path).parent), file_like("etc", stat.S_IFDIR | 0o755, None))
+        for parent in map(str, Path(path).parents[:-1]):
+            nodes.setdefault(parent, file_like("etc", stat.S_IFDIR | 0o755, None))
         nodes[path] = file_like("etc", stat.S_IFREG | 0o644, (SOURCES / source).read_bytes())
     nodes[ABSENT] = file_like("etc", stat.S_IFDIR | 0o755, None)
-    labelled = {"security.selinux": OVERLAY_LABEL}
-    for path, mode, data in (
-        (str(Path(OVERLAY).parent), stat.S_IFDIR | 0o755, None),
-        (OVERLAY, stat.S_IFREG | 0o644, (SOURCES / OVERLAY_SOURCE).read_bytes()),
+    for path, mode, label, source in (
+        (str(Path(OVERLAY).parent), stat.S_IFDIR | 0o755, OVERLAY_LABEL, None),
+        (OVERLAY, stat.S_IFREG | 0o644, OVERLAY_LABEL, OVERLAY_SOURCE),
+        ("bin", stat.S_IFDIR | 0o755, PROGRAMS_LABEL, None),
+        ("bin/hw", stat.S_IFDIR | 0o755, PROGRAMS_LABEL, None),
+        (LIGHT_PROGRAM, stat.S_IFREG | 0o755, LIGHT_LABEL, f"light/{LIGHT}"),
     ):
-        nodes.setdefault(path, replace(file_like("etc", mode, data), xattrs=labelled))
+        data = None if source is None else (SOURCES / source).read_bytes()
+        node = replace(file_like("etc", mode, data), xattrs={"security.selinux": label})
+        nodes.setdefault(path, node)
     if reader is not None:
         path = READER_NOTICE[0]
         reader[path] = replace(reader[path], xattrs=dict(nodes["etc"].xattrs))

@@ -190,6 +190,11 @@ system disk is made for imported firmware (Android 17 or later).
   frames a second: HyperOS 4 has 5, LineageOS 60, so the former is shown and the
   latter is not.
 
+  [`light/`](support-pack/light) is a lights HAL for a machine without lights. The
+  release does without, but the system server of HyperOS 4 takes the notification
+  light at its start without asking whether there is one, and ended there again and
+  again. The program beside its source is made by `build.sh` with the Android NDK.
+
   Android's own log reaches the console, which is what the application keeps and
   shares, where Android does not start: [`boot-log.sh`](support-pack/boot-log.sh)
   writes the end of logcat's crashes, errors and waits there after about 3, 8,
