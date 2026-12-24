@@ -188,8 +188,9 @@ system disk is made for imported firmware (Android 17 or later).
   starts with the zygote and writes the setting after Android's settings are
   there and before its accessibility service, which then finds TalkBack as at a
   later start and binds it while the rest of Android still starts. It also
-  starts the added voice where that is the chosen one, for Android gives a voice
-  30 seconds to connect and TalkBack loses its first words with that. It runs as
+  starts the voice, the chosen one or else the firmware's, for Android gives a
+  voice 30 seconds to connect and TalkBack loses its first words with that; it
+  asks until the voice has a process. It runs as
   root, because HyperOS refuses the shell user, and so the application's own
   switch over adb, the permission to write settings until the person allows it
   in the developer options. A setting written while the accessibility service

@@ -8,10 +8,12 @@
 # It runs as root in the shell's domain, for HyperOS answers "no" when the shell
 # user asks for WRITE_SECURE_SETTINGS, unless a person with an account of the
 # maker allowed it (com.android.server.pm.PackageManagerServiceImpl,
-# preCheckUidPermission). Android's settings command serves root, too.
+# preCheckUidPermission). Android's settings command serves root, too. The group
+# readproc lets the script see whether the voice has a process, as it does for
+# adb's shell: /proc is mounted with hidepid.
 service andarium_screen_reader /system/bin/sh /odm/etc/screen-reader.sh
     user root
-    group shell
+    group shell readproc
     seclabel u:r:shell:s0
     oneshot
     disabled

@@ -710,16 +710,20 @@ class ScreenReaderStartTests(unittest.TestCase):
             'case "$1" in\n'
             'get-current-user) cat "$FAKE/user" ;;\n'
             'get-started-user-state) cat "$FAKE/lock" ;;\n'
-            'start-service) echo "$*" >>"$FAKE/services" ;;\n'
+            'start-service) echo "$*" >>"$FAKE/services"\n'
+            '    [ ! -e "$FAKE/refused" ] || exit 1\n'
+            '    [ -e "$FAKE/held" ] || : >"$FAKE/runs-$7" ;;\n'
             "*) exit 9 ;;\nesac",
         )
         self.tool("getprop", 'cat "$FAKE/prop-$1" 2>/dev/null || echo')
         (self.root / "prop-sys.boot_completed").write_text("1\n")
         self.tool("cmd", 'echo "$*" >>"$FAKE/services"')
+        self.tool("pidof", '[ -e "$FAKE/runs-$1" ] && echo 1234')
         self.tool(
             "service",
-            '[ ! -e "$FAKE/no-accessibility" ] || no=1\n'
-            '[ "$*" = "check accessibility" ] && echo "Service $2: ${no:+not }found"',
+            '[ "$1 $#" = "check 2" ] || exit 9\n'
+            '[ ! -e "$FAKE/no-$2" ] || no=1\n'
+            'echo "Service $2: ${no:+not }found"',
         )
         (self.root / "user").write_text("10\n")
         (self.root / "lock").write_text("RUNNING_UNLOCKED\n")
@@ -788,6 +792,8 @@ class ScreenReaderStartTests(unittest.TestCase):
     def run_start(self) -> int:
         for name in ("round", "said", "changes", "puts", "services", "slept"):
             (self.root / name).unlink(missing_ok=True)
+        for path in self.root.glob("runs-*"):
+            path.unlink()
         return subprocess.run(
             ["/bin/sh", str(SOURCES / "screen-reader.sh")],
             check=False,
@@ -830,7 +836,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "installed").write_text("0")
         (self.root / "list-loads").touch()
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("services"), [])
+        self.assertEqual(self.lines("services"), self.asked("com.google.android.tts"))
         self.assertEqual(self.lines("changes"), self.changed("com.google.android.tts"))
         self.assertEqual(self.settings(), {self.SERVICES: self.GOOGLE, self.MARK: "1"})
 
@@ -881,6 +887,15 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.settings(), {})
 
     @staticmethod
+    def asked(voice: str) -> list[str]:
+        """One request for the voice, from a clean entry in the list."""
+        return [
+            f"deviceidle tempwhitelist -r -u 10 {voice}",
+            f"deviceidle tempwhitelist -u 10 -d 600000 {voice}",
+            f"start-service --user 10 -a android.intent.action.TTS_SERVICE -p {voice}",
+        ]
+
+    @staticmethod
     def changed(package: str) -> list[str]:
         """One change that makes Android read the list, and back."""
         return [f"enable {package}", f"default-state {package}"]
@@ -914,13 +929,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         # Asks often for the settings alone, whose lead is short.
         self.assertEqual(self.lines("slept")[:6], ["4", "4", "1", "1", "10", "10"])
         # The voice runs before TalkBack asks for it, and once.
-        self.assertEqual(
-            self.lines("services"),
-            [
-                f"deviceidle tempwhitelist -u 10 -d 600000 {self.ENGINE}",
-                f"start-service --user 10 -n {self.ENGINE}/.TtsService",
-            ],
-        )
+        self.assertEqual(self.lines("services"), self.asked(self.ENGINE))
         self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
 
     def test_who_comes_late_during_the_start_waits_for_the_list(self) -> None:
@@ -989,9 +998,46 @@ class ScreenReaderStartTests(unittest.TestCase):
 
     def test_a_chosen_voice_is_the_only_one_started(self) -> None:
         self.run_start()
-        self.assertEqual(len(self.lines("services")), 2)
+        self.assertEqual(self.lines("services"), self.asked(self.ENGINE))
         (self.store / "tts_default_synth").write_text("com.z\n")
         self.run_start()
+        self.assertEqual(self.lines("services"), [])
+
+    def test_the_voice_is_asked_for_until_it_has_a_process(self) -> None:
+        self.early()
+        (self.root / "no-accessibility").unlink()
+        (self.root / "no-deviceidle").touch()
+        (self.root / "refused").touch()
+        (self.root / "lock").write_text("BOOTING\n")
+        # The list is not there; Android refuses; it holds the request; it starts it.
+        (self.root / "tick").write_text(
+            '[ $n = 6 ] && { [ ! -e "$FAKE/services" ] || : >"$FAKE/early"\n'
+            'rm "$FAKE/no-deviceidle"; }\n'
+            '[ $n = 10 ] && { rm "$FAKE/refused"; : >"$FAKE/held"; }\n'
+            f'[ $n = 13 ] && : >"$FAKE/runs-{self.ENGINE}"\n'
+            '[ $n = 15 ] && { echo 1 >"$FAKE/prop-sys.boot_completed"\n'
+            'echo RUNNING_UNLOCKED >"$FAKE/lock"; }\n:\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertFalse((self.root / "early").exists())
+        self.assertEqual(self.lines("services"), self.asked(self.ENGINE) * 7)
+        self.assertIn("asked for the voice", self.lines("said"))
+        self.assertIn("the voice runs", self.lines("said"))
+
+    def test_a_voice_that_never_starts_is_asked_for_three_times(self) -> None:
+        for obstacle in ("refused", "held"):
+            with self.subTest(obstacle):
+                (self.root / obstacle).touch()
+                (self.store / self.MARK).unlink(missing_ok=True)
+                self.assertEqual(self.run_start(), 0)
+                self.assertEqual(self.lines("services"), self.asked(self.ENGINE) * 3)
+                self.assertNotIn("the voice runs", self.lines("said"))
+                (self.root / obstacle).unlink()
+
+    def test_the_added_voice_is_not_asked_for_before_it_is_chosen(self) -> None:
+        self.packages("com.android.talkback", self.ENGINE, "com.google.android.tts")
+        (self.root / "fail-put-tts_default_synth").touch()
+        self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("services"), [])
 
     def test_a_system_user_without_a_person_is_not_asked_early(self) -> None:
@@ -1165,6 +1211,8 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertIn("disabled", lines)
         # The shell user may not write settings in every maker's system.
         self.assertIn("user root", lines)
+        # Without it the voice's process is not to be seen.
+        self.assertIn("group shell readproc", lines)
         self.assertIn("seclabel u:r:shell:s0", lines)
         triggers = [line for line in lines if line.startswith("on ")]
         self.assertEqual(

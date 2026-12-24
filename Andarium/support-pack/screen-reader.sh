@@ -127,24 +127,56 @@ choose_voice() {
     fi
 }
 
-# Starts the added voice where it is the chosen one, before TalkBack asks for it.
-# Android gives the voice 30 seconds to connect (ServiceConnector.java); a first
-# start, which unpacks its data, took longer in five of seven, and TalkBack then
-# drops its first words and connects anew up to three times. A service of an
-# application in the background may start only from the list for a while; Android
-# stops it by itself once nobody is bound to it and that time is over.
+# Starts the voice before TalkBack asks for it: the chosen one, and without a
+# choice the firmware's, which Android takes then; none that is not in `voices`.
+# Android gives a voice 30 seconds to connect (ServiceConnector.java); a first
+# start, which unpacks its data, took longer in all four that were read for this,
+# and TalkBack then drops its first words and connects anew up to three times. A
+# service of an application in the background may start only from the list for a
+# while; Android stops it by itself once nobody is bound to it and that time is
+# over. The intent is the one with which Android itself binds a voice
+# (TextToSpeechManagerPerUserService.java).
+#
+# Only a process counts as success. Before Android is ready for processes it takes
+# the request and holds it (mProcessesOnHold in ProcessList.java), for 35 and 56
+# seconds in two starts. Before the end of the start nothing is counted, for a
+# request can come too early in several ways; after it there are three attempts.
 warm=0
 warm_voice() {
-    [ $warm -lt 3 ] && has $engine && get tts_default_synth || return 0
-    warm=$((warm + 1))
-    if [ "$value" != $engine ]; then
+    [ $warm -lt 3 ] && get tts_default_synth || return 0
+    speaker=$value
+    if [ -z "$speaker" ]; then
+        # The added one is chosen soon.
+        ! has $engine || return 0
+        for name in $voices; do
+            if has "$name"; then
+                speaker=$name
+                break
+            fi
+        done
+    fi
+    case " $voices " in
+        *" $speaker "*) ;;
+        *)
+            warm=3
+            return 0
+            ;;
+    esac
+    if pidof "$speaker" >/dev/null 2>&1; then
+        say "the voice runs"
         warm=3
         return 0
     fi
-    cmd deviceidle tempwhitelist -u "$user" -d 600000 $engine >/dev/null 2>&1
-    if am start-service --user "$user" -n $engine/.TtsService >/dev/null 2>&1; then
-        say "started the voice"
-        warm=3
+    case "$(service check deviceidle 2>/dev/null)" in *": not found"*) return 0 ;; esac
+    ! booted || warm=$((warm + 1))
+    # An entry from before the activity manager is known to the list never reaches
+    # it, and a second one only prolongs that (DeviceIdleController.java,
+    # addPowerSaveTempWhitelistAppDirectInternal): so it is taken away first.
+    cmd deviceidle tempwhitelist -r -u "$user" "$speaker" >/dev/null 2>&1
+    cmd deviceidle tempwhitelist -u "$user" -d 600000 "$speaker" >/dev/null 2>&1
+    if am start-service --user "$user" -a android.intent.action.TTS_SERVICE \
+        -p "$speaker" >/dev/null 2>&1; then
+        say "asked for the voice"
     fi
 }
 
