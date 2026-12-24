@@ -316,7 +316,7 @@ work, and several image workloads were dominated by pair-vector transfers.
 
 | Attempt | Disposition and lesson |
 | --- | --- |
-| Matched cold/warm platform timing | Early Android startup was not the bottleneck; first-boot ART and package verification dominated. |
+| Matched cold/warm platform timing | Early Android startup was not the bottleneck; first-boot ART and package verification dominated. A second start on the same data disk took half the time of the first in the iOS Simulator and on an iPad, three quarters on macOS: never quote a first start as the everyday one. |
 | macOS vCPU sweep at 4 GiB | Measured. Eight uniform vCPUs were the boot-time sweet spot on the M1 Ultra host; ten gave no benefit. |
 | Physical-iPad vCPU sweep at 1792 MiB | Measured. Four uniform vCPUs were the boot-time sweet spot on the 4 GiB iPad; six was not viable, as iPadOS killed every cold attempt under memory pressure. |
 | Build-time ART placement | Accepted. Ordinary application artifacts are installed beside their APKs instead of being routed to an unbuilt `system_other` image. APEX-contained apps remain a separate platform boundary. |
@@ -336,6 +336,7 @@ work, and several image workloads were dominated by pair-vector transfers.
 | Mesa and the GPU stack's allocations in a slot heap | Rejected; removed. A slot heap removed the footprint flips on macOS, but on the iPad its window filled, requests fell back to libc and footprint and CPU ended higher. iOS already runs `MallocSpaceEfficient=1`: measure a footprint remedy on the shipping platform's allocator; an optimization that helps only macOS stays out. |
 | Lower the Android decoder's output delay to the stream's reorder depth | Rejected; not merged. An ABBA found the player's dma-bufs byte-identical, and a device stating no depth would stall deeper streams. Count the guest's dma-bufs before crediting a framework parameter with a saving. |
 | Spend the Android decoder's stall limit on input blocks, not capture buffers | Accepted. The framework sizes the capture queue from the output delay alone and the input queue from the pipeline delay alone, so output delay 4 with pipeline delay 9 keeps the stall limit with 8 capture buffers instead of 14; a busy 2 vCPU iPad dropped frames with 8, so 1080p or less keeps 12. |
+| Restore a booted Android in a new process instead of starting it | Not built; a study of the sources, nothing was timed. Reading the RAM image back is not enough: kernel memory names host threads, descriptors and libc addresses, and every address space a host generation. Linux's own hibernation keeps those in the guest's hands, but UML has no `ARCH_HIBERNATION_POSSIBLE`, `virtio_uml` cannot connect a backend again, in 6.18 `virtio_gpu` has no freeze or restore, its image holds at most half of RAM (the rest is evicted first), and zram cannot store it. The GPU decides it: SurfaceFlinger and every drawing application hold host contexts, and a SurfaceFlinger that restarts takes zygote with it, so a restore without them saves only the start before zygote. Prove that contexts can be rebuilt, in the guest's Mesa or the host renderer, before the kernel work. A state is used once, and is void before the first write to the data disk. Compare it with a second start on the same data disk, not with the first. |
 
 ## Android application launch
 
