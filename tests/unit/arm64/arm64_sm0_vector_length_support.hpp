@@ -6,8 +6,7 @@
  * does to the general registers at a vector length of 16 bytes, written
  * from DecodePredCount() and the instructions' pseudocode and independent
  * of the library under test; and the spill words (LDR and STR of Z and P),
- * with a model of what each does to V and to memory, for a CPU that has no
- * predicate state.
+ * with a model of what each does to V, P and memory.
  */
 #include <array>
 #include <bit>
@@ -216,23 +215,37 @@ struct Spill final {
 	return result;
 }
 
-/* The V registers and a window of guest memory a spill word acts on. */
+/* A value for each predicate register, all different and none zero. */
+[[nodiscard]] constexpr std::array<std::uint16_t, 16> sample_predicates()
+	noexcept
+{
+	std::array<std::uint16_t, 16> result{};
+	for (unsigned index = 0; index < result.size(); ++index)
+		result[index] = static_cast<std::uint16_t>(0x1234U + index * 0x1111U);
+	return result;
+}
+
+/* The V and P registers and a window of guest memory a spill word acts on. */
 struct SpillImage final {
 	std::array<std::array<std::uint8_t, 16>, 32> v{};
+	std::array<std::uint16_t, 16> p{sample_predicates()};
 	std::vector<std::uint8_t> memory;
 };
 
 /* What a spill word does at `index` of the memory window, from the
  * pseudocode with a vector length of 16 bytes: the vector register is the V
- * register; the CPU has no predicate state, so a predicate store writes
- * zeros and a predicate load only reads. */
+ * register, and a predicate register is two bytes, the low one first. */
 inline void apply_spill(const Spill &spill, std::size_t index,
 	SpillImage &image) noexcept
 {
 	if (spill.predicate) {
 		if (spill.store)
 			for (unsigned byte = 0; byte < spill.bytes(); ++byte)
-				image.memory[index + byte] = 0;
+				image.memory[index + byte] = static_cast<std::uint8_t>(
+					image.p[spill.transfer] >> (8U * byte));
+		else
+			image.p[spill.transfer] = static_cast<std::uint16_t>(
+				image.memory[index] | (image.memory[index + 1U] << 8));
 		return;
 	}
 	for (unsigned byte = 0; byte < spill.bytes(); ++byte) {

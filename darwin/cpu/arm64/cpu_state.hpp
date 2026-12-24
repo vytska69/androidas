@@ -196,10 +196,21 @@ struct CpuState final {
 	 * bytes, or null when the run does not implement SME. While SM is set,
 	 * guest V_n is the low 16 bytes of Z_n here and `vectors` is stale. */
 	std::byte *sme_registers{};
-	/* Bytes 1232 to 1507 are the storage of the removed non-streaming SVE
-	 * profile, kept so that no offset after them moves. The virtual CPU has
-	 * no SVE outside streaming mode, so nothing reads or writes them. */
-	alignas(16) std::array<std::byte, 276> reserved_sve{};
+	/* The predicate state of the SVE words the virtual CPU executes outside
+	 * streaming mode for programs that never ask (detail/sm0_vector.hpp),
+	 * at the vector length of 16 bytes: P0-P15 and FFR, bit n of each
+	 * governing byte n of a vector. Z_n is V_n. sve_live is set exactly while
+	 * any of them is not zero (note_sve_predicates()), so a task that never
+	 * uses SVE costs its entries one test. The runtime carries the three
+	 * between a task's entries (runtime/sve_task_state.hpp), a change of
+	 * PSTATE.SM zeroes them, and streaming mode never reads them: its
+	 * predicates are in the SME register file. No engine's assembly touches
+	 * these bytes, and the rest up to byte 1507 stay reserved so that no
+	 * offset after them moves. */
+	alignas(16) std::array<std::uint16_t, 16> sve_predicates{};
+	std::uint16_t sve_ffr{};
+	std::uint8_t sve_live{};
+	std::array<std::byte, 241> reserved_sve{};
 	/* AArch32 EL0 state (cpu/arm64/aarch32/a32_profile.hpp), appended so that
 	 * no earlier offset moves. An AArch32 task keeps R0-R14 in registers[0..14]
 	 * zero-extended, N, Z, C and V in nzcv, D0-D31 in the low sixteen vectors,
@@ -259,6 +270,24 @@ struct CpuState final {
 	{
 		return tbi_enabled ?
 			address & 0x00ff'ffff'ffff'ffffULL : address;
+	}
+
+	/* Sets sve_live from the predicate state, after an instruction that may
+	 * have written it. */
+	void note_sve_predicates() noexcept
+	{
+		std::uint32_t any = sve_ffr;
+		for (const auto predicate : sve_predicates)
+			any |= predicate;
+		sve_live = any != 0U ? 1U : 0U;
+	}
+
+	/* Zeroes the predicate state outside streaming mode. */
+	void clear_sve_predicates() noexcept
+	{
+		sve_predicates = {};
+		sve_ffr = 0;
+		sve_live = 0;
 	}
 
 	/* Drops the exclusive monitor: no address, key, value or size is held. */
@@ -396,6 +425,7 @@ struct CpuState final {
 		if (write.reset_fpsr) {
 			access_fp_state();
 			fpsr = streaming_mode_change_fpsr;
+			clear_sve_predicates();
 		}
 		if (write.zero_streaming)
 			std::memset(sme_registers, 0, sme_za_offset(sme_svl, 0));

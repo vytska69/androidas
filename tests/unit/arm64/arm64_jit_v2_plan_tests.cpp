@@ -460,7 +460,8 @@ void the_stream_reaches_every_kind_of_word_the_plan_holds()
 	constexpr std::array names{
 		"data_processing",   "pc_relative",       "branch",           "branch_link",
 		"branch_conditional", "compare_branch",   "test_branch",      "branch_register",
-		"branch_register_link", "memory",         "sm0_spill",        "sme_terminal",
+		"branch_register_link", "memory",         "sm0_spill",        "sm0_semantic",
+		"sme_terminal",
 		"streaming_data",    "streaming_movprfx", "streaming_memory", "streaming_fp_memory",
 		"illegal",           "fp_data",           "cssc",             "pacga",
 		"xpac",              "system",            "system_end",       "hint",

@@ -57,6 +57,8 @@ enum class Helper : std::uint8_t {
 	mops_sequence,
 	mops_resumable,
 	sm0_spill,
+	/* An SVE word outside streaming mode that portable code executes. */
+	sm0_semantic,
 	sme_svcr,
 	sme_memory,
 	fatal,

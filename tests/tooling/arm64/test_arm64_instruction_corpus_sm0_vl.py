@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check the A64 instruction corpus's SM = 0 family records.
 
-The virtual CPU, with FEAT_SME and never FEAT_SVE, executes CNT[BHWD], RDVL,
+The virtual CPU, which never offers FEAT_SVE, executes CNT[BHWD], RDVL,
 ADDVL, ADDPL, the scalar INC[BHWD] and DEC[BHWD], and LDR and STR of Z and P
 registers outside streaming mode for a constant vector length of 128 bits, a
 deliberate departure from the architecture
@@ -17,12 +17,11 @@ contract from the current script and encoding table:
   with page crossings, unmapped and read-only pages, tagged pointers and
   misaligned SPs;
 - the model agrees with values written out here by hand;
-- the control cases, words that stay UNDEFINED beside the spills, hold no
-  family word;
+- the control cases, words the architecture leaves UNDEFINED beside the
+  spills, hold no family word;
 - native SME records hold family words only with PSTATE.SM = 1; and
-- the family words are undefined only where SME is not implemented: they
-  are in the arm64-absent-sve record under without_sme, and in no other
-  record that expects them undefined, so no other SVE word has moved.
+- the architecture's side of the family words, UNDEFINED, is in the
+  arm64-absent-sve record under without_sme and in no other record.
 
 build-unit-corpus.py --check already refuses a pack whose recorded script or
 table hash is stale.
@@ -134,7 +133,7 @@ def check_spill_model(gen) -> None:
     event, fault, regions, changes = run(gen.Spill(False, False, 8, 31, 15), mid + 240, sp=mid)
     if changes != {"v8": regions[0].initial[offset + 240 : offset + 256].hex()}:
         raise SystemExit("LDR Z does not load the vector")
-    # STR P writes two zero bytes; LDR P changes nothing.
+    # STR P of a zero predicate; LDR P changes no state a case holds.
     event, fault, regions, changes = run(gen.Spill(True, True, 6, 31, 13), mid + 26, sp=mid)
     if (
         bytes(regions[0].data[offset + 26 : offset + 28]) != bytes(2)
@@ -213,7 +212,7 @@ def check_record(gen, record: dict, meta: dict) -> int:
         program = record["programs"][case["program"]]
         word = int(program["words"][0][1], 16)
         if case["event"] == "illegal-instruction":
-            # A control: a word that stays undefined beside the spills.
+            # A control: a word the architecture leaves undefined.
             if (
                 gen.sme_table.sm0_family_word(word)
                 or case["retired"] != 0
@@ -281,8 +280,7 @@ def check_others(gen, records: list[dict]) -> None:
                 and (item["producer"] != "arm64-absent-sve" or item["options"] != ["without_sme"])
             ):
                 raise SystemExit(
-                    f"{where}: expects a family word undefined "
-                    "at SM = 0 where SME may be implemented"
+                    f"{where}: expects a family word undefined at SM = 0 outside its record"
                 )
 
 

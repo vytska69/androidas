@@ -246,9 +246,11 @@ inline void check_sm0_spill_builder_metadata() {
       for (const auto &spill : spills) {
         const std::array guest{spill.word(), system_call};
         for (const auto mode : {std::uint8_t{0}, arm64::svcr_za}) {
-          require(v2::unit_length(guest, false, mode) == guest.size());
-          v2::UnitBuilder unit{0x4f58'8000U, guest.size()};
-          v2::lower_unit(unit, guest, mode);
+          /* A predicate word runs in a helper, which ends the unit. */
+          const std::size_t length = spill.predicate ? 1U : guest.size();
+          require(v2::unit_length(guest, false, mode) == length);
+          v2::UnitBuilder unit{0x4f58'8000U, length};
+          v2::lower_unit(unit, std::span{guest}.first(length), mode);
           require(unit.ok() && !v2_exit_test::exits_illegal(unit));
           require(unit.uses_vectors() == !spill.predicate,
                   "SM=0 spill advertised the wrong vector state");

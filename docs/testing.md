@@ -472,7 +472,8 @@ cannot hold has focused tests whose headers say what they check
 - **SME and host-native features.** Guest SME is on by default
   (`DARWIN_UML_GUEST_SME=0` turns it off); on an SME host (M4 Mac), run the
   SME and corpus suites both ways (`tools/arm64-tests/sme-sm0-scan.py` scans
-  shipped binaries for SM=0 SVE words). Gadgets that execute instructions
+  shipped binaries for SM=0 SVE words, which run far slower than Advanced
+  SIMD). Gadgets that execute instructions
   natively on host hardware (`FEAT_ECV`, `FEAT_I8MM`, `FEAT_BF16`, `FEAT_FHM`
   on an A15 iPad; `FEAT_AFP`, `FEAT_RPRES` on an A17 Pro or M4 Mac) must be
   checked by hand on hardware with those features (Kernarium `guest-hwcap-sanity`

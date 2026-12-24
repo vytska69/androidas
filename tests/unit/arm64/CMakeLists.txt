@@ -128,13 +128,16 @@ uml_configure_arm64_unit_target(uml_arm64_header_tests TRUE TRUE)
 uml_add_arm64_unit_test(sme_foundation WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTIME_TEST_OBJECTS})
 
 # The virtual CPU presents no non-streaming SVE: the prober, the engines,
-# the identification registers and the HWCAPs, and the reserved predicate
-# state's reset.
+# the identification registers and the HWCAPs.
 uml_add_arm64_unit_test(no_sve WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTIME_TEST_OBJECTS})
 
-# The SM = 0 vector-length family the virtual CPU (FEAT_SME, no FEAT_SVE)
-# executes: its definition and the words both engines translate from.
+# The SM = 0 vector-length family the virtual CPU executes: its
+# definition and the words both engines translate from.
 uml_add_arm64_unit_test(sm0_vector_length WITHOUT_HARNESS)
+
+# What the other SVE words outside streaming mode compute, against digests
+# from an independent implementation, and the words that are refused.
+uml_add_arm64_unit_test(sm0_vector_words WITHOUT_HARNESS)
 
 # The verdict table the ahead-of-time component's address spaces would share
 # and the decision around it, against a stub of the memory layer's stamp
@@ -151,6 +154,11 @@ uml_add_arm64_unit_test(a32_foundation WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTI
 # bridge event of each exit, and the entry points and compat HWCAPs against
 # what the run presents.
 uml_add_arm64_unit_test(a32_host WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTIME_TEST_OBJECTS})
+
+# SVE outside streaming mode at the bridge on both engines: the words between
+# ordinary ones, their faults and single steps, and a task's predicates across
+# exits, other tasks, system calls and signals.
+uml_add_arm64_unit_test(sm0_vector WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTIME_TEST_OBJECTS})
 
 # The tagged translation key both engines' caches share across A64, A32 and
 # T32, and the key-aware validation of a translation's saved guest units.

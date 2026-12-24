@@ -92,13 +92,19 @@ Sm0Result execute_sm0_spill(CpuState &cpu, std::uint32_t word,
 			    unreachable))
 			return fault_at(unreachable, true);
 		move(memory, address, image.data(), size, true);
-		if (!spill->predicate)
+		if (spill->predicate)
+			std::memcpy(&cpu.sve_predicates[spill->transfer & 15U],
+				image.data(), size);
+		else
 			std::memcpy(cpu.vectors[spill->transfer & 31U]
 					    .bytes.data(),
 				image.data(), size);
 		return {};
 	}
-	if (!spill->predicate)
+	if (spill->predicate)
+		std::memcpy(image.data(),
+			&cpu.sve_predicates[spill->transfer & 15U], size);
+	else
 		std::memcpy(image.data(),
 			cpu.vectors[spill->transfer & 31U].bytes.data(), size);
 	if (!reachable(memory, address, size, MemoryAccess::write,

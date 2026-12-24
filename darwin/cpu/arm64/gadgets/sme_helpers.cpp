@@ -6,6 +6,7 @@
 #include "tlb.hpp"
 
 #include "cpu/arm64/cpu_state.hpp"
+#include "cpu/arm64/detail/sm0_execute.hpp"
 #include "cpu/arm64/fp_environment.hpp"
 #include "cpu/arm64/memory_transfer.hpp"
 
@@ -238,6 +239,61 @@ extern "C" [[gnu::noinline]] std::uint32_t uml_arm64_gadget_sme_write_svcr(
 		cpu->gadget_return_top = 0;
 	}
 	return UML_GADGET_SME_SVCR_WRITTEN;
+}
+
+namespace {
+
+/* Guest memory for an SVE word outside streaming mode, whose address comes
+ * untagged. The engine's exclusives use the host's monitor, which another
+ * vCPU's store clears; this vCPU's own store drops its record. */
+class Sm0GuestMemory final : public uml::cpu::arm64::detail::Sm0Memory {
+public:
+	Sm0GuestMemory(CpuState &cpu, uml::memory::Tlb &tlb) noexcept
+		: cpu_{cpu}, tlb_{tlb}
+	{}
+
+	std::byte *translate(std::uint64_t address,
+		uml::memory::MemoryAccess access) noexcept override
+	{
+		return tlb_.translate(address,
+			uml::memory::translated_access(access));
+	}
+
+	void stored(std::byte *, std::size_t) noexcept override
+	{
+		cpu_.exclusive_size = 0;
+	}
+
+private:
+	CpuState &cpu_;
+	uml::memory::Tlb &tlb_;
+};
+
+} // namespace
+
+/* An SVE word outside streaming mode (detail/sm0_execute.hpp). Returns a
+ * UML_GADGET_SM0_* value; a fault is in the TLB, as a native access's is. */
+extern "C" [[gnu::noinline]] std::uint32_t uml_arm64_gadget_sm0_execute(
+	CpuState *cpu, uml::memory::Tlb *tlb, std::uint32_t word) noexcept
+{
+	namespace detail = uml::cpu::arm64::detail;
+	/* The live FPSR may be the host's register: commit it, and let the next
+	 * native floating-point gadget enter its environment again. */
+	uml::cpu::arm64::restore_native_fp_environment(*cpu);
+	Sm0GuestMemory memory{*cpu, *tlb};
+	const auto result = detail::execute_sm0_word(*cpu, word, memory);
+	switch (result.event) {
+	case detail::Sm0Event::retired:
+		return UML_GADGET_SM0_RETIRED;
+	case detail::Sm0Event::memory_fault:
+		tlb->fault_address = result.fault_address;
+		tlb->fault_access = uml::memory::translated_access(result.access);
+		tlb->fault_alignment = result.alignment ? 1U : 0U;
+		return UML_GADGET_SM0_FAULT;
+	case detail::Sm0Event::fatal:
+		break;
+	}
+	return UML_GADGET_SM0_ILLEGAL;
 }
 
 /* Every ZA and ZT0 access and zeroing, on the register file, as the

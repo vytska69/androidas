@@ -96,8 +96,10 @@ inline constexpr std::uint32_t id_aa64mmfr2_el1 = 0xd538'0740U;
 		/* ID_AA64PFR0_EL1. An FP or AdvSIMD field of zero already means
 		 * "implemented"; one additionally means half precision, whose
 		 * native scalar and vector paths both engines gate on this
-		 * probe. SVE stays zero: the virtual CPU has no non-streaming
-		 * SVE. DIT: PSTATE.DIT is settable and readable. */
+		 * probe. SVE stays zero: the virtual CPU offers no non-streaming
+		 * SVE, and what it executes of it (detail/sm0_vector.hpp) is
+		 * slower than Advanced SIMD. DIT: PSTATE.DIT is settable and
+		 * readable. */
 		std::uint64_t value = 0;
 		if (host.fp16)
 			value |= field(1, 16) | field(1, 20);
@@ -119,7 +121,7 @@ inline constexpr std::uint32_t id_aa64mmfr2_el1 = 0xd538'0740U;
 		return 0;
 	}
 	if (group == 4U && selector == 4U) {
-		/* ID_AA64ZFR0_EL1 is zero: the virtual CPU has no
+		/* ID_AA64ZFR0_EL1 is zero: the virtual CPU offers no
 		 * non-streaming SVE, and Linux reads the register only with
 		 * it. */
 		return 0;

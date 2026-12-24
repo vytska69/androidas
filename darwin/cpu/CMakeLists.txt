@@ -373,6 +373,7 @@ endfunction()
 _uml_add_cpu_objects(uml_arm64_execution_helpers shared
     arm64/code_synchronization.cpp
     arm64/detail/sm0_spill.cpp
+    arm64/detail/sm0_vector.cpp
     arm64/floating_exception.cpp
     arm64/fp_environment.cpp
     arm64/memory_transfer.cpp

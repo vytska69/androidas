@@ -520,7 +520,9 @@ class Report:
             print(f"  unreadable ELF file {error}")
         decisions = [row for row in word_rows if row[6] in sme_sm0.DECISION_CLASSES]
         review = [row for row in word_rows if row[6] == "unadvertised"]
-        print(f"  SM=0 words outside the family that the guest traps: {len(decisions)}")
+        print(
+            f"  SM=0 words outside the family that the guest traps or runs slowly: {len(decisions)}"
+        )
         for row in decisions:
             print("    " + " | ".join(row[:5] + row[7:10]))
         if decisions:

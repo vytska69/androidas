@@ -39,9 +39,10 @@ with the generated SVE/SME encoding table (sme_encoding_table.py):
 - streaming-only: an SME word that needs streaming mode on every CPU;
 - unadvertised: a word of a feature the profile lacks (SME2 and later).
 
-The last three are SIGILL at SM 0 in the guest. The first two are
-decisions (the SVE data processing, loads and stores of an SVE function
-outside streaming mode are a limit of the SM=0 family, not an oversight); an
+The guest takes the last two, and the sve words the virtual CPU does not
+execute (darwin/cpu/arm64/detail/sm0_vector.hpp), as SIGILL at SM 0; the sve
+words it does execute run in portable code, far slower than Advanced SIMD. sve
+and streaming-only words are decisions; an
 unadvertised word runs only past the code's own check for its feature, such
 as compiler-rt's ZT0 save behind its FEAT_SME2 test, so it is listed for
 review. A function whose only markers are ZA-like words its walk never
