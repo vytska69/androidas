@@ -165,7 +165,9 @@ jobs:
             gh release create ipa-latest --title "Newest build" --notes "Being built"
           gh release upload ipa-latest out/Androidas.ipa --clobber
           gh release edit ipa-latest --notes-file "$RUNNER_TEMP/notes.md"
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/ipa-latest" -f sha="$GITHUB_SHA" -F force=true --jq .ref
+          # GitHub refuses to move the tag when a workflow file has changed since. The notes name the commit.
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/ipa-latest" -f sha="$GITHUB_SHA" -F force=true --jq .ref ||
+            echo "::warning::The tag ipa-latest stays at its older commit"
 
       - name: AltStore source
         if: github.ref == 'refs/heads/main'
