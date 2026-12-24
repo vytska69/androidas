@@ -15,11 +15,13 @@ on post-fs-data
 # The system's interface has a filter of its own, which the values above do not
 # reach (Dexopter.adjustCompilerFilter). Where it has no precompiled file, the
 # start checks its code, for it runs next, and the compiling to machine code,
-# which takes many times as long, waits for compile.sh.
+# which takes many times as long, waits for compile.sh. The property of our own
+# keeps a filter that the firmware itself has at verify as it is.
 on post-fs-data && property:dalvik.vm.systemuicompilerfilter=speed
+    setprop vendor.andarium.systemui_filter speed
     setprop dalvik.vm.systemuicompilerfilter verify
 
-on property:sys.boot_completed=1 && property:dalvik.vm.systemuicompilerfilter=verify
+on property:sys.boot_completed=1 && property:vendor.andarium.systemui_filter=speed
     setprop dalvik.vm.systemuicompilerfilter speed
 
 service andarium_compile /system/bin/sh /odm/etc/compile.sh

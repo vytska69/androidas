@@ -821,7 +821,6 @@ class CompileTests(unittest.TestCase):
 
     `sleep` moves the clock that `date` shows, and runs $FAKE/tick."""
 
-    MARK = "andarium_compiled"
     PACKAGES = ("com.android.systemui", "com.a", "com.b", "com.c")
 
     def setUp(self) -> None:
@@ -855,13 +854,6 @@ class CompileTests(unittest.TestCase):
         )
         self.tool("grep", '[ "$*" = "MemAvailable: /proc/meminfo" ] && cat "$FAKE/available"')
         self.tool(
-            "settings",
-            'case "$1 $2 $3" in\n'
-            f'"get global {self.MARK}") cat "$FAKE/mark" 2>/dev/null || echo null ;;\n'
-            f'"put global {self.MARK}") [ ! -e "$FAKE/fail-put" ] && echo "$4" >"$FAKE/mark" ;;\n'
-            "*) exit 9 ;;\nesac",
-        )
-        self.tool(
             "pm",
             '[ -e "$FAKE/gone" ] && exit 20\n'
             'case "$*" in\n'
@@ -882,14 +874,18 @@ class CompileTests(unittest.TestCase):
         return subprocess.run(
             ["/bin/sh", str(SOURCES / "compile.sh")],
             check=False,
-            env={"PATH": f"{self.root}:/usr/bin:/bin", "FAKE": str(self.root)},
+            env={
+                "PATH": f"{self.root}:/usr/bin:/bin",
+                "FAKE": str(self.root),
+                "ANDARIUM_COMPILED": str(self.root / "mark"),
+            },
             capture_output=True,
             timeout=90,
         ).returncode
 
     def lines(self, name: str) -> list[str]:
         path = self.root / name
-        return path.read_text().splitlines() if path.exists() else []
+        return path.read_text().splitlines() if path.is_file() else []
 
     def test_every_package_once_and_the_interface_last(self) -> None:
         self.assertEqual(self.run_start(), 0)
@@ -986,7 +982,7 @@ class CompileTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
 
     def test_a_mark_that_cannot_be_written_is_said(self) -> None:
-        (self.root / "fail-put").touch()
+        (self.root / "mark").mkdir()
         self.assertEqual(self.run_start(), 1)
         self.assertIn("could not write", self.lines("said")[-1])
 
@@ -1003,13 +999,17 @@ class CompileTests(unittest.TestCase):
             for reason in ("first-boot", "boot-after-ota", "boot-after-mainline-update")
         ]
         self.assertEqual(actions["on post-fs-data"][:3], skipped)
-        # The interface's filter is lowered for the start alone.
+        # The interface's filter is lowered for the start alone, and one that the
+        # firmware has at verify stays there.
         name = "dalvik.vm.systemuicompilerfilter"
         self.assertEqual(
-            actions[f"on post-fs-data && property:{name}=speed"], [f"setprop {name} verify"]
+            actions[f"on post-fs-data && property:{name}=speed"],
+            ["setprop vendor.andarium.systemui_filter speed", f"setprop {name} verify"],
         )
         self.assertEqual(
-            actions[f"on property:sys.boot_completed=1 && property:{name}=verify"],
+            actions[
+                "on property:sys.boot_completed=1 && property:vendor.andarium.systemui_filter=speed"
+            ],
             [f"setprop {name} speed"],
         )
         self.assertEqual(actions["on property:sys.boot_completed=1"], ["start andarium_compile"])

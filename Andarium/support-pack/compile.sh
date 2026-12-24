@@ -11,7 +11,9 @@
 # tag below.
 
 tag=andarium_compile
-mark=andarium_compiled
+# The version that is done, in the shell user's own directory: a maker may refuse
+# that user the settings. It goes with the data of the virtual machine.
+mark=${ANDARIUM_COMPILED:-/data/local/tmp/andarium_compiled}
 reader=init.svc.andarium_screen_reader
 interface=com.android.systemui
 # Seconds: the time an Android that has just started has to itself, a round of
@@ -55,7 +57,7 @@ wait_for_memory() {
 }
 
 round=0
-until version && value=$(settings get global $mark 2>/dev/null); do
+until version; do
     round=$((round + 1))
     if [ $round -ge 24 ]; then
         say "gave up: Android does not answer"
@@ -63,7 +65,7 @@ until version && value=$(settings get global $mark 2>/dev/null); do
     fi
     sleep $pause
 done
-[ "$value" != "$version" ] || exit 0
+[ "$(cat "$mark" 2>/dev/null)" != "$version" ] || exit 0
 
 sleep $settle
 round=0
@@ -133,7 +135,7 @@ if [ -n "$missed" ]; then
     say "not complete; the next start goes on"
     exit 1
 fi
-if ! settings put global $mark "$version" >/dev/null 2>&1; then
+if ! { echo "$version" >"$mark"; } 2>/dev/null; then
     say "could not write $mark; the next start looks again"
     exit 1
 fi
