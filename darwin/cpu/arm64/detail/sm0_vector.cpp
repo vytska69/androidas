@@ -10,7 +10,7 @@
 
 /*
  * TEMPORARY: replace this whole file. It holds just enough of the interface
- * to run the engines' wiring: PTRUE, ADD (vectors, unpredicated) and the
+ * to run the engines' wiring: PTRUE and PTRUES, ADD (vectors, unpredicated) and the
  * contiguous LD1B and ST1B of byte elements (scalar plus immediate).
  */
 
@@ -21,7 +21,7 @@ constexpr std::size_t vector_bytes = 16;
 
 [[nodiscard]] constexpr bool ptrue_word(std::uint32_t word) noexcept
 {
-	return (word & 0xff3f'fc10U) == 0x2518'e000U;
+	return (word & 0xff3e'fc10U) == 0x2518'e000U;
 }
 
 [[nodiscard]] constexpr bool add_word(std::uint32_t word) noexcept
@@ -49,6 +49,12 @@ void execute_ptrue(CpuState &cpu, std::uint32_t word) noexcept
 		predicate = static_cast<std::uint16_t>(
 			predicate | (1U << (index * element)));
 	cpu.sve_predicates[word & 15U] = predicate;
+	/* PTRUES: N is the first element, Z none, C not the last. */
+	if ((word & 0x1'0000U) != 0U)
+		cpu.nzcv = ((predicate & 1U) != 0U ? 0x8000'0000U : 0U) |
+			(predicate == 0U ? 0x4000'0000U : 0U) |
+			(((predicate >> (vector_bytes - element)) & 1U) == 0U ?
+				0x2000'0000U : 0U);
 }
 
 void execute_add(CpuState &cpu, std::uint32_t word) noexcept

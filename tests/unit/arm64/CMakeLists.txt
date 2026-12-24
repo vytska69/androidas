@@ -152,6 +152,11 @@ uml_add_arm64_unit_test(a32_foundation WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTI
 # what the run presents.
 uml_add_arm64_unit_test(a32_host WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTIME_TEST_OBJECTS})
 
+# SVE outside streaming mode at the bridge on both engines: the words between
+# ordinary ones, their faults and single steps, and a task's predicates across
+# exits, other tasks, system calls and signals.
+uml_add_arm64_unit_test(sm0_vector WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTIME_TEST_OBJECTS})
+
 # The tagged translation key both engines' caches share across A64, A32 and
 # T32, and the key-aware validation of a translation's saved guest units.
 uml_add_arm64_header_test(a32_guest_key)
