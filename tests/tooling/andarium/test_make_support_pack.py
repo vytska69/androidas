@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -558,6 +559,57 @@ class PackTests(unittest.TestCase):
         prefix = "persist.device_config.configuration."
         self.assertTrue(any(limit.startswith(prefix) for limit in packer.ODM_PROPERTIES))
 
+    def test_hidden_packages_get_an_empty_directory(self) -> None:
+        self.make()
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            self.assertEqual(nodes["etc/absent"].mode, DIRECTORY)
+            self.assertEqual(nodes["etc/absent"].xattrs, {LABEL: CONFIGS})
+            self.assertFalse([path for path in nodes if path.startswith("etc/absent/")])
+        script = (SOURCES / "init.imported.rc").read_text()
+        lines = [line.split() for line in script.splitlines() if line.startswith("    mount none")]
+        self.assertTrue(lines)
+        targets = [line[3] for line in lines]
+        self.assertEqual(targets, sorted(set(targets)))
+        for line in lines:
+            self.assertEqual((line[2], line[4:]), ("/odm/etc/absent", ["bind"]))
+            # One package each, and none of what Android or a person needs.
+            self.assertRegex(line[3], r"^/(product|system_ext)/(priv-)?app/[^/]+$")
+            self.assertNotRegex(line[3], "(?i)systemui|settings|talkback|launcher|setup|tts")
+
+    def test_the_overlay_only_stops_the_wait_for_the_wallpaper(self) -> None:
+        self.make()
+        source = SOURCES / "boot-overlay"
+        apk = source / "AndariumBootOverlay.apk"
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            label = {LABEL: b"u:object_r:vendor_overlay_file:s0"}
+            self.assertEqual((nodes["overlay"].mode, nodes["overlay"].xattrs), (DIRECTORY, label))
+            node = nodes["overlay/AndariumBootOverlay.apk"]
+            self.assertEqual((node.mode, node.xattrs, node.data), (FILE, label, apk.read_bytes()))
+        with zipfile.ZipFile(apk) as archive:
+            self.assertEqual(archive.namelist(), ["AndroidManifest.xml", "resources.arsc"])
+            resources = archive.read("resources.arsc")
+            manifest = archive.read("AndroidManifest.xml")
+        # Signed: the package manager takes no other, even from a system partition.
+        self.assertIn(b"APK Sig Block 42", apk.read_bytes())
+        namespace = "{http://schemas.android.com/apk/res/android}"
+        root = ElementTree.parse(source / "AndroidManifest.xml").getroot()
+        overlay = root.find("overlay")
+        self.assertEqual(overlay.get(f"{namespace}targetPackage"), "android")
+        # The resource is not declared overlayable, which counts from 29 on.
+        self.assertEqual(root.find("uses-sdk").get(f"{namespace}targetSdkVersion"), "28")
+        # The one resource of the sources is in the package with its value: a
+        # resource table ends with the last entry's value, here 0 of type bool.
+        values = ElementTree.parse(source / "res/values/config.xml").getroot()
+        self.assertEqual([(item.tag, item.text) for item in values], [("bool", "false")])
+        self.assertIn(values[0].get("name").encode(), resources)
+        self.assertEqual(resources[-8:], struct.pack("<HBBI", 8, 0, 0x12, 0))
+        text = root.get("package")
+        self.assertTrue(
+            text.encode() in manifest or text.encode("utf-16-le") in manifest, "another package"
+        )
+
     def test_the_scripts_mounts_have_directories_of_their_own(self) -> None:
         # lowerdir names the added directory first and the covered one second.
         script = (SOURCES / "init.imported.rc").read_text()
@@ -990,7 +1042,7 @@ class CompileTests(unittest.TestCase):
             self.lines("compiled"), ["com.a", "com.b", "com.c", "com.android.systemui"]
         )
         # Nothing before Android has had its time.
-        self.assertEqual(self.lines("slept"), ["180", "1", "1", "1", "1"])
+        self.assertEqual(self.lines("slept"), ["300", "1", "1", "1", "1"])
         self.assertTrue(self.lines("said")[-1].startswith("done"))
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("compiled") + self.lines("slept"), [])
@@ -1007,15 +1059,15 @@ class CompileTests(unittest.TestCase):
             'echo $(($(cat "$FAKE/clock") + took)) >"$FAKE/clock"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept"), ["180", "12", "30", "1", "1"])
+        self.assertEqual(self.lines("slept"), ["300", "12", "30", "1", "1"])
 
     def test_it_waits_for_the_screen_readers_script(self) -> None:
         (self.root / "reader").write_text("running\n")
         (self.root / "tick").write_text(
-            '[ $(cat "$FAKE/clock") -lt 1250 ] || echo stopped >"$FAKE/reader"\n'
+            '[ $(cat "$FAKE/clock") -lt 1370 ] || echo stopped >"$FAKE/reader"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:9], ["180", *["10"] * 7, "1"])
+        self.assertEqual(self.lines("slept")[:9], ["300", *["10"] * 7, "1"])
         # Not for ever.
         (self.root / "mark").unlink()
         (self.root / "reader").write_text("running\n")
@@ -1064,10 +1116,10 @@ class CompileTests(unittest.TestCase):
     def test_it_waits_for_memory_and_gives_up_without_it(self) -> None:
         (self.root / "available").write_text("MemAvailable:     200000 kB\n")
         (self.root / "tick").write_text(
-            '[ $(cat "$FAKE/clock") -lt 1200 ] || echo "MemAvailable: 300000 kB" >"$FAKE/available"\n'
+            '[ $(cat "$FAKE/clock") -lt 1320 ] || echo "MemAvailable: 300000 kB" >"$FAKE/available"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:4], ["180", "10", "10", "1"])
+        self.assertEqual(self.lines("slept")[:4], ["300", "10", "10", "1"])
         (self.root / "mark").unlink()
         (self.root / "available").write_text("MemAvailable:     200000 kB\n")
         (self.root / "tick").write_text("")

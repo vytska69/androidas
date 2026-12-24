@@ -74,3 +74,25 @@ on fs
     mount overlay overlay /system/etc/sysconfig ro lowerdir=/mnt/vendor/mi_ext/system/etc/sysconfig:/system/etc/sysconfig,userxattr
     mount overlay overlay /system/etc/permissions ro lowerdir=/mnt/vendor/mi_ext/system/etc/permissions:/system/etc/permissions,userxattr
     mount overlay overlay /system_ext/etc/permissions ro lowerdir=/mnt/vendor/mi_ext/system_ext/etc/permissions:/system_ext/etc/permissions,userxattr
+
+# What drives a Pixel's own chips: its modem's telephony (Samsung's and Google's
+# side of it, eSIM), its display and its camera's background service. None of the
+# chips is here, and Android starts most of these with the system and again each
+# time they end: nine processes in the busiest minute of the start, of which the
+# display's crashed and came back about twice a minute for as long as Android ran.
+# An empty directory over each keeps the package manager from finding it; a
+# directory that is missing does nothing, so other systems keep what they have.
+on fs
+    mount none /odm/etc/absent /product/priv-app/EuiccGoogle bind
+    mount none /odm/etc/absent /product/priv-app/SCONE-v71525 bind
+    mount none /odm/etc/absent /system_ext/app/OemRilHookService bind
+    mount none /odm/etc/absent /system_ext/app/PersistentBackgroundCameraServices bind
+    mount none /odm/etc/absent /system_ext/priv-app/ConnectivityThermalPowerManager bind
+    mount none /odm/etc/absent /system_ext/priv-app/EuiccSupportPixel-P23 bind
+    mount none /odm/etc/absent /system_ext/priv-app/OemRilService bind
+    mount none /odm/etc/absent /system_ext/priv-app/PixelDisplayService bind
+    mount none /odm/etc/absent /system_ext/priv-app/PixelImsMediaService bind
+    mount none /odm/etc/absent /system_ext/priv-app/ShannonIms bind
+    mount none /odm/etc/absent /system_ext/priv-app/ShannonRcs bind
+    mount none /odm/etc/absent /system_ext/priv-app/grilservice bind
+    mount none /odm/etc/absent /system_ext/priv-app/ril-extension bind

@@ -159,7 +159,13 @@ system disk is made for imported firmware (Android 17 or later).
   `andarium_compile`. Its properties keep Android from restarting because a
   maker's application crashes for want of the maker's HAL; HyperOS overrides
   them, so `init.imported.rc` switches its rescue off, and with it the rescue
-  from a system server that does not stay up. Its `build.prop` ends
+  from a system server that does not stay up. The same script hides the packages
+  that drive a Pixel's own modem, display and camera, which ran and crashed
+  without them. The overlay of
+  [`boot-overlay/`](support-pack/boot-overlay) lets Android finish its start
+  before the system's interface has drawn the wallpaper, so the screen reader
+  starts then; until the interface answers, Android itself keeps the lock screen
+  shown and secure. Its `build.prop` ends
   with the properties of a 64-bit vendor side behind the mark `#only-64-bit`,
   which the import takes away for a system without 32-bit support.
 
@@ -178,6 +184,18 @@ system disk is made for imported firmware (Android 17 or later).
   results of ART's check of their code (`.vdex`), and their licences. The import
   puts it in the place of `odm.img` for a firmware that has no screen reader.
   The script then also chooses eSpeak NG where no voice is chosen.
+
+`boot-overlay/AndariumBootOverlay.apk` is committed, for the pack is made without
+Android's tools. After a change of its sources make it again, against the
+`android.jar` of API 28, and sign it with a key made for this and thrown away, so
+that nobody can sign an update of it; its version is then a new one:
+
+```sh
+aapt2 compile --dir res -o res.zip
+aapt2 link -I android.jar --manifest AndroidManifest.xml -o unsigned.apk res.zip
+apksigner sign --ks throwaway.jks --min-sdk-version 28 --v1-signing-enabled false \
+  --out AndariumBootOverlay.apk unsigned.apk
+```
 
 An imported system must have `system/etc/selinux/mapping/202604.cil` and
 `system/etc/selinux/plat_sepolicy_genfs_202604.cil` (the vendor's API level);

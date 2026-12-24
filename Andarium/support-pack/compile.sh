@@ -18,8 +18,10 @@ reader=init.svc.andarium_screen_reader
 interface=com.android.systemui
 # Seconds: the time an Android that has just started has to itself, a round of
 # waiting, and the longest rest after a package. The rest is as long as the
-# package took, so that at least half of the time belongs to the person.
-settle=180
+# package took, so that at least half of the time belongs to the person. The
+# system's interface still starts for minutes after Android calls itself booted,
+# for that no longer waits for the wallpaper (boot-overlay).
+settle=300
 pause=10
 longest=30
 # The memory in KiB that has to be available, and the rounds to wait for it or
