@@ -14,11 +14,11 @@
       "versions": [
         {
           "version": "1.3",
-          "buildVersion": "10",
-          "date": "2026-12-24T05:16:10Z",
+          "buildVersion": "11",
+          "date": "2026-12-24T08:28:08Z",
           "downloadURL": "https://github.com/vytska69/androidas/releases/download/ipa-latest/Androidas.ipa",
-          "size": 364168168,
-          "sha256": "6eca8f587d2498382b4133b1523d068a8c52085dbc78e11027171dc34fff2bea",
+          "size": 364412307,
+          "sha256": "70510349f61896cd50429575453dc74c8ad4d0c5de25b22e9f7868de14c3d5ff",
           "minOSVersion": "26.0"
         }
       ],
