@@ -52,8 +52,9 @@ put() {
 has() {
     case "$packages" in *"|package:$1|"*) ;; *) return 1 ;; esac
 }
-# Sets `talkback` to the system's own, or to nothing where it has none, and
-# `changed` to the voice that `refresh` may change.
+# Sets `talkback` to the system's own, or to nothing where it has none, `short`
+# to the form in which Android itself writes it (flattenToShortString: Google's
+# is .TalkBackService there) and `changed` to the voice that `refresh` may change.
 find_reader() {
     packages=$(pm list packages --user "$user" 2>/dev/null) && [ -n "$packages" ] || return 1
     packages="|$(printf '%s' "$packages" | tr '\n' '|')|"
@@ -62,6 +63,8 @@ find_reader() {
         package=${service%%/*}
         if has "$package"; then
             talkback=$service
+            class=${service#*/}
+            short=$package/${class#"$package"}
             break
         fi
     done
@@ -181,7 +184,7 @@ while [ $round -lt $rounds ]; do
     fi
     services=$value
     case ":$services:" in
-        *":$talkback:"*)
+        *":$talkback:"* | *":$short:"*)
             wrote=1
             look
             say "TalkBack is on and $state; ${installed:-?} readers installed"
