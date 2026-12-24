@@ -26,6 +26,24 @@ on fs
     mount overlay overlay /system/priv-app ro lowerdir=/product/pangu/system/priv-app:/system/priv-app,userxattr
     mount overlay overlay /system/framework ro lowerdir=/product/pangu/system/framework:/system/framework,userxattr
     mount overlay overlay /system/etc/permissions ro lowerdir=/product/pangu/system/etc/permissions:/system/etc/permissions,userxattr
+    # HyperOS 4 has mi_product between product and mi_ext. Two overlays on one
+    # directory are as many as the kernel takes.
+    mount overlay overlay /product/overlay ro lowerdir=/mnt/vendor/mi_product/product/overlay:/product/overlay,userxattr
+    mount overlay overlay /product/app ro lowerdir=/mnt/vendor/mi_product/product/app:/product/app,userxattr
+    mount overlay overlay /product/priv-app ro lowerdir=/mnt/vendor/mi_product/product/priv-app:/product/priv-app,userxattr
+    mount overlay overlay /product/lib ro lowerdir=/mnt/vendor/mi_product/product/lib:/product/lib,userxattr
+    mount overlay overlay /product/lib64 ro lowerdir=/mnt/vendor/mi_product/product/lib64:/product/lib64,userxattr
+    mount overlay overlay /product/bin ro lowerdir=/mnt/vendor/mi_product/product/bin:/product/bin,userxattr
+    mount overlay overlay /product/framework ro lowerdir=/mnt/vendor/mi_product/product/framework:/product/framework,userxattr
+    mount overlay overlay /product/media ro lowerdir=/mnt/vendor/mi_product/product/media:/product/media,userxattr
+    mount overlay overlay /product/opcust ro lowerdir=/mnt/vendor/mi_product/product/opcust:/product/opcust,userxattr
+    mount overlay overlay /product/data-app ro lowerdir=/mnt/vendor/mi_product/product/data-app:/product/data-app,userxattr
+    mount overlay overlay /product/usr ro lowerdir=/mnt/vendor/mi_product/product/usr:/product/usr,userxattr
+    mount overlay overlay /product/etc/sysconfig ro lowerdir=/mnt/vendor/mi_product/product/etc/sysconfig:/product/etc/sysconfig,userxattr
+    mount overlay overlay /product/etc/permissions ro lowerdir=/mnt/vendor/mi_product/product/etc/permissions:/product/etc/permissions,userxattr
+    mount overlay overlay /product/etc/precust_theme ro lowerdir=/mnt/vendor/mi_product/product/etc/precust_theme:/product/etc/precust_theme,userxattr
+    mount overlay overlay /product/etc/preferred-apps ro lowerdir=/mnt/vendor/mi_product/product/etc/preferred-apps:/product/etc/preferred-apps,userxattr
+    mount overlay overlay /product/etc/security ro lowerdir=/mnt/vendor/mi_product/product/etc/security:/product/etc/security,userxattr
     mount overlay overlay /product/overlay ro lowerdir=/mnt/vendor/mi_ext/product/overlay:/product/overlay,userxattr
     mount overlay overlay /product/app ro lowerdir=/mnt/vendor/mi_ext/product/app:/product/app,userxattr
     mount overlay overlay /product/priv-app ro lowerdir=/mnt/vendor/mi_ext/product/priv-app:/product/priv-app,userxattr

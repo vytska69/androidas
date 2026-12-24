@@ -319,7 +319,9 @@ class PackTests(unittest.TestCase):
             self.assertEqual(erofs[:2], ext4[:2])
             for line in (erofs, ext4):
                 self.assertEqual(line[3:], ["ro", "wait,first_stage_mount,nofail"])
-        self.assertIn("/mnt/vendor/mi_ext", {line[1] for line in added})
+        self.assertLessEqual(
+            {"/mnt/vendor/mi_ext", "/mnt/vendor/mi_product"}, {line[1] for line in added}
+        )
 
     def test_odm_gets_the_packs_files_and_keeps_the_rest(self) -> None:
         self.make()
@@ -537,7 +539,7 @@ class PackTests(unittest.TestCase):
                 options.removeprefix("lowerdir=").removesuffix(",userxattr").partition(":")
             )
             self.assertEqual(below, target)
-            self.assertIn(above.removesuffix(target), ("/mnt/vendor/mi_ext", "/product/pangu"))
+            self.assertIn(above.removesuffix(target), ("/mnt/vendor/mi_ext", "/mnt/vendor/mi_product", "/product/pangu"))
 
 
 class ScreenReaderStartTests(unittest.TestCase):

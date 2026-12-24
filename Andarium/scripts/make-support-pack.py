@@ -80,6 +80,7 @@ REPLACEABLE = ("system_ext", "product")
 # imported system's root, which is read-only, and is skipped where it does not.
 OPTIONAL = {
     "mi_ext": ("/mnt/vendor/mi_ext", "/mi_ext"),
+    "mi_product": ("/mnt/vendor/mi_product",),
     "my_product": ("/my_product",),
     "my_engineering": ("/my_engineering",),
     "my_company": ("/my_company",),

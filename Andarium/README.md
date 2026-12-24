@@ -148,7 +148,7 @@ system disk is made for imported firmware (Android 17 or later).
 - `odm.img` leaves out the SELinux policy precompiled for the release's own
   system (init compiles the imported system's at boot) and adds the files of
   [`support-pack/`](support-pack): the host's adb key for a stock adbd, the
-  wake lock of a connected host, Xiaomi's overlays of `mi_ext`, and
+  wake lock of a connected host, Xiaomi's overlays of `mi_ext` and `mi_product`, and
   [`imported_hardware.xml`](support-pack/imported_hardware.xml), which takes a
   phone's telephony features away: there is no radio, and a phone process that
   looks for one never rests. Its properties keep Android from restarting because
