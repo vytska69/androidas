@@ -1027,13 +1027,13 @@ class ScreenReaderStartTests(unittest.TestCase):
     def test_the_voice_is_asked_for_until_it_has_a_process(self) -> None:
         self.early()
         (self.root / "no-accessibility").unlink()
-        (self.root / "no-deviceidle").touch()
+        (self.root / "no-safety_center").touch()
         (self.root / "refused").touch()
         (self.root / "lock").write_text("BOOTING\n")
-        # The list is not there; Android refuses; it holds the request; it starts it.
+        # Android is not far enough for the list; it refuses; it holds the request; it starts it.
         (self.root / "tick").write_text(
             '[ $n = 6 ] && { [ ! -e "$FAKE/services" ] || : >"$FAKE/early"\n'
-            'rm "$FAKE/no-deviceidle"; }\n'
+            'rm "$FAKE/no-safety_center"; }\n'
             '[ $n = 10 ] && { rm "$FAKE/refused"; : >"$FAKE/held"; }\n'
             f'[ $n = 18 ] && : >"$FAKE/runs-{self.ENGINE}"\n'
             '[ $n = 16 ] && { echo 1 >"$FAKE/prop-sys.boot_completed"\n'

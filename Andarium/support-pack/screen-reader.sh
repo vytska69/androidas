@@ -170,11 +170,15 @@ warm_voice() {
         warm=3
         return 0
     fi
-    case "$(service check deviceidle 2>/dev/null)" in *": not found"*) return 0 ;; esac
-    if booted; then
+    # The entry goes to the network policy, which the list knows from the boot phase
+    # 500 on; one from before it kills the system server (mNetworkPolicyManagerInternal
+    # in DeviceIdleController.java), as two first starts showed. This service is the
+    # first that comes after that phase in every system (SystemServer.java).
+    if ! booted; then
+        case "$(service check safety_center 2>/dev/null)" in *": found"*) ;; *) return 0 ;; esac
+        [ -z "$taken" ] || return 0
+    else
         warm=$((warm + 1))
-    elif [ -n "$taken" ]; then
-        return 0
     fi
     # An entry from before the activity manager is known to the list never reaches
     # it, and a second one only prolongs that (DeviceIdleController.java,
