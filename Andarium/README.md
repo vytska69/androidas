@@ -156,8 +156,7 @@ system disk is made for imported firmware (Android 17 or later).
   leaves that to [`compile.sh`](support-pack/compile.sh), which does it once for
   each version of the system, slowly, some minutes after Android and the screen
   reader have started, and goes on at the next start; logcat has it under
-  `andarium_compile`. It checks the system's interface first: until then ART
-  checks each class of it at every start, as it loads. Its properties keep Android from restarting because a
+  `andarium_compile`. Its properties keep Android from restarting because a
   maker's application crashes for want of the maker's HAL; HyperOS overrides
   them, so `init.imported.rc` switches its rescue off, and with it the rescue
   from a system server that does not stay up. The same script hides the packages
