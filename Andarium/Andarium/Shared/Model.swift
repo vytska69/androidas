@@ -1218,6 +1218,14 @@ final class AppModel {
     /// What is kept of the setting across launches; nil where the launch
     /// decided it.
     var pointerAsTouchToKeep: Bool? { pointerAsTouchDecidedByLaunch ? nil : pointerAsTouch }
+    /// The details of the boot screen's bar are open. Kept for the install
+    /// (`BootDetailsPreference`).
+    var bootDetailsOpen = false
+    /// The launch decided it (automation): the value belongs to that run and
+    /// is not kept.
+    var bootDetailsDecidedByLaunch = false
+    /// What is kept of it across launches; nil where the launch decided it.
+    var bootDetailsToKeep: Bool? { bootDetailsDecidedByLaunch ? nil : bootDetailsOpen }
     /// Settings' "Side keys opacity when idle": the closed keys' opacity once
     /// left alone, from the floor (0.2) to 1. Kept for the install
     /// (`SideKeysPreference`).

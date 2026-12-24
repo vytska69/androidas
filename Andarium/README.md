@@ -512,6 +512,15 @@ show the end screen and require reopening the app.
 - **No Google apps, on purpose.** First-boot screen and every Send feedback
   sheet state that Android ships without Google apps; these are the sole
   strings permitted to name Google (`scripts/localization.py`).
+- **Boot screen.** A bar at the top over the guest's display, with nothing
+  dimming or covering what Android draws below it: the state, the step, the
+  elapsed time, the stage `BootDiagnosis` reads (`BootStanding`) and, from the
+  console's first line, **Share console log**. **Show details** opens the steps,
+  the slow start notice with Stop, and the notes in part of the height
+  (`BootBarLayout`); the choice is kept (`BootDetailsPreference`). The JIT
+  question and the card of an app that waits for Android show with the details
+  closed too. The guest takes no touch before the run
+  (`Phase.guestTakesTouches`). Recovery keeps an opaque screen.
 - **Slow start.** After a patience threshold on the pause-aware `GuestRunClock`
   (`SlowStart`), the boot screen offers synced Stop (`RunStop`/`StopSettle`)
   and Send feedback with a masked start log attached. The log includes stage

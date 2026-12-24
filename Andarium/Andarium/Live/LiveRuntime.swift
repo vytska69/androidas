@@ -698,6 +698,8 @@ final class LiveRuntime: RuntimeDriver {
         geometry = nil
         launchGeneration += 1
         userStopped = false
+        // The boot screen says how far this start is, not the run before.
+        endedDiagnosis = nil
         // A preparation of a start that was stopped is still the owner of
         // `launching` and of the guest's files: this start waits for it to end
         // (`startIfReady`, and the end of that preparation).

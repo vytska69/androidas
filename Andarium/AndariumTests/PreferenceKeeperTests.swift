@@ -167,6 +167,22 @@ struct PreferenceKeeperTests {
         }
     }
 
+    @Test func theBootDetailsAreKeptAsThePersonLeavesThemAndALaunchsOwnAreNot() async throws {
+        try await withDefaults { defaults in
+            #expect(!BootDetailsPreference(defaults: defaults).isOpen)
+            let model = model()
+            let keeper = PreferenceKeeper(model: model, defaults: defaults)
+            keeper.start()
+            model.bootDetailsOpen = true
+            try await written(by: keeper)
+            #expect(BootDetailsPreference(defaults: defaults).isOpen)
+            model.bootDetailsDecidedByLaunch = true
+            model.bootDetailsOpen = false
+            keeper.keep()
+            #expect(BootDetailsPreference(defaults: defaults).isOpen)
+        }
+    }
+
     @Test func aLaunchThatStatedTheResolutionLeavesTheStoredChoice() async {
         await withDefaults { defaults in
             DisplayOptionsStore.save(DisplayOptions(chosenScale: .points), to: defaults)

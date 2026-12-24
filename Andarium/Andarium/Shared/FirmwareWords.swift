@@ -137,6 +137,21 @@ enum FirmwareWords {
         return String(localized: "Last stage reached: \(reached).")
     }
 
+    /// The stage a start is in now, as the boot screen's bar shows it and
+    /// VoiceOver hears it: what a person understands first, then the name a
+    /// report has.
+    static func stage(_ stage: BootStage) -> String {
+        switch stage {
+        case .nothing: String(localized: "Waiting for the kernel")
+        case .kernel: String(localized: "The Linux kernel is starting")
+        case .initProcess: String(localized: "Android is preparing its files (init)")
+        case .bpfLoader: String(localized: "Android is loading its network programs (bpfloader)")
+        case .zygote: String(localized: "Android is starting its app process (zygote)")
+        case .systemServer: String(localized: "Android is starting its system services (system_server)")
+        case .completed: String(localized: "Android started")
+        }
+    }
+
     static func fault(_ fault: BootFault) -> String {
         switch fault {
         case .kernelPanic(let text): String(localized: "The kernel stopped: \(text)")

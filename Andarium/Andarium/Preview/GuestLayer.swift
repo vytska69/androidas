@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The preview has no guest display: its session screens draw mock screens.
 /// While a normal boot shows, a fixture frame stands in for what the guest
-/// draws under the dimmed boot screen.
+/// draws under the boot screen's bar.
 struct GuestLayer: View {
     @Environment(AppModel.self) private var model
 

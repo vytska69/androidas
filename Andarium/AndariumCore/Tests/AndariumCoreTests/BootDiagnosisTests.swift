@@ -26,6 +26,12 @@ struct BootDiagnosisTests {
         }
     }
 
+    @Test func theStandingIsWhatTheScreenShows() {
+        #expect(BootDiagnosis().standing == BootStanding())
+        #expect(diagnosis(boot.prefix(3) + netd).standing
+            == BootStanding(stage: .bpfLoader, fault: .serviceFailed("netd1shot"), hasLog: true))
+    }
+
     @Test func chunksThatSplitLinesReadTheSame() {
         var result = BootDiagnosis()
         for byte in Data(boot.prefix(4).joined(separator: "\n").utf8) + Data("\n".utf8) { result.feed(Data([byte])) }

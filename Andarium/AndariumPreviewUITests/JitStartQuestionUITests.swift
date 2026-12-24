@@ -130,7 +130,8 @@ final class JitStartQuestionUITests: XCTestCase {
 
     /// The boot screen replaces Home as a phase, so Home is not in the
     /// accessibility tree behind the panel: no Start, no JIT row, and no
-    /// control but the panel's own two buttons, for VoiceOver or for touch.
+    /// control but the panel's own two buttons and the bar's one for its
+    /// details, for VoiceOver or for touch.
     @MainActor
     func testOnlyThePanelsButtonsAreReachableWhileTheQuestionShows() {
         for reason in ["no-debugger", "preparing"] {
@@ -144,7 +145,7 @@ final class JitStartQuestionUITests: XCTestCase {
             XCTAssertFalse(element(app, "home-jit-status").exists, "Home's JIT row is reachable (\(reason))")
             XCTAssertEqual(
                 app.buttons.allElementsBoundByIndex.map(\.identifier).sorted(),
-                ["boot-jit-start-without", "boot-jit-stop"], "the buttons reachable behind the panel (\(reason))")
+                ["boot-details", "boot-jit-start-without", "boot-jit-stop"], "the buttons reachable behind the panel (\(reason))")
             for (kind, count) in [
                 ("switches", app.switches.count), ("links", app.links.count), ("text fields", app.textFields.count),
                 ("secure text fields", app.secureTextFields.count), ("sliders", app.sliders.count),

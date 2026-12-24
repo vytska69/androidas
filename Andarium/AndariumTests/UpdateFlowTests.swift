@@ -64,6 +64,9 @@ final class StubDriver: RuntimeDriver {
     /// The values that tell this installation apart, as a run's driver knows them.
     var identifiers = GuestIdentifiers.none
     func guestIdentifiers() -> GuestIdentifiers { identifiers }
+    /// What the console of the start said, as a test plays it.
+    var diagnosis: BootDiagnosis?
+    func bootDiagnosis() -> BootDiagnosis? { diagnosis }
     /// How many times the model asked to stop the start under way.
     private(set) var guestStops = 0
     func stopGuest() { guestStops += 1 }

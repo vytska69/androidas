@@ -403,6 +403,8 @@ struct SystemFirmwareCard: View {
 struct BootDiagnosisView: View {
     @Environment(AppModel.self) private var model
     let diagnosis: BootDiagnosis
+    /// The log's button is here; the boot screen's bar has one of its own.
+    var sharesLog = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -410,17 +412,24 @@ struct BootDiagnosisView: View {
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("boot-last-stage")
-            if diagnosis.hasLog {
-                Button {
-                    model.shareConsoleLog()
-                } label: {
-                    Label("Share console log", systemImage: "square.and.arrow.up")
-                        .frame(minHeight: 30)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityHint("Shares what the kernel and Android wrote during this start, as a text file.")
-                .accessibilityIdentifier("boot-share-console")
-            }
+            if sharesLog, diagnosis.hasLog { ShareConsoleButton() }
         }
+    }
+}
+
+/// Shares the console of the start under way, or of the one that just ended.
+struct ShareConsoleButton: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button {
+            model.shareConsoleLog()
+        } label: {
+            Label("Share console log", systemImage: "square.and.arrow.up")
+                .frame(minHeight: 30)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityHint("Shares what the kernel and Android wrote during this start, as a text file.")
+        .accessibilityIdentifier("boot-share-console")
     }
 }

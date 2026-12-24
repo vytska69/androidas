@@ -20,6 +20,13 @@ extension Phase {
         case .home, .failed: false
         }
     }
+
+    /// The guest's display takes touches: in a run. Android that is starting
+    /// gets none, though its screen shows below the boot screen's bar.
+    var guestTakesTouches: Bool {
+        if case .running = self { return true }
+        return false
+    }
 }
 
 /// The scene's root controller owns the supported orientations and, in a

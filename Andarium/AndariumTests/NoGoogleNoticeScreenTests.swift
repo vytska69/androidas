@@ -49,6 +49,8 @@ struct NoGoogleNoticeScreenTests {
         let clock = Clock()
         model.clock = { clock.now }
         model.phase = phase
+        // The panel is in the details of the boot screen's bar.
+        model.bootDetailsOpen = true
         #if FEEDBACK_MAIL
         var services = SendFeedbackServices()
         services.address = { "feedback@example.com" }

@@ -378,6 +378,9 @@ struct AppEntry {
             break
         }
 
+        // The boot screens show the steps, but for the two that show what a
+        // person sees first: the bar alone.
+        model.bootDetailsOpen = !["boot", "boot-restart"].contains(screen)
         func boot(_ kind: BootKind, stage: Int, seconds: Int) {
             model.frozenBootStage = freeze ? (bootStage ?? stage) : nil
             model.frozenElapsed = seconds
