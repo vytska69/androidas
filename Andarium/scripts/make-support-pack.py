@@ -132,6 +132,13 @@ MODULES_FOLDERS = {
 # there (apexd.cpp and init/apex_init_util.cpp, mount_before_data), which another
 # system with compressed ones on the same data disk does not survive.
 #
+# ro.hw_timeout_multiplier is the launcher's 3 or 5 (android_boot.hpp) otherwise,
+# which fits the release and its translated code. The first start of another system
+# keeps the system server's main thread for longer than the 5 minutes the 5 allows,
+# and Watchdog.java then kills it, so that Android starts all over. This file is
+# read before the vendor's init copies the launcher's value, and a ro. property
+# keeps its first one.
+#
 # A property here must have a label that the vendor's init may set, by the
 # platform's policy or by odm_sepolicy.cil.
 ODM_PROPERTIES = {
@@ -141,6 +148,7 @@ ODM_PROPERTIES = {
     "audio.timecheck.second_chance_duration_ms": "200000",
     "audio.timecheck.timeout_duration_ms": "300000",
     "persist.device_config.configuration.major_user_impact_level_threshold": "50",
+    "ro.hw_timeout_multiplier": "10",
 }
 # What a vendor side for a system without 32-bit support has instead (AOSP
 # core_64_bit_only.mk and sysprop.mk). The lines are comments here: the import

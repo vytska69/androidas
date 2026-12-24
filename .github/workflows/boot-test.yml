@@ -283,6 +283,8 @@ jobs:
             sleep 5
           done
           printf 'adb_seconds=%s\nboot_completed_seconds=%s\n' "$connected" "$booted" | tee out/result.txt
+          # More than one is a system that died on the way and started all over.
+          echo "zygote_starts=$(grep -ac "starting service 'zygote'" out/console.log || true)" | tee -a out/result.txt
           cat out/result.txt >> "$GITHUB_STEP_SUMMARY"
           [ -n "$booted" ]
           # The first screens come later than the end of the boot.
@@ -437,6 +439,8 @@ jobs:
           done
           printf 'second_adb_seconds=%s\nsecond_boot_completed_seconds=%s\nsecond_reader_seconds=%s\nsecond_speech_seconds=%s\n' \
             "$connected" "$booted" "$reader" "$speech" | tee out/second/result.txt
+          echo "second_zygote_starts=$(grep -ac "starting service 'zygote'" out/second/console.log || true)" |
+            tee -a out/second/result.txt
           { echo; echo '### Second start'; cat out/second/result.txt; } >> "$GITHUB_STEP_SUMMARY"
           sleep 20
           xcrun simctl io "$UDID" screenshot out/second/screen.png || true
