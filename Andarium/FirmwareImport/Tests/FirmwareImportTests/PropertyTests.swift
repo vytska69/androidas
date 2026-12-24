@@ -45,9 +45,32 @@ final class PropertyTests: XCTestCase {
         ] { check(text, text, []) }
     }
 
+    func testWhatIsSaid() {
+        func check(_ text: String, _ expected: String, _ said: [String] = ["sys.use_memfd=true"]) {
+            let result = PhoneProperties.say(in: PhoneProperties.disable(in: Array(text.utf8)).data)
+            XCTAssertEqual(String(decoding: result.data, as: UTF8.self), expected)
+            XCTAssertEqual(result.said, said)
+            XCTAssertEqual(result.data.count, text.utf8.count)
+        }
+        // As generated files begin, HyperOS's among them.
+        check(
+            "#############################\n# from generate-common-build-props\na=b\n",
+            "sys.use_memfd=true\n##########\n# from generate-common-build-props\na=b\n")
+        // The comment takes the line and the rest of itself, or another one does.
+        check("# short\na=b\n# 456789012345678901", "# short\na=b\nsys.use_memfd=true\n#")
+        for text in [
+            "", "a=b\n", "# 45678901234567890\na=#23456789012345678901\n", "sys.use_memfd=true\n# 456789012345678901\n",
+        ] {
+            check(text, text, [])
+        }
+        // What says something else goes first.
+        check(
+            "# 456789012345678901\nsys.use_memfd=false\n", "sys.use_memfd=true\n#\n#ys.use_memfd=false\n")
+    }
+
     /// Nothing that says what a system is, or vouches for it, may be in the list.
     func testTheListNamesNoIdentity() {
-        for name in PhoneProperties.disabled {
+        for name in PhoneProperties.disabled + PhoneProperties.said {
             for part in [
                 "fingerprint", "product.", "build.", "boot.", "serial", "verified", "vbmeta", "crypto", "drm", "secure",
                 "debuggable", "license", "oem", "attest",
@@ -118,6 +141,9 @@ final class PropertyTests: XCTestCase {
             var data = Array(try Data(contentsOf: file))
             if paths.contains(path) {
                 data = PhoneProperties.disable(in: data).data
+                if path == paths[0] { data = PhoneProperties.say(in: data).data }
+                XCTAssertEqual(
+                    String(decoding: data, as: UTF8.self).contains("sys.use_memfd=true\n"), path == paths[0])
                 XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("\nro.bpf.kver_override="))
             }
             result[path] = data
@@ -140,6 +166,9 @@ final class PropertyTests: XCTestCase {
         for name in images where name != "ext4-shared.img" {
             let result = try run(try Fixtures.file("properties/" + name))
             XCTAssertEqual(try changes(result.origin), [paths[0], paths[1], paths[2]], name)
+            let said = try XCTUnwrap(result.origin["properties_said"] as? [[String: Any]])
+            XCTAssertEqual(said.map { $0["file"] as? String }, [paths[0]], name)
+            XCTAssertEqual(said.first?["properties"] as? [String], ["sys.use_memfd=true"], name)
             XCTAssertFalse(result.warnings.contains("propertiesKept"), name)
             try compare(result.image, files, name)
             // The file system's own tool finds nothing wrong, its checksums included.
@@ -203,6 +232,7 @@ final class PropertyTests: XCTestCase {
     func testNothingToChange() throws {
         let result = try run(try Fixtures.file("gsi.img"))
         XCTAssertNil(result.origin["properties_disabled"])
+        XCTAssertNil(result.origin["properties_said"])
         XCTAssertFalse(result.warnings.contains("propertiesKept"))
         let original = try Data(contentsOf: try Fixtures.file("gsi.img"))
         let image = try Data(contentsOf: result.image)

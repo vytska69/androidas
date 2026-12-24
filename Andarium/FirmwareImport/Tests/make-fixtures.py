@@ -128,6 +128,9 @@ def props(sdk: int, release: str, **extra: str) -> dict[str, str]:
         "ro.build.fingerprint": f"test/generic/generic:{release}/CP2A.260605.016/1:user/release-keys",
         "ro.product.cpu.abilist": "arm64-v8a",
         "ro.product.system.brand": "generic",
+        # An import says it for a system that does not, and changes nothing else in
+        # these; those of `phone_properties` do not say it.
+        "sys.use_memfd": "true",
         **{key.replace("__", "."): value for key, value in extra.items()},
     }
 
@@ -612,11 +615,13 @@ def phone_properties(folder: Path, tree: Path) -> None:
     """Systems with the properties of a phone, in each form of a file system and
     with the other partitions as folders."""
     override = b"ro.bpf.kver_override=5.10.239\n"
+    properties = props(37, "17", ro__bpf__kver_override="5.10.239")
+    del properties["sys.use_memfd"]
     small = write(
         tree,
         {
             **{f"system/{name}": data for name, data in filler(12).items()},
-            "system/build.prop": build_prop(props(37, "17", ro__bpf__kver_override="5.10.239"))
+            "system/build.prop": build_prop(properties)
             + b" \tro.bpf.kver_override = 4.19\r\n#ro.bpf.kver_override=1\nro.bpf.kver_overrides=1\n"
             + b"# "
             + text(5000),
@@ -1052,7 +1057,7 @@ def main() -> None:
             ext4(image, tree, 24576, "-b", "4096")
         else:
             erofs(image, tree, "-zlz4hc")
-    unknown = system_tree(work / "unknown", {"nothing": "here"})
+    unknown = system_tree(work / "unknown", {"nothing": "here", "sys.use_memfd": "true"})
     (output / "unknown.img").write_bytes(erofs(work / "unknown.img", unknown))
 
     encrypted_zip(output / "encrypted.zip")

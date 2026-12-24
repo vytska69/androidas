@@ -50,6 +50,20 @@ enum PhoneProperties {
         "persist.debug.wfd.enable",
     ]
 
+    /// What the release says in its own product partition, which an imported system
+    /// replaces, and init lets the vendor side say none of it.
+    static let said = [
+        // The shared memory of an application for Android 16 or earlier is ashmem
+        // where this is not said, and this kernel has only memfd: the application
+        // ends when it shares a picture, as Google's setup does at its start.
+        // system/core: libcutils/ashmem-dev.cpp.
+        "sys.use_memfd=true"
+    ]
+
+    /// Where it is said: init reads this file first, and a line in another one
+    /// that says something else becomes a comment.
+    private static let place = (partition: "system", file: "system/build.prop")
+
     /// The room a partition keeps behind its image for changed copies of files.
     static let room: Int64 = 256 << 10
 
@@ -65,6 +79,8 @@ enum PhoneProperties {
         /// Nil where the partition's files could not be read.
         var file: String?
         var properties: [String]
+        /// The properties are now said, not made comments.
+        var isSaid = false
         var isDone: Bool
 
         var json: [String: Any] {
@@ -85,11 +101,30 @@ enum PhoneProperties {
             guard let equals = text.firstIndex(of: 0x3d) else { continue }
             let name = String(decoding: text[..<equals], as: UTF8.self).trimmingCharacters(
                 in: .whitespacesAndNewlines)
-            guard disabled.contains(name) else { continue }
+            guard disabled.contains(name) || said.contains(where: { $0.hasPrefix(name + "=") }),
+                !said.contains(where: { line.elementsEqual($0.utf8) })
+            else { continue }
             result[text.startIndex] = 0x23
             if !found.contains(name) { found.append(name) }
         }
         return (result, found)
+    }
+
+    /// The same text with what is not said in it yet at the start of a comment, one
+    /// for each line. The length stays, as a file in ext4 is changed in place.
+    static func say(in data: [UInt8]) -> (data: [UInt8], said: [String]) {
+        var result = data
+        var added: [String] = []
+        let lines = data.split(separator: 0x0a)
+        var comments = lines.filter { $0.first == 0x23 }
+        for line in said where !lines.contains(where: { $0.elementsEqual(line.utf8) }) {
+            let new = Array(line.utf8) + [0x0a, 0x23]
+            guard let index = comments.firstIndex(where: { $0.count >= new.count }) else { continue }
+            let start = comments.remove(at: index).startIndex
+            result.replaceSubrange(start..<start + new.count, with: new)
+            added.append(line)
+        }
+        return (result, added)
     }
 
     /// Changes the written partitions. What cannot be changed stays and is
@@ -107,17 +142,23 @@ enum PhoneProperties {
                 for path in files {
                     try work.check()
                     guard let old = try reader.file(path, limit: 4 << 20) else { continue }
-                    let (new, found) = disable(in: old)
-                    guard !found.isEmpty else { continue }
-                    var record = Record(partition: name, file: path, properties: found, isDone: false)
+                    var (new, found) = disable(in: old)
+                    var added: [String] = []
+                    if (name, path) == place { (new, added) = say(in: new) }
+                    guard new != old else { continue }
+                    var isDone = false
                     do {
                         let edits = try reader.replace(path, old, with: new, room: room, work: work)
                         try disk.edit(name, edits, written: written, file: file)
                         let end = edits.map { $0.offset + Int64($0.bytes.count) }.max() ?? 0
                         room = max(room.lowerBound, end)..<room.upperBound
-                        record.isDone = true
+                        isDone = true
                     } catch let error where isAboutTheImage(error) {}
-                    records.append(record)
+                    for (properties, isSaid) in [(found, false), (added, true)] where !properties.isEmpty {
+                        records.append(
+                            .init(
+                                partition: name, file: path, properties: properties, isSaid: isSaid, isDone: isDone))
+                    }
                 }
             } catch let error where isAboutTheImage(error) {
                 records.append(Record(partition: name, properties: disabled, isDone: false))

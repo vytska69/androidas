@@ -37,7 +37,9 @@ complete. Both block and are cancelled through a closure.
   behind the image, for which every partition of the firmware has 256 KiB. The
   images are still checked against the firmware's hashes. The manifest lists the
   files under `properties_disabled`, and one that could not be changed as the
-  warning `propertiesKept`.
+  warning `propertiesKept`. In the same way `sys.use_memfd=true`, which only the
+  system may say, takes the place of a comment in the system partition's file
+  (`properties_said`): the kernel has no ashmem.
 - A system without 32-bit support gets a vendor side without it: the import turns
   on the lines that the pack's odm images hold for that as comments
   (`Only64Bit`). The system's own programs and zygote scripts decide, not its
