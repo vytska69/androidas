@@ -1008,6 +1008,7 @@ class CompileTests(unittest.TestCase):
             'case "$*" in\n'
             '"list packages --apex-only --show-versioncode") cat "$FAKE/modules" ;;\n'
             '"list packages") cat "$FAKE/packages" ;;\n'
+            '"compile -r bg-dexopt -m verify com.android.systemui") echo checked >>"$FAKE/compiled" ;;\n'
             '"compile -r bg-dexopt "*) echo "$4" >>"$FAKE/compiled"; . "$FAKE/compile" ;;\n'
             "*) exit 9 ;;\nesac",
         )
@@ -1036,22 +1037,28 @@ class CompileTests(unittest.TestCase):
         path = self.root / name
         return path.read_text().splitlines() if path.is_file() else []
 
-    def test_every_package_once_and_the_interface_last(self) -> None:
+    def test_the_interface_is_checked_first_and_compiled_last(self) -> None:
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(
-            self.lines("compiled"), ["com.a", "com.b", "com.c", "com.android.systemui"]
+            self.lines("compiled"),
+            ["checked", "com.a", "com.b", "com.c", "com.android.systemui"],
         )
         # Nothing before Android has had its time.
-        self.assertEqual(self.lines("slept"), ["180", "1", "1", "1", "1"])
+        self.assertEqual(self.lines("slept"), ["180", *["1"] * 5])
         self.assertTrue(self.lines("said")[-1].startswith("done"))
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("compiled") + self.lines("slept"), [])
+        # A system without the interface's package has nothing to check first.
+        (self.root / "mark").unlink()
+        (self.root / "packages").write_text("package:com.a\n")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("compiled"), ["com.a"])
 
     def test_another_version_of_a_module_starts_it_again(self) -> None:
         self.run_start()
         (self.root / "modules").write_text("package:com.android.art versionCode:38\n")
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(len(self.lines("compiled")), 4)
+        self.assertEqual(len(self.lines("compiled")), 5)
 
     def test_it_rests_as_long_as_it_worked(self) -> None:
         (self.root / "compile").write_text(
@@ -1059,7 +1066,7 @@ class CompileTests(unittest.TestCase):
             'echo $(($(cat "$FAKE/clock") + took)) >"$FAKE/clock"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept"), ["180", "12", "30", "1", "1"])
+        self.assertEqual(self.lines("slept"), ["180", "1", "12", "30", "1", "1"])
 
     def test_it_waits_for_the_screen_readers_script(self) -> None:
         (self.root / "reader").write_text("running\n")
@@ -1078,11 +1085,11 @@ class CompileTests(unittest.TestCase):
     def test_an_interrupted_run_leaves_the_mark_out(self) -> None:
         (self.root / "compile").write_text('[ "$4" != com.b ] || kill -9 $PPID\n')
         self.assertNotEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("compiled"), ["com.a", "com.b"])
+        self.assertEqual(self.lines("compiled"), ["checked", "com.a", "com.b"])
         self.assertEqual(self.lines("mark"), [])
         (self.root / "compile").write_text("echo Success\n")
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(len(self.lines("compiled")), 4)
+        self.assertEqual(len(self.lines("compiled")), 5)
         self.assertEqual(len(self.lines("mark")), 1)
 
     def test_a_package_that_fails_or_is_gone_is_not_tried_for_ever(self) -> None:
@@ -1099,7 +1106,7 @@ class CompileTests(unittest.TestCase):
         # For one package: the others are done, and the next start looks again.
         (self.root / "compile").write_text('[ "$4" != com.b ] || exit 20\n')
         self.assertEqual(self.run_start(), 1)
-        self.assertEqual(len(self.lines("compiled")), 4)
+        self.assertEqual(len(self.lines("compiled")), 5)
         self.assertEqual(self.lines("mark"), [])
         # From the middle on.
         names = "".join(f"package:com.x{number:02}\n" for number in range(20))
@@ -1148,19 +1155,18 @@ class CompileTests(unittest.TestCase):
             for reason in ("first-boot", "boot-after-ota", "boot-after-mainline-update")
         ]
         self.assertEqual(actions["on post-fs-data"][:3], skipped)
-        # The interface's filter is lowered for the start alone, and one that the
-        # firmware has at verify stays there.
-        name = "dalvik.vm.systemuicompilerfilter"
-        self.assertEqual(
-            actions[f"on post-fs-data && property:{name}=speed"],
-            ["setprop vendor.andarium.systemui_filter speed", f"setprop {name} verify"],
-        )
-        self.assertEqual(
-            actions[
-                "on property:sys.boot_completed=1 && property:vendor.andarium.systemui_filter=speed"
-            ],
-            [f"setprop {name} speed"],
-        )
+        # The interface is skipped for the start alone, and the firmware's own
+        # filter comes back, whichever of ART's three for it that is.
+        name, kept = "dalvik.vm.systemuicompilerfilter", "vendor.andarium.systemui_filter"
+        for value in ("speed", "speed-profile", "verify"):
+            self.assertEqual(
+                actions[f"on post-fs-data && property:{name}={value}"],
+                [f"setprop {kept} {value}", f"setprop {name} skip"],
+            )
+            self.assertEqual(
+                actions[f"on property:sys.boot_completed=1 && property:{kept}={value}"],
+                [f"setprop {name} {value}"],
+            )
         self.assertEqual(actions["on property:sys.boot_completed=1"], ["start andarium_compile"])
         service = next(line.split() for line in actions if line.startswith("service "))
         self.assertEqual(service[1:], ["andarium_compile", "/system/bin/sh", "/odm/etc/compile.sh"])

@@ -80,7 +80,7 @@ last=
 for package in $(pm list packages 2>/dev/null | sort -u); do
     package=${package#package:}
     count=$((count + 1))
-    # It takes the longest by far.
+    # Compiling it takes the longest by far. Its check comes before all others.
     case $package in
         "$interface") last=$interface ;;
         *) packages="$packages $package" ;;
@@ -96,13 +96,21 @@ begun=$(date +%s)
 failed=0
 lost=0
 missed=
-for package in $packages $last; do
+for package in ${last:+"$last:verify"} $packages $last; do
+    # Without the check of its code the interface is slow at every start.
+    filter=
+    case $package in
+        *:verify)
+            package=${package%:verify}
+            filter="-m verify"
+            ;;
+    esac
     if ! wait_for_memory; then
         say "gave up: too little memory; the next start goes on"
         exit 1
     fi
     before=$(date +%s)
-    if answer=$(pm compile -r bg-dexopt "$package" 2>&1); then
+    if answer=$(pm compile -r bg-dexopt $filter "$package" 2>&1); then
         lost=0
         case "$answer" in
             *Failure*)

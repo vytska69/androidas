@@ -13,16 +13,30 @@ on post-fs-data
     setprop dalvik.vm.background-dex2oat-threads 2
 
 # The system's interface has a filter of its own, which the values above do not
-# reach (Dexopter.adjustCompilerFilter). Where it has no precompiled file, the
-# start checks its code, for it runs next, and the compiling to machine code,
-# which takes many times as long, waits for compile.sh. The property of our own
-# keeps a filter that the firmware itself has at verify as it is.
+# reach (Dexopter.adjustCompilerFilter). Checking all of its code took 203 seconds
+# in which Android waited. Skipped, the start checks the classes that it uses as it
+# loads them, and compile.sh checks the rest first of all and compiles it last. The
+# property of our own keeps the filter that the firmware has.
 on post-fs-data && property:dalvik.vm.systemuicompilerfilter=speed
     setprop vendor.andarium.systemui_filter speed
-    setprop dalvik.vm.systemuicompilerfilter verify
+    setprop dalvik.vm.systemuicompilerfilter skip
 
 on property:sys.boot_completed=1 && property:vendor.andarium.systemui_filter=speed
     setprop dalvik.vm.systemuicompilerfilter speed
+
+on post-fs-data && property:dalvik.vm.systemuicompilerfilter=speed-profile
+    setprop vendor.andarium.systemui_filter speed-profile
+    setprop dalvik.vm.systemuicompilerfilter skip
+
+on property:sys.boot_completed=1 && property:vendor.andarium.systemui_filter=speed-profile
+    setprop dalvik.vm.systemuicompilerfilter speed-profile
+
+on post-fs-data && property:dalvik.vm.systemuicompilerfilter=verify
+    setprop vendor.andarium.systemui_filter verify
+    setprop dalvik.vm.systemuicompilerfilter skip
+
+on property:sys.boot_completed=1 && property:vendor.andarium.systemui_filter=verify
+    setprop dalvik.vm.systemuicompilerfilter verify
 
 service andarium_compile /system/bin/sh /odm/etc/compile.sh
     user shell
