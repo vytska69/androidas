@@ -166,6 +166,19 @@ struct ScreenReaderShellTests {
         #expect(guest.log.allSatisfy { $0.contains("--user 0") })
     }
 
+    /// Google's TalkBack as Android writes it is neither left on nor listed twice.
+    @Test func androidsShortFormOfGooglesTalkBackIsTheSameService() throws {
+        let short = "com.google.android.marvin.talkback/.TalkBackService"
+        for on in [true, false] {
+            let guest = try FakeAndroid(packages: ["com.google.android.marvin.talkback"])
+            try guest.set(services: [switchAccess, short])
+            let result = try guest.run(ScreenReader.changeCommand(turningOn: on, services: [googleTalkBack]))
+            let expected = on ? [switchAccess, googleTalkBack] : [switchAccess]
+            #expect(guest.services?.trimmingCharacters(in: .newlines) == expected.joined(separator: ":"))
+            #expect(try #require(ScreenReader.parse(result)).enabledServices == expected)
+        }
+    }
+
     @Test func eachFailingCommandMakesTheReadFail() throws {
         for failing in ["fail-pm", "fail-get"] {
             let guest = try FakeAndroid()

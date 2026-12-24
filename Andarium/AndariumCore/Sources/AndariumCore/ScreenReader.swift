@@ -22,6 +22,15 @@ public enum ScreenReader {
         "com.samsung.android.accessibility.talkback/com.samsung.android.marvin.talkback.TalkBackService",
     ]
 
+    /// The same services by the form in which Android writes its list anew
+    /// (`ComponentName.flattenToShortString`): a class whose name begins with
+    /// the package's leaves that out, as Google's does.
+    static let shortServices: [String: String] = Dictionary(uniqueKeysWithValues: services.compactMap { service in
+        let package = package(of: service)
+        guard service.hasPrefix("\(package)/\(package).") else { return nil }
+        return (package + "/" + service.dropFirst(2 * package.count + 1), service)
+    })
+
     /// The most a report holds, in bytes: a complete one is a few hundred. A
     /// longer reply is not a report.
     static let maximumReportBytes = 32 * 1024
@@ -70,7 +79,7 @@ public enum ScreenReader {
                 + "enabled=$(settings --user $user get secure accessibility_enabled); ag=$?; "
                 + "touch=$(settings --user $user get secure touch_exploration_enabled); tg=$?; }",
             "sample",
-            #"case "$services" in ''|null|"# + services.joined(separator: "|") + #") ;; *) "# + again + ";; esac",
+            #"case "$services" in ''|null|"# + (services + shortServices.keys.sorted()).joined(separator: "|") + #") ;; *) "# + again + ";; esac",
             "setup=$(settings --user $user get secure user_setup_complete); ug=$?",
             #"echo "pm=$pm"; echo "sg=$sg"; echo "ag=$ag"; echo "tg=$tg"; echo "ug=$ug""#,
             #"if [ -n "$packages" ]; then printf '%s\n' "$packages"; fi"#,
@@ -117,7 +126,8 @@ public enum ScreenReader {
               next() == "end=1", lines.isEmpty else { return nil }
         let installed = services.first { packages.contains(package(of: $0)) }
         return ScreenReaderState(
-            installedService: installed, enabledServices: enabled, accessibilitySetting: setting,
+            installedService: installed, enabledServices: enabled.map { shortServices[$0] ?? $0 },
+            accessibilitySetting: setting,
             touchExploration: touch, bootCompleted: boot, setupComplete: setup)
     }
 
@@ -193,7 +203,7 @@ public enum ScreenReader {
     /// (`report(settling:)`). It fails when the lookup of the user, the read,
     /// any write or the delete does.
     public static func changeCommand(turningOn on: Bool, services named: [String]) -> String {
-        let known = (services + named.filter { !services.contains($0) }).map(shellQuoted).joined(separator: "|")
+        let known = (services + shortServices.keys.sorted() + named.filter { !services.contains($0) }).map(shellQuoted).joined(separator: "|")
         let others = named.filter { !services.contains($0) }
         var packages: [String] = []
         for service in others where !packages.contains(package(of: service)) { packages.append(package(of: service)) }
