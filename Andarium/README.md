@@ -166,8 +166,11 @@ system disk is made for imported firmware (Android 17 or later).
   looks for one never rests. Android does not check or compile applications
   before its first screen: [`init.compile.rc`](support-pack/init.compile.rc)
   leaves that to [`compile.sh`](support-pack/compile.sh), which does it once for
-  each version of the system, slowly, some minutes after Android and the screen
-  reader have started, and goes on at the next start; logcat has it under
+  each version of the system, slowly, some minutes after Android has started and
+  a minute after the screen reader's first words, for which it waits up to ten
+  minutes. TalkBack and eSpeak NG come first and are compiled to machine code,
+  then what every start runs, then the rest without the overlays, which have no
+  code; the next start goes on where one ended. logcat has it under
   `andarium_compile`. Its properties keep Android from restarting because a
   maker's application crashes for want of the maker's HAL; HyperOS overrides
   them, so `init.imported.rc` switches its rescue off, and with it the rescue
@@ -188,8 +191,9 @@ system disk is made for imported firmware (Android 17 or later).
   starts with the zygote and writes the setting after Android's settings are
   there and before its accessibility service, which then finds TalkBack as at a
   later start and binds it while the rest of Android still starts. It also
-  starts the added voice where that is the chosen one, for Android gives a voice
-  30 seconds to connect and TalkBack loses its first words with that. It runs as
+  starts the voice, the chosen one or else the firmware's, for Android gives a
+  voice 30 seconds to connect and TalkBack loses its first words with that; it
+  asks until the voice has a process. It runs as
   root, because HyperOS refuses the shell user, and so the application's own
   switch over adb, the permission to write settings until the person allows it
   in the developer options. A setting written while the accessibility service
@@ -199,7 +203,8 @@ system disk is made for imported firmware (Android 17 or later).
   after the start and the user is unlocked, and gives up after about 15 minutes
   until the next start; its steps are in logcat under `andarium_reader`.
   Afterwards the person's own choice stands, and a later start only makes sure
-  that a TalkBack that was left on runs.
+  that a TalkBack that was left on runs. It changes no package there before
+  Android has had its own turn to read the readers, for that would skip it.
 - `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
   NG in `/odm/app`, their files as the release stores and signs them with the
   results of ART's check of their code (`.vdex`), and their licences. The import
