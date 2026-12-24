@@ -175,8 +175,8 @@ system disk is made for imported firmware (Android 17 or later).
   maker's application crashes for want of the maker's HAL; HyperOS overrides
   them, so `init.imported.rc` switches its rescue off, and with it the rescue
   from a system server that does not stay up. The same script hides the packages
-  that drive a Pixel's own modem, display and camera, which ran and crashed
-  without them. The overlay of
+  that drive a Pixel's own modem, display and camera, and Qualcomm's telephony,
+  which ran and crashed without them. The overlay of
   [`boot-overlay/`](support-pack/boot-overlay) lets Android finish its start
   before the system's interface has drawn the wallpaper, so the screen reader
   starts then; until the interface answers, Android itself keeps the lock screen
