@@ -78,12 +78,20 @@ done
 
 packages=
 count=0
+first=
 last=
 for package in $(pm list packages 2>/dev/null | sort -u); do
     package=${package#package:}
     count=$((count + 1))
-    # It takes the longest by far.
+    # The screen reader and its voice come first, so that the next start has their
+    # machine code even where this one ends soon; both have run for minutes by
+    # now, and ART compiles what its record of that names. The interface takes the
+    # longest by far.
     case $package in
+        com.android.talkback | com.google.android.marvin.talkback | \
+            com.samsung.android.accessibility.talkback | com.reecedunn.espeak)
+            first="$first $package"
+            ;;
         "$interface") last=$interface ;;
         *) packages="$packages $package" ;;
     esac
@@ -98,7 +106,7 @@ begun=$(date +%s)
 failed=0
 lost=0
 missed=
-for package in $packages $last; do
+for package in $first $packages $last; do
     if ! wait_for_memory; then
         say "gave up: too little memory; the next start goes on"
         exit 1
