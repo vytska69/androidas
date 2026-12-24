@@ -67,6 +67,8 @@ turn_on() {
 look() {
     state=unknown
     dump=$(dumpsys -t 30 accessibility 2>/dev/null)
+    # Every user's state is there; another's says nothing.
+    case "$dump" in *"attributes:{id=$user,"*) ;; *) return ;; esac
     dump=${dump#*"attributes:{id=$user,"}
     case "$dump" in
         *"installedServiceCount="*"Bound services:{"*"Enabled services:{"*"Binding services:{"*"Crashed services:{"*) ;;
@@ -99,14 +101,16 @@ refresh() {
     wait=$((wait - 1))
     [ $wait -lt 0 ] || return 0
     wait=3
-    case "$(pm list packages -d --user "$user" $engine 2>/dev/null)" in *$engine*) return 0 ;; esac
+    disabled=$(pm list packages -d --user "$user" $engine 2>/dev/null) || return 0
+    case "$disabled" in *$engine*) return 0 ;; esac
     say "asking Android to read the installed readers again ($next)"
     pm $next --user "$user" $engine >/dev/null 2>&1 || say "pm $next failed"
     case $next in enable) next=default-state ;; *) next=enable ;; esac
 }
 
+# Returns only where the mark is missing and cannot be written.
 finish() {
-    get $mark && [ -n "$value" ] || put $mark 1 || return 0
+    [ -n "$offered" ] || put $mark 1 || return 0
     say "done: $1"
     exit 0
 }
@@ -150,7 +154,8 @@ while [ $round -lt $rounds ]; do
                 running | unknown)
                     missing=0
                     held=$((held + 1))
-                    [ -z "$offered" ] || finish "TalkBack is $state"
+                    # A system too busy to answer in time is asked again.
+                    [ -z "$offered" ] || [ $state = unknown ] || finish "TalkBack is $state"
                     if [ $held -ge $hold ]; then
                         case "$(am get-started-user-state "$user" 2>/dev/null)" in
                             *RUNNING_UNLOCKED*) finish "TalkBack stays on" ;;
@@ -169,7 +174,12 @@ while [ $round -lt $rounds ]; do
             ;;
         *)
             [ -z "$offered" ] || finish "the person turned TalkBack off"
-            [ $held -lt $hold ] || finish "TalkBack ran and was turned off"
+            if [ $held -ge $hold ]; then
+                # Without the mark, too, it stays off; the mark is tried again.
+                finish "TalkBack ran and was turned off"
+                sleep $pause
+                continue
+            fi
             held=0
             if [ -n "$wrote" ]; then
                 say "Android dropped TalkBack from the setting (round $round)"

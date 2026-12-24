@@ -526,7 +526,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         )
         self.tool(
             "pm",
-            'if [ "$1" = list ]; then cat "$FAKE/disabled" 2>/dev/null; exit 0; fi\n'
+            'if [ "$1" = list ]; then [ -e "$FAKE/fail-list" ] && exit 1; cat "$FAKE/disabled" 2>/dev/null; exit 0; fi\n'
             '[ "$2 $3" = "--user 10" ] || exit 9\n'
             'echo "$1 $4" >>"$FAKE/changes"\n'
             '[ -e "$FAKE/list-loads" ] && echo 1 >"$FAKE/installed"\nexit 0',
@@ -648,6 +648,23 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.settings()[self.SERVICES], "")
         self.assertEqual(self.settings()[self.MARK], "1")
 
+    def test_who_turns_it_off_is_respected_where_the_mark_cannot_be_written(self) -> None:
+        (self.root / f"fail-put-{self.MARK}").touch()
+        (self.root / "tick").write_text(f"[ $n = 20 ] && {self.DROPS}")
+        self.assertEqual(self.run_start(), 1)
+        self.assertEqual(self.settings()[self.SERVICES], "")
+        self.assertEqual(self.lines("puts").count(self.SERVICES), 1)
+
+    def test_a_later_start_asks_a_busy_system_again(self) -> None:
+        self.run_start()
+        (self.root / "no-dump").touch()
+        (self.root / "installed").write_text("0")
+        (self.root / "list-loads").touch()
+        (self.root / "tick").write_text('[ $n = 2 ] && rm "$FAKE/no-dump"\n:\n')
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("said")[-1], "done: TalkBack is running")
+
     def test_an_answer_of_another_form_is_no_obstacle(self) -> None:
         (self.root / "no-dump").touch()
         self.assertEqual(self.run_start(), 0)
@@ -671,7 +688,12 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
         self.assertEqual(self.lines("puts"), [])
-        # A voice that the person disabled is not enabled for it.
+        # A voice that the person disabled, or may have, is not enabled for it.
+        (self.root / "installed").write_text("0")
+        (self.root / "fail-list").touch()
+        self.assertEqual(self.run_start(), 1)
+        self.assertEqual(self.lines("changes"), [])
+        (self.root / "fail-list").unlink()
         (self.root / "installed").write_text("0")
         (self.root / "disabled").write_text(f"package:{self.ENGINE}\n")
         self.assertEqual(self.run_start(), 1)

@@ -335,12 +335,14 @@ jobs:
         run: |
           set +e +o pipefail
           cd out || exit 0
+          # macOS's tr and sort stop at a byte that is not UTF-8, as a cut log has.
+          export LC_ALL=C
           voice=com.reecedunn.espeak
           cat logcat.txt logcat-final.txt 2>/dev/null | tr -d '\r' | sort -u > "$RUNNER_TEMP/log"
           yes_no() { if "$@"; then echo yes; else echo no; fi; }
           # The reader is in the list of services that are connected.
-          bound() { cat accessibility*.txt | grep -q 'Bound services:{Service\[label=TalkBack'; }
-          started() { grep -q "am_proc_start: .*,$1," "$RUNNER_TEMP/log"; }
+          bound() { cat accessibility*.txt | grep -aq 'Bound services:{Service\[label=TalkBack'; }
+          started() { grep -aq "am_proc_start: .*,$1," "$RUNNER_TEMP/log"; }
           # A player of the voice has started: the name and the start share a number.
           spoke() {
             cat audio*.txt | tr -d '\r' | awk -v voice="package:$voice " '
@@ -349,8 +351,8 @@ jobs:
               /player piid:[0-9]+ event:started/ && ours[id] { found = 1 }
               END { exit !found }'
           }
-          grep -E 'andarium_reader *:' "$RUNNER_TEMP/log" > screen-reader-log.txt
-          grep -E "talkback *:|TextToSpeech|eSpeak|$voice|com.android.talkback" "$RUNNER_TEMP/log" > speech-log.txt
+          grep -aE 'andarium_reader *:' "$RUNNER_TEMP/log" > screen-reader-log.txt
+          grep -aE "talkback *:|TextToSpeech|eSpeak|$voice|com.android.talkback" "$RUNNER_TEMP/log" > speech-log.txt
           {
             echo; echo '### Screen reader'
             if [ ! -s accessibility.txt ]; then
