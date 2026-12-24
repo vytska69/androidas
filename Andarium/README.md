@@ -145,6 +145,15 @@ system disk is made for imported firmware (Android 17 or later).
   a directory for them. First-stage init waits for every partition its fstab
   names and stops without one, whatever its flags, so the disk must hold all of
   them; `empty.img` stands for each one the firmware lacks.
+  The last of them, `apex_unpacked`, holds the modules (APEX) that a system has
+  compressed, unpacked by the import. The fstab binds its folders over the system's,
+  so Android starts as with modules that came unpacked: `apexd` need not unpack
+  them into the data partition at the first start, nor read them from there through
+  dm-verity at each one. It checks their signatures as before. This happens before
+  the first `apexd` because init and `apexd` remember between two starts whether a
+  system has compressed modules; `odm.img` also sets `apexd.config.use_fiemap=false`,
+  as the release does, so that a data disk used with an unpacked system still starts
+  one with compressed modules.
 - `odm.img` has empty files in place of the SELinux policy precompiled for the
   release's own system. The import
   [fills them](FirmwareImport/README.md#contracts) with the imported system's,

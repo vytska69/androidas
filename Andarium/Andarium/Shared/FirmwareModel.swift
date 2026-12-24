@@ -287,7 +287,7 @@ final class FirmwareModel {
         return SystemImportPlan(
             hasSystem: manager.fileExists(atPath: target.system.folder.path), hasData: hasData,
             dataRelease: record?.releaseID, original: info.kind == .release,
-            needed: UInt64(max(info.bytesNeeded, 0)), free: services.freeBytes(),
+            needed: UInt64(max(info.bytesNeeded - info.bytesOptional, 0)), free: services.freeBytes(),
             oldSystemBytes: target.system.allocatedBytes())
     }
 

@@ -307,7 +307,11 @@ class PackTests(unittest.TestCase):
     def test_every_other_line_of_the_release_stays(self) -> None:
         names = {"/system", "/system_ext", "/product"}
         kept = [line for line in mounts(RELEASE_FSTAB.read_text()) if line[1] not in names]
-        added = {point for points in packer.OPTIONAL.values() for point in points}
+        added = {
+            packer.MODULES_MOUNT,
+            *(point for points in packer.OPTIONAL.values() for point in points),
+            *(point for points in packer.MODULES_FOLDERS.values() for point in points),
+        }
         ours = [line for line in mounts(self.fstab()) if line[1] not in names | added]
         self.assertEqual(ours, kept)
 
@@ -315,10 +319,23 @@ class PackTests(unittest.TestCase):
         lines = mounts(self.fstab())
         listed = json.loads((self.pack / "support.json").read_text())["optional_partitions"]
         release = {line[0] for line in mounts(RELEASE_FSTAB.read_text())}
-        added = [line for line in lines if line[0] not in release]
+        added = [
+            line
+            for line in lines
+            if line[0] not in release and not line[0].startswith(packer.MODULES_MOUNT)
+        ]
         self.assertEqual(
             list(dict.fromkeys(line[0].removeprefix("/dev/block/by-name/") for line in added)),
             listed,
+        )
+        # The modules' is the last one, and the import writes no other kind.
+        self.assertEqual(
+            added.pop(),
+            [
+                "/dev/block/by-name/apex_unpacked",
+                "/mnt/vendor/apex_unpacked",
+                *("erofs", "ro", "wait,first_stage_mount,nofail"),
+            ],
         )
         for erofs, ext4 in zip(added[::2], added[1::2], strict=True):
             self.assertEqual((erofs[2], ext4[2]), ("erofs", "ext4"))
@@ -328,6 +345,36 @@ class PackTests(unittest.TestCase):
         self.assertLessEqual(
             {"/mnt/vendor/mi_ext", "/mnt/vendor/mi_product"}, {line[1] for line in added}
         )
+
+    def test_unpacked_modules_cover_the_systems_folders(self) -> None:
+        lines = mounts(self.fstab())
+        first = next(i for i, line in enumerate(lines) if line[1] == packer.MODULES_MOUNT)
+        # The partition and what is covered are mounted by then, nothing comes after,
+        # and init waits for no device of these lines.
+        self.assertEqual(
+            lines[first + 1 :],
+            [
+                [f"/mnt/vendor/apex_unpacked/{folder}", target, "none", "bind", flags]
+                for folder, target in (
+                    ("system", "/system/apex"),
+                    ("system_ext", "/system_ext/apex"),
+                    ("system_ext", "/system/system_ext/apex"),
+                    ("product", "/product/apex"),
+                    ("product", "/system/product/apex"),
+                )
+                for flags in ["first_stage_mount,nofail"]
+            ],
+        )
+        swift = (
+            REPOSITORY / "Andarium/FirmwareImport/Sources/FirmwareImport/UnpackedModules.swift"
+        ).read_text()
+        self.assertIn(f'static let partition = "{packer.MODULES}"', swift)
+
+    def test_apexd_never_changes_how_it_starts(self) -> None:
+        # The release says the same of its own data partition, which imports share.
+        release = (REPOSITORY / "android/lineage-24/overlay/lineage_andarium.mk").read_text()
+        name = "apexd.config.use_fiemap"
+        self.assertIn(f"    {name}={packer.ODM_PROPERTIES[name]}\n", release)
 
     def test_odm_gets_the_packs_files_and_keeps_the_rest(self) -> None:
         self.make()

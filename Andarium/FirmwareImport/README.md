@@ -42,6 +42,17 @@ complete. Both block and are cancelled through a closure.
   on the lines that the pack's odm images hold for that as comments
   (`Only64Bit`). The system's own programs and zygote scripts decide, not its
   properties, and a system that does not show it keeps the vendor side as it is.
+- The modules (APEX) that the system holds compressed are unpacked
+  (`UnpackedModules`) into an EROFS image that the import writes itself
+  (`ErofsWriter`): the pack's partition `apex_unpacked`, which is the disk's last
+  one because its size shows only then. Each folder in it is a complete copy of the
+  system's, with the owners, times and labels of the files there. A module counts as
+  unpacked only when what is on the disk has the name, version, key and root digest
+  that `apexd` would ask for and its hash tree has that root; any other stays
+  compressed. Too little space for the image leaves the pack's empty one, as does a
+  system without compressed modules or a pack without the partition. The manifest
+  says which under `modules`. `bytesNeeded` counts the image and `bytesOptional`
+  says how much of that the import can do without.
 - The SELinux policy of the imported system and the pack's vendor side is
   compiled at import (`PrecompiledPolicy`) with Android's own compiler, and goes
   into the empty files that the pack's odm images have for it. It is byte for byte

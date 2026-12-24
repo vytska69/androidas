@@ -15,11 +15,25 @@ protocol FileSystem: AnyObject {
     /// A regular file, not a link.
     func isFile(_ node: Node) -> Bool
     func contents(_ node: Node, limit: Int) throws -> [UInt8]
+    /// A regular file of any size, read where it is.
+    func stream(_ node: Node) throws -> ByteSource
+    func attributes(_ node: Node) throws -> FileAttributes
     /// What to write to give a regular file, whose contents are `old`, other
     /// contents; only EROFS takes another length. Unsupported where that cannot
     /// be done without touching another file. The bytes from `room.lowerBound` on, up to
     /// the source's end, are zero and belong to nothing.
     func replace(_ node: Node, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work) throws -> [Edit]
+}
+
+/// What a file or folder has besides its contents.
+struct FileAttributes: Equatable {
+    var permissions: Int
+    var user: Int
+    var group: Int
+    /// Seconds.
+    var modified: Int64
+    /// The value of "security.selinux", if there is one.
+    var label: [UInt8]?
 }
 
 /// Bytes to write at a place of a partition.
@@ -57,6 +71,9 @@ protocol FolderReader: AnyObject {
     /// Nil when there is no such folder.
     func folder(_ path: String) throws -> [String]?
     func exists(_ path: String) throws -> Bool
+    /// Nil when there is no such file, or something else in its place.
+    func stream(_ path: String) throws -> ByteSource?
+    func attributes(_ path: String) throws -> FileAttributes?
     /// See `FileSystem.replace`.
     func replace(_ path: String, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work) throws -> [Edit]
 }
@@ -93,6 +110,18 @@ private final class Reader<System: FileSystem>: FolderReader {
 
     func exists(_ path: String) throws -> Bool { try node(path) != nil }
 
+    func stream(_ path: String) throws -> ByteSource? {
+        guard let node = try node(path), system.isFile(node) else { return nil }
+        let source = try system.stream(node)
+        // A hole can make a file of any size.
+        guard source.size <= largestStream else { throw FirmwareImportError.unsupported(path) }
+        return source
+    }
+
+    func attributes(_ path: String) throws -> FileAttributes? {
+        try node(path).map(system.attributes)
+    }
+
     func replace(
         _ path: String, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work
     ) throws -> [Edit] {
@@ -115,6 +144,8 @@ private func little(_ value: UInt32, _ count: Int) -> [UInt8] {
     (0..<count).map { UInt8(truncatingIfNeeded: value >> UInt32(8 * $0)) }
 }
 
+/// The largest file read in parts: sizes of many of them can be added.
+private let largestStream: Int64 = 16 << 30
 /// The largest folder read whole.
 private let folderLimit = 16 << 20
 
@@ -310,6 +341,55 @@ private final class Ext4: FileSystem {
         throw inode.damaged
     }
 
+    func stream(_ node: Node) throws -> ByteSource {
+        // Neither compressed nor encrypted.
+        guard node.flags & (0x4 | 0x800) == 0 else { throw FirmwareImportError.unsupported(Self.what) }
+        var segments: [SegmentSource.Segment] = []
+        try map(node, budget: Self.budget) { start, place, count in
+            guard start < node.size else { return }
+            segments.append(
+                .init(start: start, length: min(count, node.size - start), source: 0, value: place))
+        }
+        return try SegmentSource(size: node.size, segments: segments, sources: [source], what: Self.what)
+    }
+
+    func attributes(_ node: Node) throws -> FileAttributes {
+        let inode = Fields(try source.bytes(at: node.place, count: Int(inodeSize)), Self.what)
+        var label: [UInt8]?
+        if inodeSize > 128 {
+            let first = 128 + (try inode.u16(128)) + 4
+            if first <= inodeSize - 4, try inode.u32(first - 4) == 0xea02_0000 {
+                label = try Self.label(inode, from: first, valuesAt: first)
+            }
+        }
+        let place = Int64(try inode.u32(104)) | (has64Bit ? Int64(try inode.u16(118)) << 32 : 0)
+        if label == nil, place != 0 {
+            let more = Fields(
+                try source.bytes(at: try product(place, block, Self.what), count: Int(block)), Self.what)
+            guard try more.u32(0) == 0xea02_0000 else { throw more.damaged }
+            label = try Self.label(more, from: 32, valuesAt: 0)
+        }
+        return FileAttributes(
+            permissions: node.mode & 0xfff, user: try inode.u16(2) | inode.u16(120) << 16,
+            group: try inode.u16(24) | inode.u16(122) << 16, modified: Int64(try inode.u32(16)), label: label)
+    }
+
+    /// "security.selinux" of a list of attributes, whose values are counted from
+    /// `valuesAt`.
+    private static func label(_ list: Fields, from first: Int, valuesAt: Int) throws -> [UInt8]? {
+        var at = first
+        while at + 4 <= list.bytes.count, try list.u32(at) != 0 {
+            let length = try list.u8(at)
+            if try list.u8(at + 1) == 6, try list.text(at + 16, length) == "selinux" {
+                // A value in an inode of its own is no label.
+                guard try list.u32(at + 4) == 0 else { return nil }
+                return Array(try list.slice(valuesAt + (try list.u16(at + 2)), try list.u32(at + 8)))
+            }
+            at += (16 + length + 3) & ~3
+        }
+        return nil
+    }
+
     func replace(
         _ node: Node, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work
     ) throws -> [Edit] {
@@ -477,7 +557,14 @@ private final class Erofs: FileSystem {
                 node.size == tail
                 ? [] : try source.bytes(at: Int64(node.value) << Int64(blockBits), count: Int(node.size - tail))
             return front + (try source.bytes(at: node.place + node.headSize, count: Int(tail)))
-        case 4: return try chunks(node)
+        case 4:
+            var result: [UInt8] = []
+            try chunks(node) { _, place, count in
+                result +=
+                    try place.map { try source.bytes(at: $0, count: Int(count)) }
+                    ?? [UInt8](repeating: 0, count: Int(count))
+            }
+            return result
         case 1, 3: return try read(try extents(node), 0, Int(node.size))
         default: throw FirmwareImportError.unsupported(Self.what)
         }
@@ -501,25 +588,137 @@ private final class Erofs: FileSystem {
         return result
     }
 
-    private func chunks(_ node: Node) throws -> [UInt8] {
+    func stream(_ node: Node) throws -> ByteSource {
+        func plain(_ parts: [(start: Int64, place: Int64, count: Int64)]) throws -> ByteSource {
+            try SegmentSource(
+                size: node.size,
+                segments: parts.map { .init(start: $0.start, length: $0.count, source: 0, value: $0.place) },
+                sources: [source], what: Self.what)
+        }
+        let first = Int64(node.value) << Int64(blockBits)
+        guard node.size > 0 else { return try plain([]) }
+        switch node.layout {
+        case 0: return try plain([(0, first, node.size)])
+        case 2:
+            let tail = node.size % block
+            return try plain([
+                (0, node.size == tail ? 0 : first, node.size - tail),
+                (node.size - tail, node.place + node.headSize, tail),
+            ])
+        case 4:
+            var parts: [(start: Int64, place: Int64, count: Int64)] = []
+            try chunks(node) { start, place, count in
+                if let place { parts.append((start, place, count)) }
+            }
+            return try plain(parts)
+        case 1, 3: return try Unpacked(self, node.size, try extents(node))
+        default: throw FirmwareImportError.unsupported(Self.what)
+        }
+    }
+
+    /// A compressed file, of which one extent at a time is in memory.
+    private final class Unpacked: ByteSource {
+        let size: Int64
+        private let system: Erofs
+        private let extents: [Extent]
+        private var index = 0
+        private var held: (index: Int, bytes: [UInt8])?
+
+        init(_ system: Erofs, _ size: Int64, _ extents: [Extent]) throws {
+            self.system = system
+            self.size = size
+            self.extents = extents
+            var end: Int64 = 0
+            for extent in extents {
+                guard extent.start == end, extent.end > end else { throw system.damaged }
+                end = extent.end
+            }
+            guard end == size else { throw system.damaged }
+        }
+
+        func fill(_ buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws {
+            var done = 0
+            while done < buffer.count {
+                let position = offset + Int64(done)
+                if !(extents[index].start..<extents[index].end).contains(position) {
+                    var low = 0
+                    var high = extents.count
+                    while low + 1 < high {
+                        let middle = (low + high) / 2
+                        if extents[middle].start <= position { low = middle } else { high = middle }
+                    }
+                    index = low
+                }
+                let extent = extents[index]
+                let inside = position - extent.start
+                let count = Int(min(Int64(buffer.count - done), extent.end - position))
+                if case .fragment = extent.data {
+                    let part = try system.packedBytes(extent.place + inside, count)
+                    part.withUnsafeBytes { _ = memcpy(buffer.baseAddress! + done, $0.baseAddress!, count) }
+                } else {
+                    if held?.index != index {
+                        held = nil
+                        held = (index, try system.unpack(extent, Int(extent.end - extent.start)))
+                    }
+                    held?.bytes.withUnsafeBytes {
+                        _ = memcpy(buffer.baseAddress! + done, $0.baseAddress! + Int(inside), count)
+                    }
+                }
+                done += count
+            }
+        }
+    }
+
+    func attributes(_ node: Node) throws -> FileAttributes {
+        let inode = Fields(try source.prefix(at: node.place, 64), Self.what)
+        let header = Fields(try source.bytes(at: 1024, count: 128), Self.what)
+        let isLong = try inode.u16(0) & 1 != 0
+        var result = FileAttributes(
+            permissions: node.mode & 0xfff, user: isLong ? try inode.u32(24) : try inode.u16(24),
+            group: isLong ? try inode.u32(28) : try inode.u16(26),
+            // A short inode has the time of the whole image.
+            modified: isLong ? try inode.u64(32) : try header.u64(24), label: nil)
+        let count = node.headSize - (isLong ? 64 : 32)
+        guard count > 0 else { return result }
+        let list = Fields(
+            try source.bytes(at: node.place + (isLong ? 64 : 32), count: Int(count)), Self.what)
+        func label(_ list: Fields, _ at: Int) throws -> [UInt8]? {
+            let length = try list.u8(at)
+            guard try list.u8(at + 1) == 6, try list.text(at + 4, length) == "selinux" else { return nil }
+            return Array(try list.slice(at + 4 + length, try list.u16(at + 2)))
+        }
+        // Those that many files have are elsewhere, by their number.
+        let shared = try list.u8(4)
+        let table = Int64(try header.u32(44)) << Int64(blockBits)
+        for index in 0..<shared where result.label == nil {
+            let place = table + Int64(try list.u32(12 + index * 4)) * 4
+            result.label = try label(Fields(try source.prefix(at: place, 1024), Self.what), 0)
+        }
+        var at = 12 + shared * 4
+        while result.label == nil, at + 4 <= list.bytes.count, try list.u32(at) != 0 {
+            result.label = try label(list, at)
+            at += (4 + (try list.u8(at)) + (try list.u16(at + 2)) + 3) & ~3
+        }
+        return result
+    }
+
+    /// Calls `body` with each part of a file of chunks, whose place is nil for a
+    /// hole.
+    private func chunks(_ node: Node, _ body: (Int64, Int64?, Int64) throws -> Void) throws {
         let bits = Int64(blockBits + node.value & 0x1f)
         let hasIndexes = node.value & 0x20 != 0
         guard bits <= 40 else { throw damaged }
         let width = hasIndexes ? 8 : 4
         let table = roundUp(node.place + node.headSize, to: Int64(width))
-        var result: [UInt8] = []
         for index in 0..<((node.size - 1) >> bits) + 1 {
             let entry = Fields(try source.bytes(at: table + index * Int64(width), count: width), Self.what)
             let address = try entry.u32(hasIndexes ? 4 : 0)
-            let count = Int(min(1 << bits, node.size - index << bits))
-            if address == 0xffff_ffff {
-                result += [UInt8](repeating: 0, count: count)
-            } else {
-                if hasIndexes, try entry.u16(2) != 0 { throw FirmwareImportError.unsupported(Self.what) }
-                result += try source.bytes(at: Int64(address) << Int64(blockBits), count: count)
+            let count = min(1 << bits, node.size - index << bits)
+            if address != 0xffff_ffff, hasIndexes, try entry.u16(2) != 0 {
+                throw FirmwareImportError.unsupported(Self.what)
             }
+            try body(index << bits, address == 0xffff_ffff ? nil : Int64(address) << Int64(blockBits), count)
         }
-        return result
     }
 
     /// A copy of the file in the room behind the image, for which the inode

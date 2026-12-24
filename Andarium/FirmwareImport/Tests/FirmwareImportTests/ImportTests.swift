@@ -63,10 +63,11 @@ final class ImportTests: XCTestCase {
         let entries = try XCTUnwrap(system["partitions"] as? [[String: Any]])
         // The support pack's fstab names these, so none may be absent.
         let optional = ["mi_ext", "mi_product", "my_product", "optics", "prism"]
+        let last = UnpackedModules.partition
         XCTAssertEqual(
             entries.compactMap { $0["name"] as? String },
             ["init_boot", "recovery", "system", "system_ext", "product", "vendor", "odm"]
-                + Set(expected.keys.filter(Firmware.isExtra)).union(optional).sorted())
+                + Set(expected.keys.filter(Firmware.isExtra)).union(optional).sorted() + [last])
         let written = try FileSource(disk)
         for entry in entries {
             let partition = try XCTUnwrap(entry["name"] as? String)
@@ -75,7 +76,7 @@ final class ImportTests: XCTestCase {
                 fixture = own
             } else if partition == "odm", warnings.contains(.screenReaderAdded) {
                 fixture = "support/odm_screen_reader.img"
-            } else if (["system_ext", "product"] + optional).contains(partition) {
+            } else if (["system_ext", "product", last] + optional).contains(partition) {
                 fixture = "support/empty.img"
             }
             let want = try Data(contentsOf: try Fixtures.file(fixture))
