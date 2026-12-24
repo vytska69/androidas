@@ -26,7 +26,8 @@ on property:sys.boot_completed=1 && property:vendor.andarium.systemui_filter=spe
 
 service andarium_compile /system/bin/sh /odm/etc/compile.sh
     user shell
-    group shell
+    # The group log lets the script see when the screen reader has spoken.
+    group shell log
     seclabel u:r:shell:s0
     priority 10
     oneshot

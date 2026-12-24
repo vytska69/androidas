@@ -166,8 +166,11 @@ system disk is made for imported firmware (Android 17 or later).
   looks for one never rests. Android does not check or compile applications
   before its first screen: [`init.compile.rc`](support-pack/init.compile.rc)
   leaves that to [`compile.sh`](support-pack/compile.sh), which does it once for
-  each version of the system, slowly, some minutes after Android and the screen
-  reader have started, and goes on at the next start; logcat has it under
+  each version of the system, slowly, some minutes after Android has started and
+  a minute after the screen reader's first words, for which it waits up to ten
+  minutes. TalkBack and eSpeak NG come first and are compiled to machine code,
+  then what every start runs, then the rest without the overlays, which have no
+  code; the next start goes on where one ended. logcat has it under
   `andarium_compile`. Its properties keep Android from restarting because a
   maker's application crashes for want of the maker's HAL; HyperOS overrides
   them, so `init.imported.rc` switches its rescue off, and with it the rescue

@@ -1234,15 +1234,21 @@ class CompileTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for name, text in {
-            "packages": "".join(f"package:{name}\n" for name in self.PACKAGES),
             "modules": "package:com.android.art versionCode:37\n",
             "clock": "1000\n",
-            "reader": "stopped\n",
+            "reader": "",
+            "events": "",
             "available": "MemAvailable:    1500000 kB\n",
             "tick": "",
             "compile": "echo Success\n",
         }.items():
             (self.root / name).write_text(text)
+        self.packages(*self.PACKAGES)
+        self.tool(
+            "logcat",
+            '[ "$*" = "-b events -d -s tts_speak_success" ] || exit 9\n'
+            'echo "--------- beginning of events"; cat "$FAKE/events"',
+        )
         self.tool(
             "log", '[ "$1 $2 $3 $4" = "-p i -t andarium_compile" ] && echo "$5" >>"$FAKE/said"'
         )
@@ -1263,11 +1269,12 @@ class CompileTests(unittest.TestCase):
         self.tool("grep", '[ "$*" = "MemAvailable: /proc/meminfo" ] && cat "$FAKE/available"')
         self.tool(
             "pm",
-            '[ -e "$FAKE/gone" ] && exit 20\n'
+            '[ -e "$FAKE/gone" ] && exit 20\nspeed=\n'
+            'case "$*" in "compile -m speed -r "*) shift 3; set -- compile "$@"; speed="speed " ;; esac\n'
             'case "$*" in\n'
             '"list packages --apex-only --show-versioncode") cat "$FAKE/modules" ;;\n'
-            '"list packages") cat "$FAKE/packages" ;;\n'
-            '"compile -r bg-dexopt "*) echo "$4" >>"$FAKE/compiled"; . "$FAKE/compile" ;;\n'
+            '"list packages -f") cat "$FAKE/packages" ;;\n'
+            '"compile -r bg-dexopt "*) echo "$speed$4" >>"$FAKE/compiled"; . "$FAKE/compile" ;;\n'
             "*) exit 9 ;;\nesac",
         )
 
@@ -1275,6 +1282,10 @@ class CompileTests(unittest.TestCase):
         path = self.root / name
         path.write_text(f"#!/bin/sh\n{text}\n")
         path.chmod(0o755)
+
+    def packages(self, *names: str) -> None:
+        text = "".join(f"package:/system/app/{name}/{name}.apk={name}\n" for name in names)
+        (self.root / "packages").write_text(text)
 
     def run_start(self) -> int:
         for name in ("said", "slept", "compiled"):
@@ -1307,21 +1318,43 @@ class CompileTests(unittest.TestCase):
         self.assertEqual(self.lines("compiled") + self.lines("slept"), [])
 
     def test_the_screen_reader_and_its_voice_come_first(self) -> None:
-        names = (*self.PACKAGES, "com.reecedunn.espeak", "com.google.android.marvin.talkback")
-        text = "".join(f"package:{name}\n" for name in names)
-        (self.root / "packages").write_text(text)
+        reader, voice = "com.google.android.marvin.talkback", "com.reecedunn.espeak"
+        self.packages(*self.PACKAGES, voice, reader)
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(
             self.lines("compiled"),
-            ["com.google.android.marvin.talkback", "com.reecedunn.espeak"]
+            [f"speed {reader}", f"speed {voice}"]
             + ["com.a", "com.b", "com.c", "com.android.systemui"],
         )
         # They are the ones that the other script knows.
         script = (SOURCES / "screen-reader.sh").read_text()
         readers = re.search(r'(?ms)^readers="(.*?)"$', script)[1].split()
         ordered = (SOURCES / "compile.sh").read_text()
-        for name in (*(reader.split("/")[0] for reader in readers), "com.reecedunn.espeak"):
-            self.assertRegex(ordered, rf"(?m)[ |]{re.escape(name)}(?= [|]|\))")
+        self.assertEqual(
+            re.search(r'(?ms)^first="(.*?)"$', ordered)[1].split(),
+            [*(reader.split("/")[0] for reader in readers), "com.reecedunn.espeak"],
+        )
+
+    def test_what_every_start_runs_comes_next(self) -> None:
+        self.packages(*self.PACKAGES, "com.android.phone", "com.android.settings", "com.android.se")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(
+            self.lines("compiled"),
+            ["com.android.settings", "com.android.phone"]
+            + ["com.a", "com.android.se", "com.b", "com.c", "com.android.systemui"],
+        )
+        self.assertIn("what every start runs is done", self.lines("said"))
+
+    def test_overlays_are_left_out_and_paths_may_be_odd(self) -> None:
+        (self.root / "packages").write_text(
+            "package:/data/app/~~x1==/com.a-y2==/base.apk=com.a\n"
+            "package:/product/overlay/A.apk=com.a.overlay\n"
+            "package:/vendor/overlay/B/B.apk=com.b.overlay\n"
+            "package:/system/framework/framework-res.apk=android\n"
+            "package:/product/app/My App/My App.apk=com.my\n"
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("compiled"), ["com.a", "com.my", "android"])
 
     def test_another_version_of_a_module_starts_it_again(self) -> None:
         self.run_start()
@@ -1342,8 +1375,9 @@ class CompileTests(unittest.TestCase):
         (self.root / "tick").write_text(
             '[ $(cat "$FAKE/clock") -lt 1370 ] || echo stopped >"$FAKE/reader"\n'
         )
+        self.speaks()
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:9], ["300", *["10"] * 7, "1"])
+        self.assertEqual(self.lines("slept")[:9], ["300", *["10"] * 7, "60"])
         # Not for ever.
         (self.root / "mark").unlink()
         (self.root / "reader").write_text("running\n")
@@ -1351,15 +1385,52 @@ class CompileTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("slept").count("10"), 180)
 
+    def speaks(self) -> None:
+        (self.root / "events").write_text(
+            "12-24 09:01:13.955  2502  2808 I tts_speak_success: [com.reecedunn.espeak,1]\n"
+        )
+
+    def test_it_waits_for_the_first_words_of_a_screen_reader(self) -> None:
+        (self.root / "reader").write_text("stopped\n")
+        self.speaks()
+        (self.root / "events").rename(self.root / "words")
+        (self.root / "events").write_text("")
+        (self.root / "tick").write_text(
+            '[ $(cat "$FAKE/clock") -lt 1330 ] || cp "$FAKE/words" "$FAKE/events"\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("slept")[:6], ["300", "10", "10", "10", "60", "1"])
+        # They are there already.
+        (self.root / "mark").unlink()
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("slept")[:3], ["300", "60", "1"])
+        # A reader that never speaks is waited for ten minutes.
+        (self.root / "mark").unlink()
+        (self.root / "events").write_text("")
+        (self.root / "tick").write_text("")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("slept")[:62], ["300", *["10"] * 60, "1"])
+
     def test_an_interrupted_run_leaves_the_mark_out(self) -> None:
         (self.root / "compile").write_text('[ "$4" != com.b ] || kill -9 $PPID\n')
         self.assertNotEqual(self.run_start(), 0)
         self.assertEqual(self.lines("compiled"), ["com.a", "com.b"])
         self.assertEqual(self.lines("mark"), [])
+        self.assertEqual(self.lines("mark.list")[1:], ["com.a"])
         (self.root / "compile").write_text("echo Success\n")
+        # The next start goes on where this one ended, and leaves the mark alone.
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("compiled"), ["com.b", "com.c", "com.android.systemui"])
+        self.assertEqual(len(self.lines("mark")), 1)
+        self.assertFalse((self.root / "mark.list").exists())
+
+    def test_the_list_of_another_version_counts_for_nothing(self) -> None:
+        (self.root / "compile").write_text('[ "$4" != com.b ] || kill -9 $PPID\n')
+        self.run_start()
+        (self.root / "compile").write_text("echo Success\n")
+        (self.root / "modules").write_text("package:com.android.art versionCode:38\n")
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(len(self.lines("compiled")), 4)
-        self.assertEqual(len(self.lines("mark")), 1)
 
     def test_a_package_that_fails_or_is_gone_is_not_tried_for_ever(self) -> None:
         (self.root / "compile").write_text(
@@ -1377,9 +1448,13 @@ class CompileTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 1)
         self.assertEqual(len(self.lines("compiled")), 4)
         self.assertEqual(self.lines("mark"), [])
+        self.assertNotIn("com.b", self.lines("mark.list"))
+        (self.root / "compile").write_text("echo Success\n")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("compiled"), ["com.b"])
+        (self.root / "mark").unlink()
         # From the middle on.
-        names = "".join(f"package:com.x{number:02}\n" for number in range(20))
-        (self.root / "packages").write_text(names)
+        self.packages(*(f"com.x{number:02}" for number in range(20)))
         (self.root / "compile").write_text('[ "$4" != com.x03 ] || : >"$FAKE/gone"\n')
         self.assertEqual(self.run_start(), 1)
         self.assertEqual(len(self.lines("compiled")), 4)
@@ -1442,6 +1517,8 @@ class CompileTests(unittest.TestCase):
         self.assertEqual(service[1:], ["andarium_compile", "/system/bin/sh", "/odm/etc/compile.sh"])
         self.assertIn("etc/compile.sh", packer.IMPORTED)
         self.assertIn("disabled", actions[" ".join(service)])
+        # Without the group the script reads no record of the first words.
+        self.assertIn("group shell log", actions[" ".join(service)])
         # What the script waits for is the other script's service.
         reader = (SOURCES / "init.screen-reader.rc").read_text()
         script = (SOURCES / "compile.sh").read_text()
