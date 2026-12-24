@@ -18,6 +18,15 @@ on post-fs-data && property:ro.boot.kernarium.adb_key=*
 on property:sys.boot_completed=1 && property:ro.boot.kernarium.adb_key=*
     start suspend_blocker
 
+# HyperOS replaces Android's rescue of a system whose applications crash with one
+# of its own, which at each start raises the limit that odm's build.prop sets to
+# 101 (com.android.server.CrashRecoveryModuleXM, customizedRescueparty): it would
+# restart the system for an application that always runs and always crashes, as
+# Qualcomm's telephony may without a modem, and could at last ask in the recovery
+# to erase everything. It heeds Android's own switch; other systems keep theirs.
+on post-fs-data && property:ro.miui.ui.version.code=*
+    setprop persist.device_config.configuration.disable_rescue_party true
+
 # Xiaomi's own fstab lays the partition mi_ext over product, system and
 # system_ext like this. A directory that is missing on either side fails its own
 # mount and nothing else, so this does nothing on another system.

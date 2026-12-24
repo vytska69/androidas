@@ -545,6 +545,19 @@ class PackTests(unittest.TestCase):
             make_release(self.release, {"init_boot": image})
             self.refuses(reason)
 
+    def test_only_hyperos_loses_its_rescue(self) -> None:
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        found = [block for block in blocks if any("rescue_party" in line for line in block)]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0][0], "post-fs-data && property:ro.miui.ui.version.code=*")
+        name = "persist.device_config.configuration.disable_rescue_party"
+        self.assertEqual(found[0][1].split(), ["setprop", name, "true"])
+        # The rule of odm_sepolicy.cil that lets the vendor's init set the limit
+        # is for the label of all properties with this prefix.
+        prefix = "persist.device_config.configuration."
+        self.assertTrue(any(limit.startswith(prefix) for limit in packer.ODM_PROPERTIES))
+
     def test_the_scripts_mounts_have_directories_of_their_own(self) -> None:
         # lowerdir names the added directory first and the covered one second.
         script = (SOURCES / "init.imported.rc").read_text()
