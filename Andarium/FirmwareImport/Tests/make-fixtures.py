@@ -384,6 +384,35 @@ def encrypted_zip(path: Path) -> None:
 # --- the fixtures ----------------------------------------------------------------
 
 
+def program(bits: int) -> bytes:
+    """The head of an ELF file for arm64 or arm, and something behind it."""
+    head = b"\x7fELF" + bytes([bits // 32, 1, 1]) + bytes(9)
+    return head + struct.pack("<HH", 3, 183 if bits == 64 else 40) + RANDOM.randbytes(6000)
+
+
+def programs(folder: Path, *, linker: bool, zygote: bool) -> Path:
+    """A system's programs, the 32-bit ones as wanted."""
+    files = {"app_process64": program(64), "bootstrap/linker64": program(64)}
+    if linker:
+        files["bootstrap/linker"] = program(32)
+    if zygote:
+        files["app_process32"] = program(32)
+    write(folder / "system/bin", files)
+    # Links into an APEX, which can be there without their target.
+    for name in ("linker", "linker64"):
+        (folder / "system/bin" / name).symlink_to(f"/apex/com.android.runtime/bin/{name}")
+    return folder
+
+
+# As make-support-pack.py ends the file.
+ODM_PROP = b"""ro.odm.product.cpu.abilist=arm64-v8a,armeabi-v7a,armeabi
+ro.odm.product.cpu.abilist32=armeabi-v7a,armeabi
+#only-64-bit ro.odm.product.cpu.abilist=arm64-v8a
+#only-64-bit ro.odm.product.cpu.abilist32=
+#only-64-bit ro.zygote=zygote64
+"""
+
+
 def support_pack(folder: Path, work: Path) -> None:
     folder.mkdir()
     empty = write(work / "empty", {".keep": b""})
@@ -392,9 +421,15 @@ def support_pack(folder: Path, work: Path) -> None:
         "init_boot": RANDOM.randbytes(100_000),
         "recovery": RANDOM.randbytes(65536),
         "vendor": erofs(work / "vendor.img", write(work / "vendor", filler(5))),
-        "odm": erofs(work / "odm.img", write(work / "odm", filler(2))),
+        "odm": erofs(
+            work / "odm.img", write(work / "odm", {"etc/build.prop": ODM_PROP, **filler(2)})
+        ),
         # Not a multiple of the alignment on purpose, and larger than odm.
-        "odm_screen_reader": RANDOM.randbytes(300_000),
+        "odm_screen_reader": erofs(
+            work / "odm_reader.img",
+            write(work / "odm_reader", {"etc/build.prop": ODM_PROP, "app/a": bytes(300_000)}),
+        )
+        + RANDOM.randbytes(1000),
         "empty": erofs(work / "empty.img", empty),
     }
     partitions = []
@@ -695,6 +730,26 @@ def main() -> None:
     (output / "old.img").write_bytes(erofs(work / "old.img", old, "-zlzma"))
     foreign = system_tree(work / "foreign", {**props(37, "17"), "ro.product.cpu.abilist": "x86_64"})
     (output / "x86.img").write_bytes(erofs(work / "x86.img", foreign))
+    # A system for 64-bit programs alone, one that kept only a part of the other
+    # half, and one with both.
+    for name, linker, zygote in (
+        ("only64", False, False),
+        ("only64-linker", True, False),
+        ("only64-zygote", False, True),
+        ("both", True, True),
+    ):
+        properties = props(37, "17")
+        if name != "only64":
+            properties["ro.product.cpu.abilist"] = "arm64-v8a,armeabi-v7a,armeabi"
+        reader = {"system/product/app/TalkBack/TalkBack.apk": b"x"} if name == "both" else {}
+        tree = programs(
+            system_tree(work / name, properties, extra=reader), linker=linker, zygote=zygote
+        )
+        image = output / f"{name}.img"
+        if name == "only64-zygote":
+            ext4(image, tree, 24576, "-b", "4096")
+        else:
+            erofs(image, tree, "-zlz4hc")
     unknown = system_tree(work / "unknown", {"nothing": "here"})
     (output / "unknown.img").write_bytes(erofs(work / "unknown.img", unknown))
 

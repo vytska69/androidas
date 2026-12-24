@@ -17,6 +17,8 @@ struct SystemFacts {
     /// Whether the system's SELinux policy can be joined with the vendor's.
     var hasMapping: Bool?
     var hasScreenReader: Bool?
+    /// Whether the system can run 64-bit code alone; nil where it does not say.
+    var isOnly64Bit: Bool?
     /// The partitions whose content is a folder of the system instead.
     var nested: Set<String> = []
 
@@ -89,6 +91,7 @@ struct SystemFacts {
             return Self.readerNames.contains { folder.contains($0) }
         }
         if hasReader || isWhole { hasScreenReader = hasReader }
+        isOnly64Bit = try Only64Bit.isNeeded { try system.file(base + "bin/" + $0, limit: 32 << 20) }
     }
 
     private static func parse(_ data: [UInt8]) -> [String: String] {
@@ -126,6 +129,7 @@ struct SystemFacts {
         version = property("ro.build.version.release", "ro.system.build.version.release")
         abis = (property("ro.product.cpu.abilist", "ro.system.product.cpu.abilist") ?? "").split(separator: ",").map(
             String.init)
+        if isOnly64Bit == true { abis.removeAll { !$0.contains("64") } }
         fingerprint = property("ro.build.fingerprint", "ro.system.build.fingerprint")
         buildID = property("ro.build.id", "ro.system.build.id")
         securityPatch = property("ro.build.version.security_patch")
@@ -159,6 +163,7 @@ struct SystemFacts {
         let missing = ["system_ext", "product"].filter { !taken.contains($0) && !nested.contains($0) }
         if !missing.isEmpty { result.append(.dynamicPartitionsMissing(missing)) }
         if hasScreenReader == false { result.append(canAddReader ? .screenReaderAdded : .noScreenReader) }
+        if isOnly64Bit == true { result.append(.only64Bit) }
         return result
     }
 }

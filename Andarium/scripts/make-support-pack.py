@@ -103,6 +103,19 @@ ODM_PROPERTIES = {
     "audio.timecheck.second_chance_duration_ms": "200000",
     "audio.timecheck.timeout_duration_ms": "300000",
 }
+# What a vendor side for a system without 32-bit support has instead (AOSP
+# core_64_bit_only.mk and sysprop.mk). The lines are comments here: the import
+# puts spaces in place of the mark for such a system (Only64Bit.swift). The odm
+# file is read after the vendor's, by the same rules for what it may set, and the
+# last line of a name counts.
+ODM_64_BIT_MARK = "#only-64-bit "
+ODM_64_BIT_PROPERTIES = {
+    "ro.odm.product.cpu.abilist": "arm64-v8a",
+    "ro.odm.product.cpu.abilist32": "",
+    "ro.vendor.product.cpu.abilist": "arm64-v8a",
+    "ro.vendor.product.cpu.abilist32": "",
+    "ro.zygote": "zygote64",
+}
 # The release's screen reader, its speech engine and the engine's library, which
 # the package manager expects beside the application, by their place in the odm
 # image. /odm/app is one of the directories it scans in every system (AOSP
@@ -281,6 +294,9 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
         return file_like(path, node.mode, (node.data or b"").rstrip(b"\n") + b"\n" + more)
 
     values = "".join(f"{name}={value}\n" for name, value in sorted(ODM_PROPERTIES.items()))
+    values += "".join(
+        f"{ODM_64_BIT_MARK}{name}={value}\n" for name, value in ODM_64_BIT_PROPERTIES.items()
+    )
     for name in ODM_PROPERTIES:
         if re.search(rf"^{re.escape(name)}=".encode(), nodes[properties].data, re.MULTILINE):
             raise PackError(f"the release's odm sets {name} itself")

@@ -31,7 +31,7 @@ nonisolated enum PackageInstallMessages {
         ),
         (
             ["FAILED_NO_MATCHING_ABIS"],
-            String(localized: "This app isn\u{2019}t made for ARM processors. Choose an ARM version of it.")
+            String(localized: "This app isn\u{2019}t made for this virtual machine\u{2019}s processor. Choose a 64-bit ARM version of it.")
         ),
         (
             ["FAILED_INSUFFICIENT_STORAGE"],

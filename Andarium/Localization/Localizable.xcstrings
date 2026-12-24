@@ -22407,30 +22407,30 @@
         }
       }
     },
-    "This app isn’t made for ARM processors. Choose an ARM version of it." : {
+    "This app isn’t made for this virtual machine’s processor. Choose a 64-bit ARM version of it." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta versión de la aplicación no es compatible con procesadores ARM. Elige una versión para ARM."
+            "value" : "Esta aplicación no es compatible con el procesador de esta máquina virtual. Elige una versión para ARM de 64 bits."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このアプリはARMプロセッサ向けではありません。ARM向けのバージョンを選択してください。"
+            "value" : "このアプリはこの仮想マシンのプロセッサ向けではありません。64ビットARM向けのバージョンを選択してください。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此应用不适用于ARM处理器。请选择适用于ARM的版本。"
+            "value" : "此应用不适用于此虚拟机的处理器。请选择适用于64位ARM的版本。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此應用程式不適用於ARM處理器。請選擇適用於ARM的版本。"
+            "value" : "此應用程式不適用於此虛擬機器的處理器。請選擇適用於64位元ARM的版本。"
           }
         }
       }
@@ -23335,6 +23335,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此系統映像檔中沒有供Android使用的螢幕閱讀器。"
+          }
+        }
+      }
+    },
+    "This system runs only 64-bit apps. Apps made only for older 32-bit phones can’t be installed. Most current apps are not affected." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sistema solo ejecuta aplicaciones de 64 bits. No se pueden instalar las aplicaciones hechas únicamente para teléfonos antiguos de 32 bits. A la mayoría de las aplicaciones actuales no les afecta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このシステムで動作するのは64ビットのアプリだけです。古い32ビットのスマートフォン専用に作られたアプリはインストールできません。現在のほとんどのアプリには影響しません。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ši sistema paleidžia tik 64 bitų programas. Vien seniems 32 bitų telefonams sukurtų programų įdiegti negalima. Daugumai dabartinių programų tai netrukdo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此系统只能运行64位应用。仅为旧款32位手机制作的应用无法安装。目前的大多数应用不受影响。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此系統只能執行64位元應用程式。僅為舊款32位元手機製作的應用程式無法安裝。目前的大多數應用程式不受影響。"
           }
         }
       }

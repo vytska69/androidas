@@ -834,7 +834,7 @@ struct PackageInstallMessagesTests {
             "FAILED_VERSION_DOWNGRADE": "A newer version of this app is already installed.",
             "FAILED_OLDER_SDK": "This app needs a newer system than this virtual machine runs.",
             "FAILED_DEPRECATED_SDK_VERSION": "This app is for an Android version too old to install here.",
-            "FAILED_NO_MATCHING_ABIS": "This app isn\u{2019}t made for ARM processors. Choose an ARM version of it.",
+            "FAILED_NO_MATCHING_ABIS": "This app isn\u{2019}t made for this virtual machine\u{2019}s processor. Choose a 64-bit ARM version of it.",
             "FAILED_INSUFFICIENT_STORAGE": "Android is out of space. Free some up in Android, or add storage with Resize.",
             "FAILED_MISSING_SPLIT": "Some parts of this app are missing. Choose an .apks, .xapk or .apkm file that holds all of them.",
             "FAILED_MISSING_SHARED_LIBRARY": "The app needs a system library this virtual machine doesn\u{2019}t have.",

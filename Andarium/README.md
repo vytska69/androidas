@@ -148,7 +148,10 @@ system disk is made for imported firmware (Android 17 or later).
 - `odm.img` leaves out the SELinux policy precompiled for the release's own
   system (init compiles the imported system's at boot) and adds the files of
   [`support-pack/`](support-pack): the host's adb key for a stock adbd, the
-  wake lock of a connected host, and Xiaomi's overlays of `mi_ext`.
+  wake lock of a connected host, and Xiaomi's overlays of `mi_ext`. Its
+  `build.prop` ends with the properties of a 64-bit vendor side behind the mark
+  `#only-64-bit`, which the import takes away for a system without 32-bit
+  support.
 - `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
   NG in `/odm/app`, their files as the release stores and signs them, and their
   licences. The import puts it in the place of `odm.img` for a firmware that has

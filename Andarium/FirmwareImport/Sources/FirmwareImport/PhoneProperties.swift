@@ -112,7 +112,7 @@ enum PhoneProperties {
         return records
     }
 
-    private static func isAboutTheImage(_ error: Error) -> Bool {
+    static func isAboutTheImage(_ error: Error) -> Bool {
         switch error as? FirmwareImportError {
         case .damaged, .unsupported: true
         default: false

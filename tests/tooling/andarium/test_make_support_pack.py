@@ -345,6 +345,30 @@ class PackTests(unittest.TestCase):
         for name, value in packer.ODM_PROPERTIES.items():
             self.assertIn(f"\n{name}={value}\n", properties)
 
+    def test_both_odms_hold_a_64_bit_vendor_side_as_comments(self) -> None:
+        self.make()
+        mark = packer.ODM_64_BIT_MARK
+        # Init skips a line that begins with "#", and spaces before a name.
+        self.assertTrue(mark.startswith("#"))
+        for name in ("odm", "odm_screen_reader"):
+            nodes = small_erofs.read((self.pack / f"{name}.img").read_bytes())
+            lines = nodes["etc/build.prop"].data.decode().splitlines()
+            marked = [line.removeprefix(mark) for line in lines if line.startswith(mark)]
+            # Behind every other line, for the last one of a name counts.
+            self.assertEqual(lines[-len(marked) :], [mark + line for line in marked])
+            self.assertEqual(
+                dict(line.split("=") for line in marked),
+                {
+                    "ro.odm.product.cpu.abilist": "arm64-v8a",
+                    "ro.odm.product.cpu.abilist32": "",
+                    "ro.vendor.product.cpu.abilist": "arm64-v8a",
+                    "ro.vendor.product.cpu.abilist32": "",
+                    "ro.zygote": "zygote64",
+                },
+            )
+            plain = [line.partition("=")[0] for line in lines if not line.startswith("#")]
+            self.assertNotIn("ro.zygote", plain)
+
     def test_the_other_odm_adds_the_screen_reader_and_what_starts_it(self) -> None:
         self.make()
         plain = small_erofs.read((self.pack / "odm.img").read_bytes())
