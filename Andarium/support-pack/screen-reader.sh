@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Turns on TalkBack for the foreground user, once, and stays until it runs: a
 # person who turns it off later finds it off at the next start. Every step is in
-# logcat under the tag below. The shell user may do all of this, as adb does for
-# the host application (ScreenReader.swift).
+# logcat under the tag below. It does what adb does for the host application
+# (ScreenReader.swift), but as root: the firmware of some makers (Xiaomi) takes
+# the permission to write settings from adb's user.
 #
 # Why one write is not enough (AccessibilityManagerService.java of Android 17):
 # what a changed package posts (scheduleUpdatePermittedServices) can run before
@@ -15,9 +16,14 @@
 
 tag=andarium_reader
 mark=andarium_screen_reader_offered
-package=com.android.talkback
-talkback=$package/com.google.android.marvin.talkback.TalkBackService
+# The TalkBack of this system is the first of these that it has, in the host's
+# order (ScreenReader.services): the one the import adds, or a firmware's own.
+readers="com.android.talkback/com.google.android.marvin.talkback.TalkBackService
+com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService
+com.samsung.android.accessibility.talkback/com.samsung.android.marvin.talkback.TalkBackService"
+# The voice that comes with the added TalkBack, and the ones of firmware.
 engine=com.reecedunn.espeak
+voices="$engine com.google.android.tts com.samsung.SMT"
 # A round is five seconds and what the commands take. TalkBack has to run for
 # `hold` of them, until the user is unlocked; after `rounds` the next start
 # tries again.
@@ -43,11 +49,37 @@ put() {
     fi
 }
 
+has() {
+    case "$packages" in *"|package:$1|"*) ;; *) return 1 ;; esac
+}
+# Sets `talkback` to the system's own, or to nothing where it has none, and
+# `changed` to the voice that `refresh` may change.
+find_reader() {
+    packages=$(pm list packages --user "$user" 2>/dev/null) && [ -n "$packages" ] || return 1
+    packages="|$(printf '%s' "$packages" | tr '\n' '|')|"
+    talkback=
+    for service in $readers; do
+        package=${service%%/*}
+        if has "$package"; then
+            talkback=$service
+            break
+        fi
+    done
+    changed=
+    for name in $voices; do
+        if has "$name"; then
+            changed=$name
+            break
+        fi
+    done
+}
+
 # An engine of the firmware may need a download or its maker's account first,
-# and a choice of the person's own stays.
+# so the added one is chosen where there is one, and a choice of the person's
+# own stays. Without it Android takes the firmware's.
 voice=
 choose_voice() {
-    [ -z "$voice" ] && get tts_default_synth || return 0
+    has $engine && [ -z "$voice" ] && get tts_default_synth || return 0
     if [ -n "$value" ]; then
         say "voice: $value"
         voice=1
@@ -94,17 +126,17 @@ look() {
 # Changes the voice's package between its two enabled states, which makes the
 # accessibility service read the installed screen readers. A state that the
 # package has already changes nothing, so the next call takes the other. One
-# that the person disabled stays so.
+# that the person disabled stays so, and without a voice nothing is changed.
 next=enable
 wait=0
 refresh() {
     wait=$((wait - 1))
-    [ $wait -lt 0 ] || return 0
+    [ $wait -lt 0 ] && [ -n "$changed" ] || return 0
     wait=3
-    disabled=$(pm list packages -d --user "$user" $engine 2>/dev/null) || return 0
-    case "$disabled" in *$engine*) return 0 ;; esac
+    disabled=$(pm list packages -d --user "$user" "$changed" 2>/dev/null) || return 0
+    case "$disabled" in *$changed*) return 0 ;; esac
     say "asking Android to read the installed readers again ($next)"
-    pm $next --user "$user" $engine >/dev/null 2>&1 || say "pm $next failed"
+    pm $next --user "$user" "$changed" >/dev/null 2>&1 || say "pm $next failed"
     case $next in enable) next=default-state ;; *) next=enable ;; esac
 }
 
@@ -120,17 +152,20 @@ while :; do
     user=$(am get-current-user 2>/dev/null)
     case "$user" in
         '' | *[!0-9]*) say "no user yet" ;;
-        *) get $mark && break ;;
+        *) get $mark && offered=$value && find_reader && break ;;
     esac
     round=$((round + 1))
     if [ $round -ge 24 ]; then
-        say "gave up: Android names no user or reads no settings"
+        say "gave up: Android names no user, reads no settings or lists no packages"
         exit 1
     fi
     sleep $pause
 done
-offered=$value
-say "start: user $user, offered before: ${offered:-no}"
+if [ -z "$talkback" ]; then
+    say "this system has no TalkBack"
+    exit 0
+fi
+say "start: user $user, $package, offered before: ${offered:-no}"
 
 round=0
 held=0

@@ -13,8 +13,8 @@ accepted release:
   odm.img        the release's with the files of Andarium/support-pack/ added and
                  the precompiled SELinux policy of the release's system left out;
   odm_screen_reader.img  the same with the release's TalkBack and eSpeak NG in
-                 /odm/app and what turns them on, for a firmware that has no
-                 screen reader; it takes the place of odm;
+                 /odm/app, for a firmware that has no screen reader; it takes
+                 the place of odm;
   empty.img      an EROFS image without a file, for a partition the firmware
                  does not have;
   kernel-command-line.txt  the release's, unchanged;
@@ -149,14 +149,13 @@ READER_FILES = {
 READER_LABEL = b"u:object_r:vendor_app_file:s0"
 # The licences of the release's product partition, the applications' among them.
 READER_NOTICE = ("etc/NOTICE-screen-reader.xml.gz", "etc/NOTICE.xml.gz")
-READER_START = {
-    "etc/init/init.screen-reader.rc": "init.screen-reader.rc",
-    "etc/screen-reader.sh": "screen-reader.sh",
-}
-# What both odm images gain, by its place there.
+# What both odm images gain, by its place there. What turns the screen reader on
+# serves a firmware's own as well as the added one.
 IMPORTED = {
     "etc/init/init.imported.rc": "init.imported.rc",
+    "etc/init/init.screen-reader.rc": "init.screen-reader.rc",
     "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
+    "etc/screen-reader.sh": "screen-reader.sh",
 }
 PRECOMPILED = "etc/selinux/precompiled_sepolicy"
 
@@ -332,8 +331,6 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
         nodes.setdefault(str(Path(path).parent), file_like("etc", stat.S_IFDIR | 0o755, None))
         nodes[path] = file_like("etc", stat.S_IFREG | 0o644, (SOURCES / source).read_bytes())
     if reader is not None:
-        for path, source in READER_START.items():
-            reader[path] = file_like("etc", stat.S_IFREG | 0o644, (SOURCES / source).read_bytes())
         path = READER_NOTICE[0]
         reader[path] = replace(reader[path], xattrs=dict(nodes["etc"].xattrs))
         if taken := sorted(nodes.keys() & reader.keys()):

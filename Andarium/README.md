@@ -156,18 +156,22 @@ system disk is made for imported firmware (Android 17 or later).
   `build.prop` ends with the properties of a 64-bit vendor side behind the mark
   `#only-64-bit`, which the import takes away for a system without 32-bit
   support.
+
+  The first time an imported system starts with VoiceOver on
+  (`androidboot.kernarium.screen_reader=1`),
+  [`screen-reader.sh`](support-pack/screen-reader.sh) turns its TalkBack on for
+  the foreground user as soon as Android has booted, without adb: the added one,
+  Google's or Samsung's. It runs as root, because HyperOS refuses the shell user,
+  and so the application's own switch over adb, the permission to write settings
+  until the person allows it in the developer options. It writes again while
+  Android drops TalkBack, until it has run for a minute and the user is unlocked,
+  and gives up after about 15 minutes until the next start; its steps are in
+  logcat under `andarium_reader`. Afterwards the person's own choice stands.
 - `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
   NG in `/odm/app`, their files as the release stores and signs them, and their
   licences. The import puts it in the place of `odm.img` for a firmware that has
-  no screen reader, and a firmware that has one is left as it is. The first time
-  such a system starts with VoiceOver on
-  (`androidboot.kernarium.screen_reader=1`),
-  [`screen-reader.sh`](support-pack/screen-reader.sh) turns TalkBack on for the
-  foreground user as soon as Android has booted, without adb. It writes again
-  while Android drops it, until TalkBack has run for a minute and the user is
-  unlocked, and gives up after about 15 minutes until the next start; its steps
-  are in logcat under `andarium_reader`. Afterwards the person's own choice
-  stands.
+  no screen reader. The script then also chooses eSpeak NG where no voice is
+  chosen.
 
 An imported system must have `system/etc/selinux/mapping/202604.cil` and
 `system/etc/selinux/plat_sepolicy_genfs_202604.cil` (the vendor's API level);

@@ -67,8 +67,8 @@ inline constexpr Feature features[] = {
      * bit unset) runs an Android that opens no clipboard connection. */
     {"clipboard", KERNARIUM_RUNTIME_ANDROID_HOST_CLIPBOARD,
      "androidboot.kernarium.clipboard=", "1"},
-    /* The person uses the device's screen reader: the odm image that an import
-     * adds a screen reader with turns it on once when
+    /* The person uses the device's screen reader: the odm image of an imported
+     * system turns the system's TalkBack on once when
      * ro.boot.kernarium.screen_reader is true
      * (Andarium/support-pack/init.screen-reader.rc), so a person who sees (the
      * bit unset) is not met by speech. */

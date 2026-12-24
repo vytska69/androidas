@@ -309,7 +309,7 @@ jobs:
             sh_ dumpsys audio > out/audio.txt || true
             sh_ 'for k in enabled_accessibility_services tts_default_synth andarium_screen_reader_offered; do echo "$k=$(settings get secure $k)"; done' > out/screen-reader.txt || true
             # Absent where the import added no screen reader.
-            sh_ 'ls /odm/etc/screen-reader.sh 2>/dev/null' > out/reader-added.txt || true
+            sh_ 'ls /odm/app/TalkBack/TalkBack.apk 2>/dev/null' > out/reader-added.txt || true
             # Past the lock screen or the setup wizard: does an application open?
             sh_ wm dismiss-keyguard || true
             sh_ am start -W -a android.settings.SETTINGS > out/open-settings.txt 2>&1 || true

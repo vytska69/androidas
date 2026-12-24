@@ -426,7 +426,7 @@ class PackTests(unittest.TestCase):
             plain = [line.partition("=")[0] for line in lines if not line.startswith("#")]
             self.assertNotIn("ro.zygote", plain)
 
-    def test_the_other_odm_adds_the_screen_reader_and_what_starts_it(self) -> None:
+    def test_the_other_odm_adds_the_screen_reader(self) -> None:
         self.make()
         plain = small_erofs.read((self.pack / "odm.img").read_bytes())
         nodes = small_erofs.read((self.pack / "odm_screen_reader.img").read_bytes())
@@ -444,9 +444,10 @@ class PackTests(unittest.TestCase):
             self.assertEqual((node.mode, node.data), (FILE, product[source].data), path)
             self.assertEqual(node.xattrs, {LABEL: b"u:object_r:vendor_app_file:s0"})
         self.assertEqual(added.pop("etc/NOTICE-screen-reader.xml.gz").data, b"the licences")
-        for path, source in packer.READER_START.items():
-            node = added.pop(path)
-            self.assertEqual(node.data, (SOURCES / source).read_bytes())
+        # What turns a screen reader on is in both, for a firmware's own.
+        for path in ("etc/init/init.screen-reader.rc", "etc/screen-reader.sh"):
+            node = plain[path]
+            self.assertEqual(node.data, (SOURCES / Path(path).name).read_bytes())
             self.assertEqual((node.mode, node.xattrs), (FILE, {LABEL: CONFIGS}))
         self.assertEqual(
             set(added),
@@ -548,6 +549,7 @@ class ScreenReaderStartTests(unittest.TestCase):
     part or the person's. `dumpsys` prints the lines of a real Android 17."""
 
     TALKBACK = "com.android.talkback/com.google.android.marvin.talkback.TalkBackService"
+    GOOGLE = "com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService"
     ENGINE = "com.reecedunn.espeak"
     SERVICES = "enabled_accessibility_services"
     MARK = "andarium_screen_reader_offered"
@@ -569,6 +571,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "lock").write_text("RUNNING_UNLOCKED\n")
         (self.root / "installed").write_text("1")
         (self.root / "tick").write_text("")
+        self.packages("com.android.talkback", self.ENGINE)
         self.tool(
             "settings",
             '[ "$1 $2 $4" = "--user 10 secure" ] || exit 9\n'
@@ -583,7 +586,10 @@ class ScreenReaderStartTests(unittest.TestCase):
         )
         self.tool(
             "pm",
-            'if [ "$1" = list ]; then [ -e "$FAKE/fail-list" ] && exit 1; cat "$FAKE/disabled" 2>/dev/null; exit 0; fi\n'
+            'case "$1 $2 $3" in\n'
+            '"list packages --user") [ "$4 $#" = "10 4" ] || exit 9; cat "$FAKE/packages"; exit ;;\n'
+            '"list packages -d") [ -e "$FAKE/fail-list" ] && exit 1\n'
+            '    cat "$FAKE/disabled" 2>/dev/null; exit 0 ;;\nesac\n'
             '[ "$2 $3" = "--user 10" ] || exit 9\n'
             'echo "$1 $4" >>"$FAKE/changes"\n'
             '[ -e "$FAKE/list-loads" ] && echo 1 >"$FAKE/installed"\nexit 0',
@@ -599,7 +605,7 @@ class ScreenReaderStartTests(unittest.TestCase):
             f'on=$(cat "$FAKE/store/{self.SERVICES}" 2>/dev/null)\n'
             'count=$(cat "$FAKE/installed"); bound= enabled= binding= crashed=\n'
             'case "$count:$on" in 0:*) ;; *talkback*)\n'
-            f'    enabled="{{{self.TALKBACK}}}"\n'
+            '    enabled="{$on}"\n'
             '    if [ -e "$FAKE/starting" ]; then binding=$enabled\n'
             '    elif [ -e "$FAKE/crashed" ]; then crashed=$enabled\n'
             '    else bound="Service[label=TalkBack, requestA11yBtn=true]"; fi ;;\nesac\n'
@@ -619,6 +625,10 @@ class ScreenReaderStartTests(unittest.TestCase):
         path = self.root / name
         path.write_text(f"#!/bin/sh\n{text}\n")
         path.chmod(0o755)
+
+    def packages(self, *names: str) -> None:
+        text = "".join(f"package:{name}\n" for name in ("android", *names, "com.android.shell"))
+        (self.root / "packages").write_text(text)
 
     def run_start(self) -> int:
         for name in ("round", "said", "changes", "puts"):
@@ -649,6 +659,55 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertGreaterEqual(int(self.lines("round")[0]), 12)
         self.assertEqual(self.lines("changes"), [])
         self.assertIn("done: TalkBack stays on", self.lines("said"))
+
+    def test_a_firmware_s_own_talkback_is_turned_on(self) -> None:
+        # As Xiaomi's and Google's have it; Android chooses the firmware's voice.
+        self.packages(
+            "com.google.android.marvin.talkback.other",
+            "com.google.android.tts",
+            "com.google.android.marvin.talkback",
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings(), {self.SERVICES: self.GOOGLE, self.MARK: "1"})
+        # Its voice is the package that is changed where Android drops TalkBack.
+        for path in self.store.iterdir():
+            path.unlink()
+        (self.root / "installed").write_text("0")
+        (self.root / "list-loads").touch()
+        (self.root / "tick").write_text(f"[ $n = 2 ] && {self.DROPS}")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("changes"), ["enable com.google.android.tts"])
+        self.assertEqual(self.settings(), {self.SERVICES: self.GOOGLE, self.MARK: "1"})
+
+    def test_a_firmware_without_a_known_voice_has_no_package_changed(self) -> None:
+        self.packages("com.samsung.android.accessibility.talkback")
+        (self.root / "installed").write_text("0")
+        self.assertEqual(self.run_start(), 1)
+        self.assertEqual(self.lines("changes"), [])
+        self.assertEqual(
+            self.settings(),
+            {
+                self.SERVICES: "com.samsung.android.accessibility.talkback/"
+                "com.samsung.android.marvin.talkback.TalkBackService"
+            },
+        )
+
+    def test_the_host_and_the_script_know_the_same_readers(self) -> None:
+        swift = REPOSITORY / "Andarium/AndariumCore/Sources/AndariumCore/ScreenReader.swift"
+        known = re.search(r"let services = \[(.*?)\n    \]", swift.read_text(), re.DOTALL)
+        script = (SOURCES / "screen-reader.sh").read_text()
+        readers = re.search(r'^readers="(.*?)"$', script, re.DOTALL | re.MULTILINE)
+        self.assertEqual(re.findall('"(.*?)"', known[1]), readers[1].split())
+
+    def test_a_system_without_a_talkback_is_left_alone(self) -> None:
+        self.packages("com.google.android.marvin.talkback.other", self.ENGINE)
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings(), {})
+        self.assertEqual(self.lines("said"), ["this system has no TalkBack"])
+        # No list is no answer.
+        (self.root / "packages").unlink()
+        self.assertEqual(self.run_start(), 1)
+        self.assertEqual(self.settings(), {})
 
     def test_what_android_drops_is_written_again(self) -> None:
         # As in the boot of an AOSP system: the list of readers is empty until a
@@ -793,8 +852,11 @@ class ScreenReaderStartTests(unittest.TestCase):
         lines = [line.strip() for line in text.splitlines()]
         service = next(line.split() for line in lines if line.startswith("service "))
         self.assertEqual(service[2:], ["/system/bin/sh", "/odm/etc/screen-reader.sh"])
-        self.assertIn(service[3].removeprefix("/odm/"), packer.READER_START)
+        self.assertIn(service[3].removeprefix("/odm/"), packer.IMPORTED)
         self.assertIn("disabled", lines)
+        # The shell user may not write settings in every maker's system.
+        self.assertIn("user root", lines)
+        self.assertIn("seclabel u:r:shell:s0", lines)
         triggers = [line for line in lines if line.startswith("on ")]
         self.assertEqual(
             triggers,
