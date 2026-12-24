@@ -451,7 +451,7 @@ class PackTests(unittest.TestCase):
             (sid kernel) (sidorder (kernel)) (sidcontext kernel (u r kernel range))
             (class dir (search getattr write add_name mounton))
             (class file (create open read write getattr setattr map execute execute_no_trans
-                entrypoint))
+                entrypoint mounton))
             (class chr_file (open write getattr)) (class sock_file (write))
             (class unix_stream_socket (connectto)) (class property_service (set))
             (class process (transition siginh rlimitinh noatsecure))
@@ -459,8 +459,9 @@ class PackTests(unittest.TestCase):
             (typeattribute domain) (typeattribute coredomain)
         """
         platform += "".join(f"(type {name})(roletype object_r {name})\n" for name in types)
-        own = "device_config_configuration_prop"
-        for declaration in ("", f"(type {own})(roletype object_r {own})\n"):
+        own, label = "device_config_configuration_prop", "proc_security"
+        both = "".join(f"(type {name})(roletype object_r {name})\n" for name in (own, label))
+        for declaration in ("", both):
             with tempfile.TemporaryDirectory() as folder:
                 source, output = Path(folder, "all.cil"), Path(folder, "policy")
                 source.write_text(platform + declaration + rules)
@@ -472,7 +473,8 @@ class PackTests(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(own.encode() in output.read_bytes(), bool(declaration))
+                for name in (own, "/sys/vm/legacy_va_layout"):
+                    self.assertEqual(name.encode() in output.read_bytes(), bool(declaration))
                 self.assertIn(b"andarium_boot_log", output.read_bytes())
                 # Without one of its types the domain goes, and the rest compiles.
                 lost = "(type logcat_exec_202604)(roletype object_r logcat_exec_202604)\n"
@@ -640,6 +642,37 @@ class PackTests(unittest.TestCase):
         prefix = "persist.device_config.configuration."
         self.assertTrue(any(limit.startswith(prefix) for limit in packer.ODM_PROPERTIES))
 
+    def test_only_hyperos_maps_its_memory_low(self) -> None:
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        found = [block for block in blocks if any("/proc/sys/" in line for line in block)]
+        # Init raises the random bits right after early-init, and starts servicemanager
+        # at init. The kernel's file is written before the other one covers it, and the
+        # layout changes last, so that no program gets it with more random bits.
+        bits, cover = "/proc/sys/vm/mmap_rnd_bits", "/dev/andarium_mmap_rnd_bits"
+        self.assertEqual(
+            [[line.strip() for line in block if not line.startswith("#")] for block in found],
+            [
+                [
+                    "early-init && property:ro.miui.ui.version.code=*",
+                    f"write {bits} 24",
+                    f"write {cover} 24",
+                    f"mount none {cover} {bits} bind",
+                    "write /proc/sys/vm/legacy_va_layout 1",
+                    "",
+                ]
+            ],
+        )
+        rules = (SOURCES / "odm_sepolicy.cil").read_text()
+        for rule in (
+            "(allow vendor_init_202604 device_202604 (file (create open write)))",
+            "(allow vendor_init_202604 proc_security_202604 (file (open write)))",
+            "(allow init_202604 proc_security_202604 (file (mounton)))",
+        ):
+            self.assertIn(rule, rules)
+        # Not everything in /proc that has no label of its own.
+        self.assertNotIn(" proc_202604 ", rules)
+
     def test_hidden_packages_get_an_empty_directory(self) -> None:
         self.make()
         for image in ("odm.img", "odm_screen_reader.img"):
@@ -651,6 +684,8 @@ class PackTests(unittest.TestCase):
         lines = [line.split() for line in script.splitlines() if line.startswith("    mount none")]
         # The folder that HyperOS must not find has a test of its own.
         lines = [line for line in lines if line[3] != "/odm/etc/sysconfig"]
+        # So has the file over one of the kernel's.
+        lines = [line for line in lines if not line[3].startswith("/proc/")]
         self.assertTrue(lines)
         targets = [line[3] for line in lines]
         self.assertEqual(targets, sorted(set(targets)))

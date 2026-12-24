@@ -13,6 +13,16 @@
 (allow init_202604 system_lib_file_202604 (dir (mounton)))
 ; The directory of odm that init.imported.rc hides from HyperOS.
 (allow init_202604 vendor_configs_file_202604 (dir (mounton)))
+; init.imported.rc has HyperOS map its memory low. vendor_init writes what decides
+; that, and a file of its own in /dev, which init lays over one of the kernel's.
+; legacy_va_layout had the label of everything in /proc without one of its own; it
+; gets that of its neighbour mmap_rnd_bits, so that vendor_init may not write all of
+; those. A context takes the platform's own name of a type.
+(allow vendor_init_202604 device_202604 (file (create open write)))
+(allow vendor_init_202604 proc_security_202604 (file (open write)))
+(allow init_202604 proc_security_202604 (file (mounton)))
+(optional andarium_low_memory
+    (genfscon proc "/sys/vm/legacy_va_layout" (u object_r proc_security ((s0) (s0)))))
 ; Init reads odm's build.prop as vendor_init. make-support-pack.py has the reason
 ; for the property; the type is the platform's own, so a system without it loses
 ; this rule and still compiles.
