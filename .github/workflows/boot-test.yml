@@ -171,7 +171,10 @@ jobs:
               url=https://sourceforge.net/projects/andyyan-gsi/files/aosp-pure-userdebug/CP2A.260605.016-gsi_arm64-cp2a-userdebug.img.gz/download
               sum="md5 62e1bfe3d538c438350488b95fb273b6"; name=system.img.gz ;;
           esac
-          curl -fsSL --retry 5 -o "$RUNNER_TEMP/$name" "$url"
+          # The second one is for the days on which LineageOS's redirector does not answer.
+          curl -fsSL --retry 2 --connect-timeout 30 -o "$RUNNER_TEMP/$name" "$url" ||
+            curl -fsSL --retry 5 -o "$RUNNER_TEMP/$name" \
+              "${url/mirrorbits.lineageos.org/mirror.accum.se/mirror/lineageos}"
           test "$(openssl dgst "-${sum%% *}" -r "$RUNNER_TEMP/$name" | cut -d ' ' -f 1)" = "${sum##* }"
           mkdir -p ~/.android
           [ -e ~/.android/adbkey ] || adb keygen ~/.android/adbkey
@@ -325,6 +328,11 @@ jobs:
           cp "$RUNNER_TEMP/xcodebuild.log" out/ 2>/dev/null || true
           tail -60 out/console.log || true
           df -h /System/Volumes/Data
+          # The setup is done on the day of the second start. Until it is, a release
+          # build lets adb in for a trade-in's checks only, from the second start on
+          # (TradeInModeService.java).
+          sh_ 'settings put global device_provisioned 1; settings put secure user_setup_complete 1' || true
+          sleep 5
           # The guest shuts down by itself, so that the second start finds a clean disk.
           limited 30 adb -s "$serial" reboot -p || true
           for _ in $(seq 24); do
@@ -397,6 +405,7 @@ jobs:
           connected=
           booted=
           reader=
+          speech=
           while [ $((SECONDS - start)) -lt 2400 ]; do
             limited 10 adb connect "$serial" > /dev/null 2>&1 || true
             if [ "$(limited 10 adb -s "$serial" get-state 2>/dev/null || true)" = device ]; then
@@ -408,19 +417,26 @@ jobs:
               if [ -z "$booted" ] && [ "$(limited 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then
                 booted=$((SECONDS - start))
               fi
-              # A reader that is connected can speak; a system without one ends the wait.
               if [ -n "$booted" ]; then
                 if limited 60 adb -s "$serial" shell dumpsys accessibility 2>/dev/null | grep -aq 'Bound services:{Service\[label=TalkBack'; then
-                  reader=$((SECONDS - start)); break
+                  [ -n "$reader" ] || reader=$((SECONDS - start))
                 fi
-                [ $((SECONDS - start - booted)) -lt 300 ] || break
+                # The first words, by Android's own record of what was spoken.
+                if grep -aq tts_speak_success out/second/logcat.txt; then
+                  speech=$((SECONDS - start)); break
+                fi
               fi
             fi
+            # Where adb does not answer, the console still tells the end of the boot.
+            if [ -z "$booted" ] && grep -aq "processing action (sys.boot_completed=1)" out/second/console.log; then
+              booted=$((SECONDS - start))
+            fi
+            [ -z "$booted" ] || [ $((SECONDS - start - booted)) -lt 420 ] || break
             ! grep -aqE "runtime returned|Kernel panic" out/second/console.log || break
             sleep 5
           done
-          printf 'second_adb_seconds=%s\nsecond_boot_completed_seconds=%s\nsecond_reader_seconds=%s\n' \
-            "$connected" "$booted" "$reader" | tee out/second/result.txt
+          printf 'second_adb_seconds=%s\nsecond_boot_completed_seconds=%s\nsecond_reader_seconds=%s\nsecond_speech_seconds=%s\n' \
+            "$connected" "$booted" "$reader" "$speech" | tee out/second/result.txt
           { echo; echo '### Second start'; cat out/second/result.txt; } >> "$GITHUB_STEP_SUMMARY"
           sleep 20
           xcrun simctl io "$UDID" screenshot out/second/screen.png || true
