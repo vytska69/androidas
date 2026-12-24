@@ -123,8 +123,10 @@ final class RootUITests: XCTestCase {
 
     @MainActor
     func testAStartWithoutRootKeepsTheFourSteps() {
-        let app = launch("boot")
+        // A screen of a start without root whose bar has its details open: closed, no step but one shows.
+        let app = launch("boot-single-vcpu")
         XCTAssertTrue(app.staticTexts["Startup"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Starts services"].exists, "the steps do not show")
         XCTAssertFalse(app.staticTexts["Magisk app"].exists, "a start without root has the Magisk app step")
     }
 
