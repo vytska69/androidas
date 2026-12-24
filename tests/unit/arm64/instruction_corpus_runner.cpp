@@ -20,7 +20,7 @@
 #include "cpu/arm64/floating_controls.hpp"
 #include "cpu/arm64/gadgets/executor.hpp"
 #include "cpu/arm64/gadgets/sme_support.hpp"
-#include "cpu/arm64/detail/sm0_execute.hpp"
+#include "cpu/arm64/detail/sm0_vector.hpp"
 #include "cpu/arm64/detail/sm0_vector_length.hpp"
 #include "cpu/arm64/jit/jit_sme_support.hpp"
 #include "cpu/arm64/jit/jit_cache_geometry.hpp"
@@ -2098,7 +2098,8 @@ struct Counts final {
  * the architecture makes it undefined there without FEAT_SVE. */
 [[nodiscard]] bool sve_departure(std::uint32_t word) {
   return arm64::detail::sm0_vector_length_word(word) ||
-         arm64::detail::sm0_semantic_word(word);
+         arm64::detail::sm0_spill_word(word) ||
+         arm64::detail::sm0_vector_word(word);
 }
 
 /* The feature a case needs that a lane's virtual CPU for `host` lacks

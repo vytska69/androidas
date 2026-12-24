@@ -143,8 +143,8 @@ void words_run_among_ordinary_ones(Entry entry)
 	require(image.registers.pc == code_at(code.size()));
 	require(image.registers.x[4] == 1U && image.registers.x[5] == 1U &&
 		image.registers.x[6] == 42U);
-	/* PTRUES of the low half: the first is active, the last is not. */
-	require((image.registers.pstate & 0xf000'0000U) == 0xa000'0000U);
+	/* PTRUES tests its result against itself: N alone, for one not empty. */
+	require((image.registers.pstate & 0xf000'0000U) == 0x8000'0000U);
 	auto doubled = source;
 	for (auto &byte : doubled)
 		byte = static_cast<std::uint8_t>(byte * 2U);
@@ -174,9 +174,9 @@ void floating_point_status_survives(Entry entry)
  * at its own PC, with everything before it done. */
 void other_words_are_undefined(Entry entry)
 {
-	constexpr std::uint32_t fadda = 0x6598'2000U;
-	require(!uml::cpu::arm64::detail::sm0_vector_word(fadda));
-	const std::array code{ptrue_p0_all, add_x6_x6_1, fadda, svc};
+	constexpr std::uint32_t unallocated = 0x0583'ffe0U;
+	require(!uml::cpu::arm64::detail::sm0_vector_word(unallocated));
+	const std::array code{ptrue_p0_all, add_x6_x6_1, unallocated, svc};
 	Space space{code};
 	auto image = task();
 	require(space.enter(entry, image) == DARWIN_UML_EVENT_ILLEGAL_INSTRUCTION);

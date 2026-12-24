@@ -19,11 +19,10 @@
  * vector-length family (sm0_vector_length.hpp) reports. Z_n is then V_n. The
  * predicate registers are CpuState::sve_predicates.
  *
- * This is a subset, chosen for what compilers emit from ordinary integer
- * code: predicates, compares, WHILE, integer and bitwise arithmetic,
- * reductions, permutations, and the contiguous and replicating loads and
- * stores. The other SVE words stay UNDEFINED: floating point, gather and
- * scatter, the first-fault and non-fault loads with FFR, and most of SVE2.
+ * The set is what sm0_vector_word() accepts: integer, predicate, floating
+ * point and SVE2 operations, and the loads and stores, gathers and scatters
+ * included. The other SVE words, the first-fault and non-fault loads with FFR
+ * among them, stay UNDEFINED.
  * The virtual CPU keeps advertising no SVE (id_registers.hpp), so a program
  * that asks takes its Advanced SIMD path, which is far faster.
  */
