@@ -454,7 +454,7 @@ class PackTests(unittest.TestCase):
                 entrypoint))
             (class chr_file (open write getattr)) (class sock_file (write))
             (class unix_stream_socket (connectto)) (class property_service (set))
-            (class process (transition siginh rlimitinh))
+            (class process (transition siginh rlimitinh noatsecure))
             (classorder (dir file chr_file sock_file unix_stream_socket property_service process))
             (typeattribute domain) (typeattribute coredomain)
         """
@@ -1714,10 +1714,36 @@ class BootLogTests(unittest.TestCase):
         self.assertEqual(lines.count("end"), 5)
         self.assertEqual(sum("FATAL" in line for line in lines), 5)
         slept = self.slept()
-        self.assertEqual(slept, [160, 300, 600, 1200, 2400])
+        # The machine had run for 90 seconds.
+        self.assertEqual(slept, [60, 300, 600, 1200, 2400])
         # Before the application says that the start is slow: SlowStart.swift.
-        self.assertLess(slept[0], 180)
-        self.assertLess(slept[0] + slept[1], 480)
+        self.assertLess(90 + slept[0], 180)
+        self.assertLess(90 + slept[0] + slept[1], 480)
+
+    def test_the_first_look_is_by_the_machine_s_clock(self) -> None:
+        for uptime, wait in {"24.90 1": 126, "15.10 1": 135, "216.90 1": 60}.items():
+            (self.root / "uptime").write_text(uptime + "\n")
+            (self.root / "slept").write_text("")
+            self.run_log("slow")
+            self.assertEqual(self.slept()[0], wait)
+
+    def test_a_console_that_cannot_be_written_is_no_failed_service(self) -> None:
+        (self.root / "kmsg").unlink()
+        (self.root / "kmsg").mkdir()
+        result = subprocess.run(
+            ["/bin/sh", str(SOURCES / "boot-log.sh"), "crash"],
+            check=False,
+            env={
+                "PATH": f"{self.root}:/usr/bin:/bin",
+                "FAKE": str(self.root),
+                "ANDARIUM_KMSG": str(self.root / "kmsg"),
+                "ANDARIUM_UPTIME": str(self.root / "uptime"),
+            },
+            capture_output=True,
+            timeout=90,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(self.slept(), [])
 
     def test_nothing_is_written_once_android_is_up(self) -> None:
         (self.root / "booted").write_text("1\n")
@@ -1728,7 +1754,7 @@ class BootLogTests(unittest.TestCase):
         (self.root / "booted").write_text("")
         (self.root / "tick").write_text('echo 1 >"$FAKE/booted"\n')
         self.assertEqual(self.run_log("slow"), [])
-        self.assertEqual(self.slept(), [160])
+        self.assertEqual(self.slept(), [60])
         self.assertEqual((self.root / "asked").read_text(), "")
 
     def test_a_crash_is_written_once_and_rests_longer_each_time(self) -> None:

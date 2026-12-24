@@ -5,20 +5,22 @@
 # console log"), and it has the kernel's and init's lines alone: they say that the
 # zygote ended, but not why. adb, which could tell, is often not up by then.
 #
-# As "slow" it runs from early in the start and writes after about 3, 8, 18, 38 and
-# 78 minutes; as "crash" init starts it each time the zygote has ended, with which
-# the system server ends and begins. That one rests for half as long as the machine
-# has run before init can start it again, so a system that crashes for ever has
-# fewer and fewer of them. Either ends without a word once Android is up.
+# As "slow" it runs from early in the start and writes when the machine has run for
+# about 3, 8, 18, 38 and 78 minutes; as "crash" init starts it each time the zygote
+# has ended, with which the system server ends and begins. That one rests for half as
+# long as the machine has run before init can start it again, so a system that crashes
+# for ever has fewer and fewer of them. Either ends without a word once Android is up.
 #
 # The first time is before the application offers the log at a start that is not the
-# first (3 minutes), the second before it does at a first start (8 minutes).
+# first (3 minutes), the second before it does at a first start (8 minutes). The
+# application counts from before the kernel, and init comes to this script after half
+# a minute or, on a slow host, some minutes: so the first is by the machine's clock.
 
 kind=$1
 kmsg=${ANDARIUM_KMSG:-/dev/kmsg}
 uptime=${ANDARIUM_UPTIME:-/proc/uptime}
 # Seconds.
-first=160
+first=150
 second=300
 times=5
 settle=3
@@ -40,6 +42,11 @@ Zygote:W BootAnimation:W SurfaceFlinger:W PackageManager:W"
 # How far the system server came.
 steps="SystemServer SystemServerTiming SystemServiceManager Zygote"
 
+# How long the machine has run.
+up() {
+    read -r seconds rest <"$uptime"
+    echo "${seconds%%.*}"
+}
 started() { [ "$(getprop sys.boot_completed)" = 1 ]; }
 
 # One write is one line of the kernel's log, whole, whatever else is written then.
@@ -86,12 +93,18 @@ dump() {
 }
 
 ! started || exit 0
-# Not for appending, which the policy knows as another permission.
-exec 3>"$kmsg" || exit 1
+# Not for appending, which the policy knows as another permission. An end with an
+# error at each end of the zygote would be a service that keeps failing, to the
+# application, and hide which one does; the policy's own record says what failed.
+# So it is tried first: exec would end the shell with an error by itself.
+true 3>"$kmsg" || exit 0
+exec 3>"$kmsg"
 
 case $kind in
     slow)
-        sleep $first
+        wait=$((first - $(up)))
+        [ $wait -ge $shortest ] || wait=$shortest
+        sleep $wait
         count=1
         pause=$second
         while ! started; do
@@ -106,8 +119,7 @@ case $kind in
         # The crash's own record can come after the end of the process.
         sleep $settle
         dump "the zygote ended before Android was up"
-        read -r seconds rest <"$uptime"
-        rest=$((${seconds%%.*} / 2))
+        rest=$(($(up) / 2))
         [ $rest -ge $shortest ] || rest=$shortest
         sleep $rest
         ;;

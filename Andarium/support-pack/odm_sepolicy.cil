@@ -32,6 +32,7 @@
     (typeattributeset domain (andarium_boot_log))
     (typeattributeset coredomain (andarium_boot_log))
     (allow init_202604 andarium_boot_log (process (transition siginh rlimitinh)))
+    (dontaudit init_202604 andarium_boot_log (process (noatsecure)))
     (allow andarium_boot_log shell_exec_202604 (file (entrypoint read open getattr map execute)))
     (allow andarium_boot_log toolbox_exec_202604 (file (read open getattr map execute execute_no_trans)))
     (allow andarium_boot_log logcat_exec_202604 (file (read open getattr map execute execute_no_trans)))
