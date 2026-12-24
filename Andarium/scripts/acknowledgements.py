@@ -568,10 +568,14 @@ def screen_reader_projects() -> list[dict]:
 
 
 def firmware_projects(root: Path = ROOT / FIRMWARE_DECODERS) -> list[dict]:
-    """The decompressors the firmware import carries, by their own license files."""
+    """The libraries the firmware import carries, by their own license files."""
     def carried(directory: str, license_file: str, **fields) -> dict:
         text = (root / directory / license_file).read_text(encoding="utf-8")
         return project_entry(id=directory, group="libraries", texts=[{"text": text}], **fields)
+
+    source = (root / "libsepol/cil/src/cil.c").read_text(encoding="utf-8")
+    notice = source.split("/*\n", 1)[1].split(" */", 1)[0]
+    compiler = "".join(f"{line[2:].strip()}\n" for line in notice.splitlines())
 
     return [
         carried("brotli", "LICENSE", name="Brotli", copyright="2009, 2010, 2013-2016 The Brotli Authors",
@@ -580,6 +584,11 @@ def firmware_projects(root: Path = ROOT / FIRMWARE_DECODERS) -> list[dict]:
                 license="BSD Zero Clause License", spdx="0BSD"),
         carried("zstd", "LICENSE", name="Zstandard", copyright="Meta Platforms, Inc. and affiliates",
                 license="BSD 3-Clause License", spdx="BSD-3-Clause"),
+        project_entry(id="libsepol", group="libraries", name="libsepol",
+                      copyright="Tresys Technology, LLC, Red Hat, Inc. and the SELinux contributors",
+                      license="GNU LGPL v2.1 or later; BSD 2-Clause License",
+                      spdx="LGPL-2.1-or-later AND BSD-2-Clause", licenses=["lgpl-2.1"],
+                      texts=[{"title": "CIL compiler", "text": compiler}]),
     ]
 
 

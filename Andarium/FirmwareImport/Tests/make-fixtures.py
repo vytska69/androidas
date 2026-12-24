@@ -413,6 +413,107 @@ ro.odm.product.cpu.abilist32=armeabi-v7a,armeabi
 """
 
 
+SELINUX = "etc/selinux/"
+PRECOMPILED = SELINUX + "precompiled_sepolicy"
+
+
+def policy_hash(part: str) -> str:
+    return f"{part}_sepolicy_and_mapping.sha256"
+
+
+# A small SELinux policy, in the files that Android has it in: the platform's half
+# in the firmware, the vendor's in the pack.
+POLICY = {
+    "system": {
+        "plat_sepolicy.cil": b"""(handleunknown allow)
+(mls true)
+(sid kernel)
+(sidorder (kernel))
+(class file (read write))
+(classorder (file))
+(sensitivity s0)
+(sensitivityorder (s0))
+(category c0)
+(categoryorder (c0))
+(sensitivitycategory s0 (c0))
+(role object_r)
+(role r)
+(user u)
+(userrole u r)
+(userrole u object_r)
+(userlevel u (s0))
+(userrange u ((s0) (s0 (c0))))
+(typeattribute domain)
+(type init)
+(roletype r init)
+(roletype object_r init)
+(typeattributeset domain (init))
+(sidcontext kernel (u r init ((s0) (s0))))
+(allow domain domain (file (read)))
+""",
+        "mapping/202604.cil": b"(typeattribute init_202604)\n(typeattributeset init_202604 (init))\n",
+        "mapping/202604.compat.cil": b"(typeattribute compat)\n",
+        "plat_sepolicy_genfs_202604.cil": b'(genfscon proc "/x" (u object_r init ((s0) (s0))))\n',
+        policy_hash("plat"): b"1" * 64 + b"\n",
+    },
+    "system_ext": {
+        "system_ext_sepolicy.cil": b"(type extra)\n(roletype r extra)\n(typeattributeset domain (extra))\n",
+        policy_hash("system_ext"): b"2" * 64 + b"\n",
+    },
+    "product": {
+        "product_sepolicy.cil": b"",
+        "mapping/202604.cil": b"(allow extra init_202604 (file (write)))\n",
+        policy_hash("product"): b"3" * 64 + b"\n",
+    },
+}
+VENDOR_POLICY = {
+    "plat_sepolicy_vers.txt": b"202604\n",
+    "genfs_labels_version.txt": b"202604\n",
+    "plat_pub_versioned.cil": b"(type init)\n(typeattribute init_202604)\n",
+    "vendor_sepolicy.cil": b"(type vend)\n(roletype r vend)\n(allow vend init_202604 (file (read)))\n",
+}
+ODM_POLICY = {
+    SELINUX + "odm_sepolicy.cil": b"(allow vend self (file (write)))\n",
+    PRECOMPILED: b"",
+    **{f"{PRECOMPILED}.{policy_hash(part)}": b"" for part in ("plat", "system_ext", "product")},
+}
+
+
+def policies(output: Path, work: Path) -> None:
+    """Firmware with a policy, whole and with something about it that init minds."""
+    system_ext_hash = {"system_ext": {policy_hash("system_ext"): None}}
+    variants = {
+        "policy": (37, {}),
+        "policy-old": (36, {}),
+        "policy-broken": (
+            37,
+            {"product": {"product_sepolicy.cil": b"(allow nobody init (file (read)))"}},
+        ),
+        "policy-damaged": (37, {"system": {"plat_sepolicy.cil": b"((((" * 100_000}}),
+        "policy-no-hash": (37, system_ext_hash),
+        "policy-no-mapping": (37, {"system": {"mapping/202604.cil": None}}),
+    }
+    for variant, (sdk, changes) in variants.items():
+        images = {}
+        for part, files in POLICY.items():
+            inside = "system/" if part == "system" else ""
+            files = {**files, **changes.get(part, {})}
+            tree = {
+                inside + SELINUX + name: data for name, data in files.items() if data is not None
+            }
+            tree[inside + ("build.prop" if inside else "etc/build.prop")] = build_prop(
+                props(sdk, str(sdk - 20)) if inside else {"a": "b"}
+            )
+            folder = write(work / variant / part, tree)
+            image = work / f"{variant}-{part}.img"
+            images[f"{part}.img"] = (
+                ext4(image, folder, 8192, "-b", "4096")
+                if part == "product"
+                else erofs(image, folder)
+            )
+        archive(output / f"{variant}.zip", images)
+
+
 def support_pack(folder: Path, work: Path) -> None:
     folder.mkdir()
     empty = write(work / "empty", {".keep": b""})
@@ -420,14 +521,24 @@ def support_pack(folder: Path, work: Path) -> None:
         # Not a multiple of the alignment on purpose.
         "init_boot": RANDOM.randbytes(100_000),
         "recovery": RANDOM.randbytes(65536),
-        "vendor": erofs(work / "vendor.img", write(work / "vendor", filler(5))),
+        "vendor": erofs(
+            work / "vendor.img",
+            write(
+                work / "vendor",
+                {**filler(5), **{SELINUX + name: data for name, data in VENDOR_POLICY.items()}},
+            ),
+        ),
         "odm": erofs(
-            work / "odm.img", write(work / "odm", {"etc/build.prop": ODM_PROP, **filler(2)})
+            work / "odm.img",
+            write(work / "odm", {"etc/build.prop": ODM_PROP, **filler(2), **ODM_POLICY}),
         ),
         # Not a multiple of the alignment on purpose, and larger than odm.
         "odm_screen_reader": erofs(
             work / "odm_reader.img",
-            write(work / "odm_reader", {"etc/build.prop": ODM_PROP, "app/a": bytes(300_000)}),
+            write(
+                work / "odm_reader",
+                {"etc/build.prop": ODM_PROP, "app/a": bytes(300_000), **ODM_POLICY},
+            ),
         )
         + RANDOM.randbytes(1000),
         "empty": erofs(work / "empty.img", empty),
@@ -558,6 +669,7 @@ def main() -> None:
     file_systems(output / "file-systems", phone)
 
     phone_properties(output / "properties", work / "properties")
+    policies(output, work)
     (output / "properties-tree").symlink_to(work / "properties")
 
     metadata = b"ota-type=AB\npost-build=test/x/x:17/ID/1:user/release-keys\npost-sdk-level=37\n"

@@ -23,6 +23,11 @@ struct SystemDisk {
         /// What was written over the image since, in this order.
         var changes: [Change] = []
         var size: Int64 { roundUp(imageBytes, to: SystemDisk.alignment) }
+        /// What is still free behind the image and its changes, in the partition.
+        var room: Range<Int64> {
+            let end = changes.map { $0.offset + Int64($0.new.count) - start }.max() ?? 0
+            return min(size, max(contentBytes, end))..<size
+        }
     }
 
     struct Change {

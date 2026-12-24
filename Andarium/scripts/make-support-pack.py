@@ -11,7 +11,8 @@ accepted release:
   recovery.img   the release's, unchanged;
   vendor.img     the release's, unchanged;
   odm.img        the release's with the files of Andarium/support-pack/ added and
-                 the precompiled SELinux policy of the release's system left out;
+                 the precompiled SELinux policy of the release's system emptied,
+                 for the import to fill with the one of the system it takes;
   odm_screen_reader.img  the same with the release's TalkBack and eSpeak NG in
                  /odm/app, for a firmware that has no screen reader; it takes
                  the place of odm;
@@ -170,6 +171,13 @@ IMPORTED = {
     "etc/screen-reader.sh": "screen-reader.sh",
 }
 PRECOMPILED = "etc/selinux/precompiled_sepolicy"
+PRECOMPILED_FILES = (
+    PRECOMPILED,
+    *(
+        f"{PRECOMPILED}.{part}_sepolicy_and_mapping.sha256"
+        for part in ("plat", "system_ext", "product")
+    ),
+)
 
 
 class PackError(Exception):
@@ -310,7 +318,10 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
     nodes = small_erofs.read(image)
     # The policy compiled for the release's own system matches no other, and init
     # would load it, without the rules added here, for a system with the same hashes.
-    nodes = {path: node for path, node in nodes.items() if not path.startswith(PRECOMPILED)}
+    # Empty hashes match no system, so init compiles the policy unless the import has
+    # filled the files (PrecompiledPolicy.swift).
+    if missing := sorted(set(PRECOMPILED_FILES) - nodes.keys()):
+        raise PackError(f"the release's odm has no {missing[0]}")
     policy, properties = "etc/selinux/odm_sepolicy.cil", "etc/build.prop"
     for path in ("etc", policy, properties):
         if path not in nodes:
@@ -326,6 +337,11 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
         node = nodes[path]
         return file_like(path, node.mode, (node.data or b"").rstrip(b"\n") + b"\n" + more)
 
+    for path in PRECOMPILED_FILES:
+        node = nodes[path]
+        nodes[path] = small_erofs.Node(
+            node.mode, node.uid, node.gid, node.mtime, dict(node.xattrs), b""
+        )
     values = "".join(f"{name}={value}\n" for name, value in sorted(ODM_PROPERTIES.items()))
     values += "".join(
         f"{ODM_64_BIT_MARK}{name}={value}\n" for name, value in ODM_64_BIT_PROPERTIES.items()

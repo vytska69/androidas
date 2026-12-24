@@ -145,8 +145,11 @@ system disk is made for imported firmware (Android 17 or later).
   a directory for them. First-stage init waits for every partition its fstab
   names and stops without one, whatever its flags, so the disk must hold all of
   them; `empty.img` stands for each one the firmware lacks.
-- `odm.img` leaves out the SELinux policy precompiled for the release's own
-  system (init compiles the imported system's at boot) and adds the files of
+- `odm.img` has empty files in place of the SELinux policy precompiled for the
+  release's own system. The import
+  [fills them](FirmwareImport/README.md#contracts) with the imported system's,
+  and init compiles it at every start where they stay empty. The image adds the
+  files of
   [`support-pack/`](support-pack): the host's adb key for a stock adbd, the wake
   lock of a connected host, Xiaomi's overlays of `mi_ext` and `mi_product`, and
   [`imported_hardware.xml`](support-pack/imported_hardware.xml), which takes a

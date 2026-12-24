@@ -97,9 +97,12 @@ def odm_nodes() -> dict[str, small_erofs.Node]:
         "etc/selinux": node(DIRECTORY),
         "etc/selinux/odm_sepolicy.cil": node(FILE, POLICY, b"\n"),
         "etc/selinux/precompiled_sepolicy": node(FILE, POLICY, b"policy" * 2000),
-        "etc/selinux/precompiled_sepolicy.plat_sepolicy_and_mapping.sha256": node(
-            FILE, data=b"0" * 64 + b"\n"
-        ),
+        **{
+            f"etc/selinux/precompiled_sepolicy.{part}_sepolicy_and_mapping.sha256": node(
+                FILE, data=b"0" * 64 + b"\n"
+            )
+            for part in ("plat", "system_ext", "product")
+        },
     }
 
 
@@ -329,10 +332,14 @@ class PackTests(unittest.TestCase):
         self.make()
         nodes = small_erofs.read((self.pack / "odm.img").read_bytes())
         before = odm_nodes()
-        self.assertFalse([path for path in nodes if "precompiled" in path])
+        # The policy of the release's system is gone; the import fills the files.
+        precompiled = [path for path in before if "precompiled" in path]
+        self.assertEqual(precompiled, list(packer.PRECOMPILED_FILES))
+        for path in precompiled:
+            self.assertEqual(nodes[path], dataclasses.replace(before[path], data=b""), path)
         changed = {"etc/build.prop", "etc/selinux/odm_sepolicy.cil"}
         for path, node in before.items():
-            if "precompiled" in path or path in changed:
+            if path in precompiled or path in changed:
                 continue
             self.assertEqual(nodes[path], node, path)
         for path in changed:
@@ -354,6 +361,12 @@ class PackTests(unittest.TestCase):
         self.assertTrue(properties.startswith("ro.product.odm.brand=x\n"))
         for name, value in packer.ODM_PROPERTIES.items():
             self.assertIn(f"\n{name}={value}\n", properties)
+
+    def test_a_release_without_a_precompiled_policy_is_refused(self) -> None:
+        nodes = odm_nodes()
+        del nodes[packer.PRECOMPILED_FILES[-1]]
+        with self.assertRaisesRegex(packer.PackError, "product_sepolicy_and_mapping"):
+            packer.patched_odm(small_erofs.write(nodes))
 
     def test_no_feature_of_telephony_is_left_to_an_imported_system(self) -> None:
         root = ElementTree.parse(SOURCES / "imported_hardware.xml").getroot()
