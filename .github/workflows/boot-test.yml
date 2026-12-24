@@ -56,6 +56,17 @@ jobs:
     timeout-minutes: 300
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      # simctl hands SIMCTL_CHILD_* to the application without the prefix.
+      SIMCTL_CHILD_ANDARIUM_START: 'normal'
+      SIMCTL_CHILD_ANDARIUM_GUEST_INSTANCE: 'ci-boot'
+      SIMCTL_CHILD_ANDARIUM_JIT: '0'
+      SIMCTL_CHILD_ANDARIUM_HAPTICS: '0'
+      SIMCTL_CHILD_KERNARIUM_EXECUTION_ENGINE: 'gadgets'
+      SIMCTL_CHILD_KERNARIUM_VCPU_COUNT: '${{ inputs.cpus }}'
+      SIMCTL_CHILD_KERNARIUM_GUEST_MEMORY_MIB: '${{ inputs.memory_mib }}'
+      SIMCTL_CHILD_KERNARIUM_AUDIO_OUTPUT: 'null'
+      SIMCTL_CHILD_KERNARIUM_ANDROID_ADB_AUTH: '0'
+      SIMCTL_CHILD_KERNARIUM_HOST_FORWARD: 'tcp:127.0.0.1:15555-5555'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -221,8 +232,6 @@ jobs:
 
       - name: Boot Android
         env:
-          MEMORY_MIB: ${{ inputs.memory_mib }}
-          CPUS: ${{ inputs.cpus }}
           BOOT_MINUTES: ${{ inputs.boot_minutes }}
         run: |
           mkdir -p out
@@ -236,17 +245,6 @@ jobs:
           mkdir -p "$guest"
           # -c clones, which takes no room on APFS.
           cp -Rc .build/andarium-system "$guest/system"
-          # simctl hands SIMCTL_CHILD_* to the application without the prefix.
-          export SIMCTL_CHILD_ANDARIUM_START=normal
-          export SIMCTL_CHILD_ANDARIUM_GUEST_INSTANCE=ci-boot
-          export SIMCTL_CHILD_ANDARIUM_JIT=0
-          export SIMCTL_CHILD_ANDARIUM_HAPTICS=0
-          export SIMCTL_CHILD_KERNARIUM_EXECUTION_ENGINE=gadgets
-          export SIMCTL_CHILD_KERNARIUM_VCPU_COUNT="$CPUS"
-          export SIMCTL_CHILD_KERNARIUM_GUEST_MEMORY_MIB="$MEMORY_MIB"
-          export SIMCTL_CHILD_KERNARIUM_AUDIO_OUTPUT=null
-          export SIMCTL_CHILD_KERNARIUM_ANDROID_ADB_AUTH=0
-          export SIMCTL_CHILD_KERNARIUM_HOST_FORWARD="tcp:127.0.0.1:$ADB_PORT-5555"
           start=$SECONDS
           nohup xcrun simctl launch --console "$UDID" "$bundle" > out/console.log 2>&1 < /dev/null &
           serial=127.0.0.1:$ADB_PORT
@@ -327,8 +325,13 @@ jobs:
           cp "$RUNNER_TEMP/xcodebuild.log" out/ 2>/dev/null || true
           tail -60 out/console.log || true
           df -h /System/Volumes/Data
+          # The guest shuts down by itself, so that the second start finds a clean disk.
+          limited 30 adb -s "$serial" reboot -p || true
+          for _ in $(seq 24); do
+            ! grep -aq "runtime returned" out/console.log || break
+            sleep 5
+          done
           [ -z "${BUNDLE:-}" ] || xcrun simctl terminate "$UDID" "$BUNDLE" || true
-          xcrun simctl shutdown "$UDID" || true
 
       # Says what the logs prove and never fails: a system may bring its own reader.
       - name: Speech
@@ -375,6 +378,53 @@ jobs:
           } 2>/dev/null | tee speech.txt >> "$GITHUB_STEP_SUMMARY"
           cat speech.txt
           exit 0
+
+      # The start a person sees every day: the same data disk once more. It fails
+      # nothing, for the first start is what the job is about.
+      - name: Second start
+        if: success()
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          mkdir -p out/second
+          serial=127.0.0.1:$ADB_PORT
+          limited() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          adb disconnect "$serial" > /dev/null 2>&1 || true
+          sleep 5
+          start=$SECONDS
+          nohup xcrun simctl launch --console "$UDID" "$BUNDLE" > out/second/console.log 2>&1 < /dev/null &
+          logcat=
+          connected=
+          booted=
+          reader=
+          while [ $((SECONDS - start)) -lt 2400 ]; do
+            limited 10 adb connect "$serial" > /dev/null 2>&1 || true
+            if [ "$(limited 10 adb -s "$serial" get-state 2>/dev/null || true)" = device ]; then
+              [ -n "$connected" ] || connected=$((SECONDS - start))
+              if [ -z "$logcat" ] || ! kill -0 "$logcat" 2>/dev/null; then
+                nohup adb -s "$serial" logcat -b all -v threadtime >> out/second/logcat.txt 2>&1 < /dev/null &
+                logcat=$!
+              fi
+              if [ -z "$booted" ] && [ "$(limited 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then
+                booted=$((SECONDS - start))
+              fi
+              # A reader that is connected can speak; a system without one ends the wait.
+              if [ -n "$booted" ]; then
+                if limited 60 adb -s "$serial" shell dumpsys accessibility 2>/dev/null | grep -aq 'Bound services:{Service\[label=TalkBack'; then
+                  reader=$((SECONDS - start)); break
+                fi
+                [ $((SECONDS - start - booted)) -lt 300 ] || break
+              fi
+            fi
+            ! grep -aqE "runtime returned|Kernel panic" out/second/console.log || break
+            sleep 5
+          done
+          printf 'second_adb_seconds=%s\nsecond_boot_completed_seconds=%s\nsecond_reader_seconds=%s\n' \
+            "$connected" "$booted" "$reader" | tee out/second/result.txt
+          { echo; echo '### Second start'; cat out/second/result.txt; } >> "$GITHUB_STEP_SUMMARY"
+          sleep 20
+          xcrun simctl io "$UDID" screenshot out/second/screen.png || true
+          xcrun simctl terminate "$UDID" "$BUNDLE" || true
 
       # On a public repository anyone signed in can download this.
       - name: Keep the logs
