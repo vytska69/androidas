@@ -268,13 +268,13 @@ uml_add_unit_test(NAME arm64-instruction-corpus-exclusive-injected
             --record arm64-tbi-memory --inject
 )
 
-# A virtual CPU with FEAT_SME and without FEAT_SVE executes CNT, INC, DEC,
-# RDVL, ADDVL and ADDPL outside streaming mode for a vector length of 16
-# bytes, a deliberate departure from the architecture whose results are
-# the project's (arm64-sm0-vl), and takes every other SVE word there as
-# UNDEFINED (arm64-absent-sve). The records hold an SVL, so they run on
-# any host with the SME profile assumed; the engines translate the family
-# to plain A64.
+# The virtual CPU executes CNT, INC, DEC, RDVL, ADDVL, ADDPL and the LDR and
+# STR of Z and P outside streaming mode for a vector length of 16 bytes, a
+# deliberate departure from the architecture whose results are the project's
+# (arm64-sm0-vl). The SVE words it does not execute there are UNDEFINED
+# (arm64-absent-sve, whose other cases the runner counts and does not run).
+# The arm64-sm0-vl record holds an SVL, so it runs on any host with the SME
+# profile assumed.
 uml_add_unit_test(NAME arm64-instruction-corpus-sm0-vl-profile
         COMMAND uml_arm64_instruction_corpus_tests
             ${UML_ARM64_INSTRUCTION_CORPUS}

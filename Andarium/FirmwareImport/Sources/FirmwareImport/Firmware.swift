@@ -31,7 +31,7 @@ struct Firmware {
 
     /// The order of the disk behind the system's own partitions.
     static func isExtra(_ name: String) -> Bool {
-        ["mi_ext", "prism", "optics"].contains(name) || name.hasPrefix("my_") && name.count > 3
+        ["mi_ext", "mi_product", "prism", "optics"].contains(name) || name.hasPrefix("my_") && name.count > 3
     }
 
     static func isWanted(_ name: String) -> Bool {

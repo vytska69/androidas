@@ -474,6 +474,34 @@ gadget nsm_za_memory
 3:
 	b uml_arm64_gadget_memory_fault
 
+/* An SVE word outside streaming mode that portable code executes
+ * (detail/sm0_execute.hpp), on every host. The helper works on CpuState alone,
+ * so NZCV, which the engine keeps in w27, goes there and comes back; the
+ * builder has made the FP state accessible in CpuState already. A word the
+ * library refuses is an illegal instruction, as at translation.
+ * Stream: [instruction word][instruction PC]. */
+gadget nsm_sve_semantic
+	add _stream, _stream, #8
+	str w27, [_vcpu, #UML_GADGET_CPU_NZCV]
+	mov x19, x1
+	mov x20, x2
+	mov x0, x1
+	mov x1, x2
+	ldur w2, [_stream, #-8]
+	helper_call uml_arm64_gadget_sm0_execute
+	mov x1, x19
+	mov x2, x20
+	ldr w27, [_vcpu, #UML_GADGET_CPU_NZCV]
+	cbnz w0, 3f
+	add _stream, _stream, #8
+	next_gadget
+3:
+	cmp w0, #UML_GADGET_SM0_FAULT
+	b.eq 4f
+	b CSYM(uml_arm64_gadget_illegal)
+4:
+	b uml_arm64_gadget_memory_fault
+
 /* Streaming twins of the base GPR gadgets that streaming mode cannot run:
  * CSSC CNT's AdvSIMD count, and the memory gadgets. A base load, store, pair,
  * exclusive, atomic, MOPS or cache gadget runs GPR-only code on its hot path

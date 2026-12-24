@@ -4,9 +4,10 @@
 
 Boots no_sve_probe.cpp as the guest's /init and checks that the virtual CPU
 presents no SVE outside streaming mode: no AT_HWCAP or AT_HWCAP2 bit, no
-prctl, sysctl, ptrace regset or signal-frame record, and undefined SVE
-instructions. The check holds on every host, with the guest-SME policy on or
-off, since the virtual CPU implements no SVE either way.
+prctl, sysctl, ptrace regset or signal-frame record. A program that executes
+SVE all the same runs, with its predicates its own across signals, other
+tasks and system calls. The check holds on every host, with the guest-SME
+policy on or off.
 """
 
 from __future__ import annotations

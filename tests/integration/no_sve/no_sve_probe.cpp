@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Freestanding arm64/Linux probe that a guest shows no SVE. The virtual CPU
- * implements none outside streaming mode, whatever the host reports, and
- * advertises none. It runs as the guest's /init and checks that the guest
- * kernel and the engine agree: no SVE bit in AT_HWCAP or AT_HWCAP2, no SVE
- * prctl, sysctl or ptrace regset, no sve_context in a signal frame without
- * SME and only the header of one outside streaming mode with it, as Linux
- * gives a CPU with SME and without SVE, and SVE instructions are undefined.
+ * advertises none outside streaming mode, whatever the host reports. It runs
+ * as the guest's /init and checks that the guest kernel and the engine agree:
+ * no SVE bit in AT_HWCAP or AT_HWCAP2, no SVE prctl, sysctl or ptrace regset,
+ * no sve_context in a signal frame without SME and only the header of one
+ * outside streaming mode with it, as Linux gives a CPU with SME and without
+ * SVE. A program that executes SVE without
+ * asking runs all the same, and its predicates, which the kernel does not
+ * know, stay its own across a signal handler, a preempting task and a system
+ * call.
  *
  * The probe powers the guest off at the end. It prints PASS or FAIL lines,
  * then "no-sve-probe: <n> failure(s) in <m> check(s)".
@@ -44,6 +47,8 @@ constexpr int sigsegv = 11;
 constexpr int sigchld = 17;
 constexpr int sigstop = 19;
 constexpr int ill_illopc = 1;
+
+constexpr u64 clone_vm = 0x100;
 
 constexpr u64 sa_siginfo = 4;
 constexpr u64 sa_onstack = 0x08000000;
@@ -231,9 +236,17 @@ u64 auxv_minsigstksz;
 extern "C" {
 /* A load from address 0, which the SIGSEGV handler steps over. */
 void fault();
-/* SVE instructions, each of which must be undefined. */
-void sve_ptrue();
-void sve_add();
+/* Doubles the sixteen bytes at `from` into `to` under a predicate. */
+void sve_double(const u8 *from, u8 *to);
+/* Sets P0, faults on address 0, and stores P0 to `after_fault`; sets P0 again,
+ * makes a system call, and stores it to `after_call`. */
+void sve_keep_predicate(u16 *after_fault, u16 *after_call);
+/* Stores P0 to `first`, then sets P0 to a pattern of its own. */
+void sve_other_predicate(u16 *first);
+/* Sets P0, runs `rounds` loop turns, and returns whether P0 was kept. */
+long sve_hold_predicate(long rounds);
+/* An unallocated word of the SVE encoding space. */
+void sve_unallocated();
 }
 
 __asm__(R"(
@@ -246,14 +259,49 @@ fault:
 	ldr	x9, [x9]
 	ret
 
-	.globl sve_ptrue
-sve_ptrue:
+	.globl sve_double
+sve_double:
 	ptrue	p0.b
+	ld1b	{z0.b}, p0/z, [x0]
+	add	z0.b, z0.b, z0.b
+	st1b	{z0.b}, p0, [x1]
 	ret
 
-	.globl sve_add
-sve_add:
-	add	z0.b, z0.b, z1.b
+	.globl sve_keep_predicate
+sve_keep_predicate:
+	mov	x10, x1
+	ptrue	p0.b, vl8
+	mov	x9, #0
+	ldr	x9, [x9]
+	str	p0, [x0]
+	ptrue	p0.b
+	mov	x8, #172
+	svc	#0
+	str	p0, [x10]
+	ret
+
+	.globl sve_other_predicate
+sve_other_predicate:
+	str	p0, [x0]
+	ptrue	p0.h
+	ret
+
+	.globl sve_hold_predicate
+sve_hold_predicate:
+	sub	sp, sp, #16
+	ptrue	p0.b, vl8
+1:	subs	x0, x0, #1
+	b.ne	1b
+	str	p0, [sp]
+	ldrh	w0, [sp]
+	cmp	w0, #0xff
+	cset	x0, eq
+	add	sp, sp, #16
+	ret
+
+	.globl sve_unallocated
+sve_unallocated:
+	.inst	0x0583ffe0
 	ret
 )");
 
@@ -278,12 +326,15 @@ struct Capture {
 
 Capture capture;
 volatile int ill_code;
+/* P0 as the SIGSEGV handler found it. */
+u16 handler_predicate;
 
 void segv_handler(int, void *, void *context)
 {
 	u8 *frame = static_cast<u8 *>(context) - uc_offset;
 	u8 *head = frame + reserved_offset;
 	u64 offset = 0;
+	sve_other_predicate(&handler_predicate);
 	capture = {};
 	capture.valid = true;
 	while (offset + 8 <= reserved_size) {
@@ -415,6 +466,48 @@ clone_run:
 
 /* ------------------------------------------------------------------ */
 
+/* SVE a program executes without asking. */
+int hold_predicate(void *)
+{
+	return sve_hold_predicate(30'000'000) != 0 ? 0 : 1;
+}
+
+void test_unasked_sve()
+{
+	u8 from[16];
+	u8 to[16] = {};
+	for (unsigned index = 0; index < sizeof(from); index++)
+		from[index] = static_cast<u8>(3 * index + 1);
+	sve_double(from, to);
+	bool doubled = true;
+	for (unsigned index = 0; index < sizeof(from); index++)
+		doubled = doubled && to[index] == static_cast<u8>(2 * from[index]);
+	check(doubled, "PTRUE, LD1B, ADD and ST1B compute");
+
+	u16 after_fault = 0x5a5a;
+	u16 after_call = 0x5a5a;
+	handler_predicate = 0x5a5a;
+	sve_keep_predicate(&after_fault, &after_call);
+	check_value(handler_predicate, 0, "a signal handler starts with zero predicates");
+	check_value(after_fault, 0xff, "a signal handler's return restores the predicates");
+	check_value(after_call, 0, "a system call leaves the predicates zero");
+
+	/* More tasks than CPUs, so that they preempt each other. */
+	constexpr int tasks = 4;
+	alignas(16) static u8 stacks[tasks][4096];
+	for (auto &stack : stacks)
+		clone_run(clone_vm | sigchld, stack + sizeof(stack), hold_predicate, nullptr);
+	bool kept = true;
+	for (int task = 0; task < tasks; task++) {
+		int status = -1;
+		sys(nr_wait4, -1, ptr(&status), 0, 0);
+		kept = kept && status == 0;
+	}
+	check(kept, "preempted tasks keep their predicates");
+
+	check_undefined(sve_unallocated, "an unallocated SVE word is an undefined instruction");
+}
+
 const char sysctl_path[] = "/proc/sys/abi/sve_default_vector_length";
 
 void test_no_sve()
@@ -446,9 +539,6 @@ void test_no_sve()
 		check_value(auxv_minsigstksz, 0, "the auxiliary vector has no AT_MINSIGSTKSZ");
 		check_value(capture.record_count, 1, "a signal frame holds fpsimd_context alone");
 	}
-
-	check_undefined(sve_ptrue, "PTRUE is an undefined instruction");
-	check_undefined(sve_add, "ADD (vectors, unpredicated) is an undefined instruction");
 
 	long pid = clone_run(sigchld, nullptr, tracee, nullptr);
 	if (!stopped_with(wait_stop(pid), sigstop)) {
@@ -508,6 +598,7 @@ extern "C" [[noreturn]] void probe_main(u64 *initial)
 	mount_proc();
 	install_handlers();
 	test_no_sve();
+	test_unasked_sve();
 	Line().add("no-sve-probe: ").number(failures).add(" failure(s) in ")
 		.number(checks).add(" check(s)").print();
 	finish();

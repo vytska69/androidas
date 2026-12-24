@@ -4,8 +4,8 @@
 
 A Swift package that turns a firmware file into the system folder a virtual
 machine boots: the firmware's `system`, `system_ext`, `product` and the brand's
-own partitions (`mi_ext`, `my_*`, `prism`, `optics`), joined on one read-only
-disk with the vendor side of the application's support pack. A complete release
+own partitions (`mi_ext`, `mi_product`, `my_*`, `prism`, `optics`), joined on
+one read-only disk with the vendor side of the application's support pack. A complete release
 of this project is taken over unchanged. It depends on Foundation, zlib, bzip2
 and the decoders carried in
 [`third_party`](Sources/CFirmware/third_party/README.md), and it builds on iOS,

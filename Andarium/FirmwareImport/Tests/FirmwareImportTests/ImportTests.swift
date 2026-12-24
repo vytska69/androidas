@@ -62,7 +62,7 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(system["size_bytes"] as? Int, Int(info.bytesNeeded))
         let entries = try XCTUnwrap(system["partitions"] as? [[String: Any]])
         // The support pack's fstab names these, so none may be absent.
-        let optional = ["mi_ext", "my_product", "optics", "prism"]
+        let optional = ["mi_ext", "mi_product", "my_product", "optics", "prism"]
         XCTAssertEqual(
             entries.compactMap { $0["name"] as? String },
             ["init_boot", "recovery", "system", "system_ext", "product", "vendor", "odm"]

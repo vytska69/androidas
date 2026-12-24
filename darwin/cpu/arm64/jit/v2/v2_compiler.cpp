@@ -5,6 +5,7 @@
 #include "cpu/arm64/detail/memory_copy_set.hpp"
 #include "cpu/arm64/detail/pauth.hpp"
 #include "cpu/arm64/detail/simd_floating_classes.hpp"
+#include "cpu/arm64/detail/sm0_execute.hpp"
 #include "cpu/arm64/detail/sm0_vector_length.hpp"
 #include "cpu/arm64/jit/jit_sme_support.hpp"
 #include "cpu/arm64/jit/v2/v2_cssc.hpp"
@@ -73,9 +74,11 @@ using ::uml::cpu::HostCapabilities;
 		return Decoded{Kind::illegal, {}};
 	}
 	if (detail::sme_encoding_space(word)) {
-		if (!implements_sme(host))
-			return std::nullopt;
 		if (!streaming) {
+			if (detail::sm0_semantic_word(word))
+				return Decoded{Kind::sm0_semantic, {}, {
+					.load = !detail::sm0_semantic_store(word),
+				}};
 			if (const auto equivalent = detail::sm0_vector_length_equivalent(word)) {
 				auto decoded = decode(*equivalent, sme_mode, host);
 				if (decoded)
@@ -83,21 +86,22 @@ using ::uml::cpu::HostCapabilities;
 				return decoded;
 			}
 			if (const auto spill = detail::sm0_spill_access(word)) {
-				const auto access = spill->predicate ? 0x7900'0000U
-								     : 0x3d80'0000U;
+				/* The semantic words above took the P forms. */
 				return Decoded{Kind::sm0_spill, {}, {
 					.load = !spill->store,
-					.vector = !spill->predicate,
+					.vector = true,
 					.slow = Helper::sm0_spill,
 					.bytes = static_cast<std::uint8_t>(spill->bytes()),
-					.rt = static_cast<std::uint8_t>(
-						spill->predicate ? 31U : spill->transfer),
+					.rt = static_cast<std::uint8_t>(spill->transfer),
 					.rn = static_cast<std::uint8_t>(spill->base),
 					.displacement = spill->offset,
-					.access = access | (spill->store ? 0U : 0x0040'0000U),
+					.access = 0x3d80'0000U |
+						(spill->store ? 0U : 0x0040'0000U),
 				}};
 			}
 		}
+		if (!implements_sme(host))
+			return std::nullopt;
 		namespace forms = jit::sme_forms;
 		const auto *row = detail::decode_sme(
 			word, implemented_sme_features(host), host.sme_svl_bytes);
@@ -487,14 +491,16 @@ void lower_data_processing(UnitBuilder &unit, std::uint32_t word,
 	registers.store(shape.rd, rd, host_rd);
 }
 
-void lower_sme_terminal(UnitBuilder &unit, std::uint32_t word,
-			std::uint32_t index, bool store) noexcept
+/* A word a helper executes at the unit's end: an SME memory or ZA word, or an
+ * SVE word outside streaming mode. */
+void lower_helper_terminal(UnitBuilder &unit, std::uint32_t word,
+			   std::uint32_t index, Helper helper, bool store) noexcept
 {
 	const auto leave = unit.emit_forward(encode::branch, FixupKind::branch26);
 	const SiteRecord site{
 		.instruction = word,
 		.index = static_cast<std::uint8_t>(index),
-		.helper = Helper::sme_memory,
+		.helper = helper,
 		.terminal_only = true,
 	};
 	unit.add_site(static_cast<std::uint16_t>(leave), no_word, site);
@@ -605,7 +611,7 @@ void lower_streaming_memory(UnitBuilder &unit, std::uint32_t word,
 	/* A predicate's active lanes determine the writes a peer reservation
 	 * sees. The helper publishes their ranges individually. */
 	if (store && unit.tracking()) {
-		lower_sme_terminal(unit, word, index, true);
+		lower_helper_terminal(unit, word, index, Helper::sme_memory, true);
 		return;
 	}
 	if (!jit::sme_operand_single_field(base, 5) ||
@@ -835,6 +841,7 @@ void lower_branch(UnitBuilder &unit, std::uint32_t word, const Decoded &decoded,
 	case Kind::pc_relative:
 	case Kind::memory:
 	case Kind::sm0_spill:
+	case Kind::sm0_semantic:
 	case Kind::sme_terminal:
 	case Kind::streaming_data:
 	case Kind::streaming_movprfx:
@@ -1180,7 +1187,13 @@ void lower_unit(UnitBuilder &unit,
 			lower_memory(unit, words[index], decoded.memory, index);
 			break;
 		case Kind::sme_terminal:
-			lower_sme_terminal(unit, word, index, !decoded.memory.load);
+			lower_helper_terminal(unit, word, index, Helper::sme_memory,
+					      !decoded.memory.load);
+			ended = true;
+			break;
+		case Kind::sm0_semantic:
+			lower_helper_terminal(unit, word, index, Helper::sm0_semantic,
+					      !decoded.memory.load);
 			ended = true;
 			break;
 		case Kind::streaming_movprfx:

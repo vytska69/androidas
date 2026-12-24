@@ -141,7 +141,7 @@ void vector_lengths_come_from_the_svl(bool hardware) {
   }
 }
 
-/* A virtual CPU with SME and without SVE counts and scales a vector length
+/* A virtual CPU, with SME here, counts and scales a vector length
  * of 16 bytes outside streaming mode (detail/sm0_vector_length.hpp): every
  * word of the family runs, with and without ZA, as the model of the
  * pseudocode says, and touches no vector or SVE state. */
@@ -181,9 +181,8 @@ void vector_length_family_runs_outside_streaming_mode() {
 }
 
 /* The spill words (LDR and STR of Z and P) run outside streaming mode on a
- * virtual CPU with SME and without SVE: Z is the V register, a predicate
- * store writes zeros and a predicate load only reads, and nothing else
- * changes. Placement 0 is inside a page (the fast path); 1 crosses a page
+ * virtual CPU with SME and without SVE: Z is the V register, P the predicate
+ * register, and nothing else changes. Placement 0 is inside a page (the fast path); 1 crosses a page
  * and 2 goes through a tagged pointer, which take the semantic library. */
 void spill_words_run_outside_streaming_mode() {
   namespace family = uml::emulator::tests::sm0_vector_length;
@@ -232,6 +231,8 @@ void spill_words_run_outside_streaming_mode() {
               machine.cpu.vectors[reg].bytes[byte]);
       for (const auto byte : memory)
         expected.memory.push_back(static_cast<std::uint8_t>(byte));
+      machine.cpu.sve_predicates = expected.p;
+      machine.cpu.note_sve_predicates();
       family::apply_spill(spill, address - machine.data(0), expected);
       std::size_t retired = 0;
       const auto event = machine.run(retired);
@@ -243,6 +244,8 @@ void spill_words_run_outside_streaming_mode() {
       require(retired == 2U);
       require(machine.cpu.svcr == 0U);
       machine.require_preserved();
+      require(machine.cpu.sve_predicates == expected.p);
+      require(machine.cpu.sve_live == 1U);
       arm64::restore_native_fp_environment(machine.cpu);
       machine.cpu.access_fp_state();
       for (unsigned reg = 0; reg < 32U; ++reg)

@@ -4,8 +4,8 @@
 
 usage: sm0-vl-corpus.py DUMP OUTPUT
 
-The virtual CPU has FEAT_SME on an SME host and never FEAT_SVE, and it
-executes, outside streaming mode, CNTB, CNTH, CNTW and CNTD, RDVL, ADDVL, ADDPL, and the scalar INCB,
+The virtual CPU never offers FEAT_SVE, and it executes, outside streaming
+mode, CNTB, CNTH, CNTW and CNTD, RDVL, ADDVL, ADDPL, and the scalar INCB,
 INCH, INCW, INCD, DECB, DECH, DECW and DECD, every predicate pattern and
 multiplier, for one constant vector length of 128 bits (CNTB = 16, CNTD = 2);
 and LDR and STR of a vector register Z (16 bytes) and of a predicate register
@@ -13,9 +13,10 @@ P (2 bytes) with a scalar base and an immediate offset (MUL VL). The
 architecture makes every one of them UNDEFINED at PSTATE.SM = 0 on such a CPU,
 and an M4 traps them, so no hardware result exists: these cases are
 PROJECT-DEFINED, and the expectation is the instructions' pseudocode with the
-constant length, written here independently of the engines. The virtual CPU
-has no predicate state at SM = 0, so STR of P stores zeros and LDR of P
-performs its access and drops the data. See
+constant length, written here independently of the engines. A case
+starts with the predicates zero and a case's state holds none, so STR of P
+stores zeros here and LDR of P shows only its access; arm64-sm0-vector checks
+the predicates' values. See
 darwin/cpu/arm64/detail/sm0_vector_length.hpp and docs/architecture.md.
 
 The cases go into one arm64-sm0-vl record, and the record's SVL makes the
@@ -25,13 +26,12 @@ without SME runs them with the profile assumed; see
 arm64-instruction-corpus-sm0-vl). The streaming-mode meaning of the same
 words, with the streaming vector length, belongs to the native SME records,
 and sme-native-corpus.py leaves out the cases whose results the SME host's
-trap would contradict. The same words are UNDEFINED where SME is not
-implemented, which arm64-absent-sve under without_sme pins, and every other
-SVE word at SM = 0 stays UNDEFINED under the arm64-absent-sve records. The record also holds
-CONTROL cases: words the compilers emit beside the spill words (the data
+trap would contradict. The architecture's side, every SVE word UNDEFINED at
+SM = 0, is the arm64-absent-sve records'. The record also holds CONTROL cases
+of the same kind: words the compilers emit beside the spill words (the data
 processing, contiguous loads and stores, and predicate construction of an
-SVE function) that stay UNDEFINED at SM = 0, so a binary that computes with
-SVE outside streaming mode still takes SIGILL.
+SVE function). The runner leaves out such a case when the virtual CPU executes
+its word (darwin/cpu/arm64/detail/sm0_execute.hpp).
 
 The spill cases take their words from the compilers (the callee-saved Z8-Z23
 and P4-P15 saves and restores of clang 22, Apple clang 21 and GCC 14 objects,

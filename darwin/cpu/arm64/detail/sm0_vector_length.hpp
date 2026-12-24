@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
-#include "cpu/arm64/sme_profile.hpp"
 #include "cpu/arm64/sve_profile.hpp"
-#include "cpu/host_capabilities.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -11,18 +9,19 @@
 namespace uml::cpu::arm64::detail {
 
 /*
- * The SM = 0 vector-length family: a deliberate departure from the
- * architecture, for the virtual CPU, which has FEAT_SME and no FEAT_SVE.
+ * The SM = 0 vector-length family: with the words of sm0_vector.hpp, a
+ * deliberate departure from the architecture, for the virtual CPU, which
+ * advertises no FEAT_SVE.
  *
- * Such a CPU executes no SVE word at PSTATE.SM = 0; the architecture makes
- * every one UNDEFINED, and an M4 traps them. Compilers target armv9-a, which
- * implies SVE2, so a locally-streaming function (an SME routine whose body
- * the compiler wraps in SMSTART and SMSTOP) saves the non-streaming
- * vector length with CNTD before it enters streaming mode, and would
- * SIGILL on every host that advertises SME. This virtual CPU therefore
- * executes the instructions that only count or scale a vector length at
- * SM = 0, for a constant non-streaming vector length of 16 bytes
- * (sm0_vector_bytes):
+ * On such a CPU the architecture makes every SVE word UNDEFINED at
+ * PSTATE.SM = 0. Compilers target armv9-a, which implies SVE2, so two kinds of
+ * program hold such words and execute them without asking: a locally-streaming
+ * function (an SME routine whose body the compiler wraps in SMSTART and
+ * SMSTOP), which saves the non-streaming vector length with CNTD before it
+ * enters streaming mode, and any program built for armv9-a, whose loops the
+ * compiler vectorized. This virtual CPU therefore executes, on every host, the
+ * instructions that only count or scale a vector length at SM = 0, for a
+ * constant non-streaming vector length of 16 bytes (sm0_vector_bytes):
  *
  * - CNTB, CNTH, CNTW and CNTD;
  * - RDVL, ADDVL and ADDPL;
@@ -38,35 +37,22 @@ namespace uml::cpu::arm64::detail {
  *   VL), which move 16 bytes, the whole of Z_n outside streaming mode (V_n);
  *   and
  * - LDR and STR of a predicate register P (scalar base, signed immediate,
- *   MUL VL), which move 2 bytes.
+ *   MUL VL), which move 2 bytes of CpuState::sve_predicates.
  *
- * Z_n is V_n, so a Z access is a 16-byte access of the V register. The CPU
- * has no predicate state at SM = 0: STR P stores two zero bytes, and LDR P
- * performs its 2-byte access, faulting as a load does, and discards the
- * data.
- *
- * Every other SVE word at SM = 0 stays UNDEFINED, so a binary that computes
- * with SVE outside streaming mode still takes SIGILL. In streaming mode the
- * same words keep their architectural meaning with the streaming vector
- * length.
+ * The words that compute with SVE outside streaming mode are sm0_vector.hpp's;
+ * any SVE word in neither set stays UNDEFINED. In streaming mode the same
+ * words keep their architectural meaning with the streaming vector length.
  *
  * Both engines decode a vector-length word to an ordinary base A64 word of
  * the same effect, which sm0_vector_length_equivalent() computes, and
- * translate that word instead; they translate a spill word as the SIMD&FP or
- * scalar halfword access sm0_spill_access() describes. The family therefore
- * has one definition, shared by construction.
+ * translate that word instead; they translate a Z spill word as the SIMD&FP
+ * access sm0_spill_access() describes, and hand a P spill word to the
+ * semantic code (sm0_execute.hpp). The family therefore has one definition,
+ * shared by construction.
  */
 
 /* The constant non-streaming vector length, in bytes. */
 inline constexpr std::uint32_t sm0_vector_bytes = 16U;
-
-/* Whether the virtual CPU on `host` executes the family at PSTATE.SM = 0:
- * it implements FEAT_SME. */
-[[nodiscard]] inline bool implements_sm0_vector_length(
-	const HostCapabilities &host) noexcept
-{
-	return implements_sme(host);
-}
 
 /* The base A64 words the family translates to. */
 inline constexpr std::uint32_t sm0_vector_length_nop = 0xd503'201fU;

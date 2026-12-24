@@ -238,10 +238,17 @@ always advertises `EVTSTRM`).
 The SME profile (`cpu/arm64/sme_profile.hpp`) runs at the host's streaming
 vector length (`DARWIN_UML_GUEST_SME=0` disables) and advertises SME1 only;
 only M4 64-byte SVL is hardware-validated and iOS SME is unvalidated on
-hardware. Non-streaming SVE is absent and unadvertised (`platform::without_sve`)
-except the deliberate SM=0 128-bit vector-length family
-(`cpu/arm64/detail/sm0_vector_length.hpp`) needed by armv9-a locally-streaming
-code.
+hardware.
+
+Non-streaming SVE is never advertised (`platform::without_sve`), but programs
+built for Armv9-A execute it without asking, so both engines run it on every
+host for a 128-bit vector length: the vector-length family is translated
+(`cpu/arm64/detail/sm0_vector_length.hpp`), and the words of
+`cpu/arm64/detail/sm0_vector.hpp` and the predicate spills run in portable code
+(`cpu/arm64/detail/sm0_execute.hpp`). Other SVE words are UNDEFINED. `Z0`-`Z31`
+are `V0`-`V31`, which the guest kernel saves; it knows no predicate, so the host
+keeps `P0`-`P15` and `FFR` with the task and across signal handlers
+(`runtime/sve_task_state.hpp`). Tracers and core files do not see them.
 
 ### AArch32 and top-byte ignore
 

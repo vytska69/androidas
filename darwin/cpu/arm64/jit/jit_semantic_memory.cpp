@@ -8,7 +8,7 @@
 
 #include "cpu/arm64/detail/floating_exception.hpp"
 #include "cpu/arm64/detail/memory_copy_set.hpp"
-#include "cpu/arm64/detail/sm0_spill.hpp"
+#include "cpu/arm64/detail/sm0_execute.hpp"
 #include "cpu/arm64/detail/single_copy_alignment.hpp"
 #include "cpu/arm64/fp_environment.hpp"
 #include "cpu/arm64/memory_transfer.hpp"
@@ -798,14 +798,14 @@ uml_arm64_jit_execute_simd_structure(CpuState *cpu, Tlb *tlb,
 }
 
 /*
- * Guest memory for the spill access of the SM = 0 vector-length family
- * (detail/sm0_spill.hpp) through the executor's TLB. The access forms its
- * address untagged, so the plain translation applies. A store invalidates
- * the software reservations of the host bytes it wrote as it writes them.
+ * Guest memory for an SVE word outside streaming mode (detail/sm0_execute.hpp)
+ * through the executor's TLB. The access forms its address untagged, so the
+ * plain translation applies. A store invalidates the software reservations of
+ * the host bytes it wrote as it writes them.
  */
-class JitSpillMemory final : public arm64::detail::Sm0Memory {
+class JitSm0Memory final : public arm64::detail::Sm0Memory {
 public:
-  JitSpillMemory(CpuState &cpu, Tlb &tlb) noexcept : cpu_{cpu}, tlb_{tlb} {}
+  JitSm0Memory(CpuState &cpu, Tlb &tlb) noexcept : cpu_{cpu}, tlb_{tlb} {}
 
   std::byte *translate(std::uint64_t address,
                        ::uml::memory::MemoryAccess access) noexcept override {
@@ -822,18 +822,18 @@ private:
   Tlb &tlb_;
 };
 
-/* The slow path of the SM = 0 vector-length family's spill words
- * (detail/sm0_vector_length.hpp): a terminal helper, so the block's spill
- * has filled CpuState. */
+/* An SVE word outside streaming mode, and the slow path of a Z spill word: a
+ * terminal helper, so the unit's exit has filled CpuState, NZCV included, and
+ * the next dispatch loads what the word wrote. */
 extern "C" std::uint64_t
-uml_arm64_jit_execute_sm0_spill(CpuState *cpu, Tlb *tlb,
-                                std::uint32_t instruction) noexcept {
+uml_arm64_jit_execute_sm0(CpuState *cpu, Tlb *tlb,
+                          std::uint32_t instruction) noexcept {
   if (cpu == nullptr || tlb == nullptr)
     return pack_jit_result(Event::fatal, 0);
   materialize_semantic_cpu_state(*cpu);
-  JitSpillMemory memory{*cpu, *tlb};
+  JitSm0Memory memory{*cpu, *tlb};
   const auto result =
-      arm64::detail::execute_sm0_spill(*cpu, instruction, memory);
+      arm64::detail::execute_sm0_word(*cpu, instruction, memory);
   switch (result.event) {
   case arm64::detail::Sm0Event::retired:
     cpu->pc += sizeof(std::uint32_t);

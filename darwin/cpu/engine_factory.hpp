@@ -18,7 +18,7 @@ namespace uml::cpu {
 /* The host an engine of `kind` presents the virtual CPU for: `host` less
  * the parts of the SME profile the engine does not implement
  * (arm64::sme_host_for_support) and less every non-streaming SVE token
- * (platform::without_sve), since no engine implements SVE. The runtime
+ * (platform::without_sve), which no engine offers. The runtime
  * configures the engine and derives the guest's HWCAPs from it. */
 [[nodiscard]] HostCapabilities engine_host_capabilities(
 	EngineKind kind, HostCapabilities host) noexcept;

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* The SM = 0 vector-length family, the deliberate departure from the
- * architecture that lets a virtual CPU with FEAT_SME and without FEAT_SVE
- * count and scale a vector length of 16 bytes outside streaming mode and
- * spill and fill Z and P registers
+ * architecture that lets a virtual CPU without FEAT_SVE count and scale a
+ * vector length of 16 bytes outside streaming mode and spill and fill Z and P
+ * registers
  * (cpu/arm64/detail/sm0_vector_length.hpp). This checks the shared
  * definition both engines translate from:
  *
@@ -12,33 +12,29 @@
  * - each vector-length word's base A64 word is an ADD, SUB, MOVZ, MOVN or
  *   NOP of the same effect on the general registers, as the model the tests
  *   state from the pseudocode computes it;
- * - each spill word's fields, and the JIT slow path's execution of it for a
- *   CPU without predicate state; and
- * - the family applies exactly where the virtual CPU has FEAT_SME.
+ * - each spill word's fields, and the semantic code's execution of it; and
+ * - which words an engine hands to that code, and the live mark the predicate
+ *   state keeps.
  *
  * The engines' own tests (arm64-gadget-sme, arm64-jit-sme-control and
  * arm64-jit-sme-mode) and the corpus (arm64-sm0-vl) run the words. */
 #include "arm64_sm0_vector_length_support.hpp"
 
 #include "cpu/arm64/cpu_state.hpp"
+#include "cpu/arm64/detail/sm0_execute.hpp"
 #include "cpu/arm64/detail/sm0_vector_length.hpp"
 #include "cpu/arm64/detail/sme_decode.hpp"
 #include "cpu/arm64/detail/sm0_spill.hpp"
-#include "cpu/arm64/sme_profile.hpp"
-#include "cpu/host_capabilities.hpp"
 #include "require.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <initializer_list>
 #include <vector>
 
 namespace {
 
-using ::uml::platform::ArmFeature;
-using ::uml::platform::HostCapabilities;
 using ::uml::testing::require;
 namespace arm64 = ::uml::cpu::arm64;
 namespace detail = ::uml::cpu::arm64::detail;
@@ -283,9 +279,8 @@ public:
 	unsigned stores{};
 };
 
-/* The JIT slow path for the spill words, with no predicate state: Z is V, a
- * predicate store writes zeros, a predicate load reads and drops, and the
- * predicate registers and the live mark stay as they were. */
+/* The semantic code for the spill words: Z is V and P is the predicate
+ * register, and nothing else changes. */
 void slow_path_executes_the_spill_words()
 {
 	constexpr std::uint64_t base = 0x40'0000;
@@ -318,6 +313,7 @@ void slow_path_executes_the_spill_words()
 		for (std::size_t index = 0; index < window; ++index)
 			expected.memory[index] =
 				static_cast<std::uint8_t>(memory.bytes_[index]);
+		cpu.sve_predicates = expected.p;
 		const auto result =
 			detail::execute_sm0_spill(cpu, spill.word(), memory);
 		require(result.event == detail::Sm0Event::retired);
@@ -330,6 +326,7 @@ void slow_path_executes_the_spill_words()
 		for (std::size_t index = 0; index < window; ++index)
 			require(static_cast<std::uint8_t>(memory.bytes_[index]) ==
 				expected.memory[index]);
+		require(cpu.sve_predicates == expected.p);
 		require(memory.stores == (spill.store ? 1U : 0U));
 	}
 }
@@ -380,44 +377,44 @@ void slow_path_faults_on_the_spill_words()
 			detail::Sm0Event::fatal);
 }
 
-[[nodiscard]] HostCapabilities host_with(
-	std::initializer_list<ArmFeature> features, unsigned svl)
+/* Which spill words an engine hands to the semantic code, and which of them
+ * store; the family's other words are the engines' to translate. */
+void predicate_spills_are_semantic_words()
 {
-	HostCapabilities host;
-	for (const auto feature : features)
-		host.supported.set(static_cast<std::size_t>(feature));
-	host.sme_svl_bytes = static_cast<std::uint16_t>(svl);
-	return host;
+	for (const auto &spill : model::spills()) {
+		require(detail::sm0_semantic_word(spill.word()) == spill.predicate);
+		if (spill.predicate)
+			require(detail::sm0_semantic_store(spill.word()) == spill.store);
+	}
+	for (const auto word : model::words())
+		require(!detail::sm0_semantic_word(word));
+	/* No word outside the SVE space is one, nor an SME word. */
+	for (const std::uint32_t word :
+	     {0xd503'201fU, 0x9100'0000U, 0x4e20'8400U, 0xd503'477fU,
+	      0xe100'0000U, 0xc008'00ffU, 0x0000'0000U})
+		require(!detail::sm0_semantic_word(word));
 }
 
-/* Only a virtual CPU with FEAT_SME applies the family: without SME the
- * words are as undefined as any SVE word. */
-void family_applies_with_sme()
+/* The live mark follows the predicate state. */
+void live_mark_follows_the_predicates()
 {
-	const auto sme = {ArmFeature::sme, ArmFeature::sme_f64f64,
-		ArmFeature::sme_i16i64};
-	auto sme_only = host_with(sme, 64);
-	require(detail::implements_sm0_vector_length(sme_only));
-	for (const unsigned svl : {16U, 32U, 128U, 256U})
-		require(detail::implements_sm0_vector_length(host_with(sme, svl)));
-	auto sme2 = sme_only;
-	sme2.supported.set(static_cast<std::size_t>(ArmFeature::sme2));
-	require(detail::implements_sm0_vector_length(sme2));
-
-	/* An SVE token changes nothing: no virtual CPU has SVE. */
-	auto with_sve = sme_only;
-	for (const auto token : {ArmFeature::sve, ArmFeature::sve2})
-		with_sve.supported.set(static_cast<std::size_t>(token));
-	require(detail::implements_sm0_vector_length(with_sve));
-
-	/* No SME: a missing token, or a streaming vector length it lacks. */
-	require(!detail::implements_sm0_vector_length(HostCapabilities{}));
-	require(!detail::implements_sm0_vector_length(host_with(sme, 0)));
-	require(!detail::implements_sm0_vector_length(host_with(sme, 48)));
-	require(!detail::implements_sm0_vector_length(host_with(
-		{ArmFeature::sme}, 64)));
-	require(!detail::implements_sm0_vector_length(
-		host_with({ArmFeature::sve, ArmFeature::sve2}, 0)));
+	Flat memory{0x40'0000, 64};
+	arm64::CpuState cpu;
+	cpu.registers[0] = 0x40'0000;
+	const auto load = model::Spill{false, true, 5, 0, 0}.word();
+	memory.bytes_[1] = std::byte{0x80};
+	require(detail::execute_sm0_word(cpu, load, memory).event ==
+		detail::Sm0Event::retired);
+	require(cpu.sve_predicates[5] == 0x8000U && cpu.sve_live == 1U);
+	memory.bytes_[1] = std::byte{};
+	require(detail::execute_sm0_word(cpu, load, memory).event ==
+		detail::Sm0Event::retired);
+	require(cpu.sve_predicates[5] == 0U && cpu.sve_live == 0U);
+	cpu.sve_ffr = 1;
+	cpu.note_sve_predicates();
+	require(cpu.sve_live == 1U);
+	cpu.clear_sve_predicates();
+	require(cpu.sve_ffr == 0U && cpu.sve_live == 0U);
 }
 
 } // namespace
@@ -429,6 +426,7 @@ int main()
 	spill_words_decode_to_their_fields();
 	slow_path_executes_the_spill_words();
 	slow_path_faults_on_the_spill_words();
-	family_applies_with_sme();
+	predicate_spills_are_semantic_words();
+	live_mark_follows_the_predicates();
 	return 0;
 }

@@ -9,6 +9,7 @@
 #include "sme_layout.h"
 #include "software_helpers.hpp"
 
+#include "cpu/arm64/detail/sm0_execute.hpp"
 #include "cpu/arm64/detail/sm0_vector_length.hpp"
 #include "cpu/arm64/detail/sme_decode.hpp"
 #include "cpu/arm64/sme_profile.hpp"
@@ -34,6 +35,7 @@ void uml_arm64_gadget_sm_zt0_store();
 void uml_arm64_gadget_sm_zt0_zero();
 void uml_arm64_gadget_sm_za_zero_table();
 void uml_arm64_gadget_nsm_za_memory();
+void uml_arm64_gadget_nsm_sve_semantic();
 
 /* engine/sme.inc: the entries a streaming program may select. */
 struct UmlArm64GadgetStreamingRow {
@@ -90,15 +92,12 @@ DecodeResult emit_svcr_write(DecodeContext &context, std::uint8_t mask,
 	return DecodeResult::terminal;
 }
 
-/* A spill word of the SM = 0 vector-length family
+/* A Z spill word of the SM = 0 vector-length family
  * (detail/sm0_vector_length.hpp), as the memory access it is. A vector
  * register Z is the V register, so LDR and STR of Z are the 16-byte SIMD&FP
  * load and store with the byte offset in the operand's signed 16-bit
  * displacement, which holds the nine-bit immediate times the register's
- * size, and the block position in its top byte as for every memory form.
- * The virtual CPU has no predicate state at SM = 0, so STR of P is a halfword
- * store of the zero register and LDR of P a halfword load into it, which
- * performs the access and discards the data. */
+ * size, and the block position in its top byte as for every memory form. */
 DecodeResult emit_sm0_spill(DecodeContext &context,
 	const detail::Sm0Spill &spill)
 {
@@ -107,21 +106,23 @@ DecodeResult emit_sm0_spill(DecodeContext &context,
 	const auto displacement = (static_cast<std::uint64_t>(
 		static_cast<std::int64_t>(spill.offset)) & 0xffffU) << 32;
 	const auto base = selection::base_register_offset(spill.base) << 16;
-	if (spill.predicate) {
-		const auto *gadgets = selection::scalar_other_gadgets(1U,
-			spill.store ? 0U : 1U);
-		emit(words, gadgets->immediate[0][sp_base ? 1 : 0][1]);
-		emit(words, selection::transfer_register_offset(31U) | base |
-			displacement | fault_position(context));
-	} else {
-		const auto *gadgets = selection::vector_other_gadgets(0U,
-			spill.store ? 2U : 3U);
-		emit(words, gadgets->immediate[0][sp_base ? 1 : 0]);
-		emit(words, vector_operand_offset(spill.transfer) | base |
-			displacement | fault_position(context));
-		/* The program reads or writes a vector register. */
-		context.program_accesses_fp_state = true;
-	}
+	const auto *gadgets = selection::vector_other_gadgets(0U,
+		spill.store ? 2U : 3U);
+	emit(words, gadgets->immediate[0][sp_base ? 1 : 0]);
+	emit(words, vector_operand_offset(spill.transfer) | base |
+		displacement | fault_position(context));
+	/* The program reads or writes a vector register. */
+	context.program_accesses_fp_state = true;
+	return DecodeResult::decoded;
+}
+
+/* An SVE word outside streaming mode that portable code executes. */
+DecodeResult emit_sm0_semantic(DecodeContext &context)
+{
+	emit(context.words, selection::Gadget{uml_arm64_gadget_nsm_sve_semantic});
+	emit(context.words, std::uintptr_t{context.instruction});
+	emit(context.words, context.address);
+	context.program_accesses_fp_state = true;
 	return DecodeResult::decoded;
 }
 
@@ -214,12 +215,14 @@ DecodeResult decode_sme_space(DecodeContext &context)
 {
 	const auto instruction = context.instruction;
 	const auto &host = context.options.host_capabilities;
-	/* The SM = 0 vector-length family (detail/sm0_vector_length.hpp), which
-	 * an SME virtual CPU executes: a vector-length word as the base word of
+	/* The SVE words the virtual CPU executes outside streaming mode: a
+	 * vector-length word (detail/sm0_vector_length.hpp) as the base word of
 	 * the same effect, an ADD, SUB, MOVZ or MOVN, which touch no vector
-	 * state, and a spill word as the memory access it is. */
-	if ((context.options.svcr & svcr_sm) == 0U &&
-	    detail::implements_sm0_vector_length(host)) [[unlikely]] {
+	 * state, a Z spill word as the memory access it is, and the rest
+	 * (detail/sm0_execute.hpp) through one gadget. */
+	if ((context.options.svcr & svcr_sm) == 0U) {
+		if (detail::sm0_semantic_word(instruction))
+			return emit_sm0_semantic(context);
 		if (const auto equivalent =
 			    detail::sm0_vector_length_equivalent(instruction)) {
 			if (*equivalent == detail::sm0_vector_length_nop) {

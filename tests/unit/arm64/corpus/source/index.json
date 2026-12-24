@@ -200,7 +200,7 @@
       },
       "input_sha256": "7b74bdb27b8faf17488472186b017c45da9b09f1aa67bf260f3a358c89dc1b60",
       "script": "tools/arm64-tests/absent-feature-corpus.py",
-      "sha256": "25547746f8265cb63f4a979bfee547d7281c50ca9e2f2c774a9517627907fcec",
+      "sha256": "50e13a1badbca21144fbc028e768911cdf415a1fcd7bdd43f838c587e44d9672",
       "sme_table": {
         "file": "darwin/cpu/arm64/detail/sme_encodings.hpp",
         "sha256": "7f19856956b71484c327580b99547b0d5bba30c87f4b8d5097dd009e818509c8"
@@ -371,7 +371,7 @@
       "cases": 2338,
       "control_cases": 20,
       "script": "tools/arm64-tests/sm0-vl-corpus.py",
-      "sha256": "3c2f230ba16bb4e28c7505a54c45f4f864cc30c0650f0ab8bbe5eaca199e20e6",
+      "sha256": "27dbb9f0c31be325fb3821d23869a509983e9e414f092162c41807b3a0c154e7",
       "spill_cases": 442,
       "svl": 64,
       "table": {

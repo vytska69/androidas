@@ -12,10 +12,10 @@
  * a vector register Z (16 bytes, the whole of V_n) or of a predicate register
  * P (2 bytes), with a scalar base and an immediate offset. A translated
  * block reaches it through the JIT's slow path, when the access crosses a
- * guest page or misses the TLB; the gadget engine translates the same words
- * as the SIMD&FP or halfword access they are. The virtual CPU has no
- * predicate state at SM = 0, so STR of P stores two zero bytes and LDR of P
- * performs its access, faulting as a load does, and drops the data.
+ * guest page or misses the TLB, and both engines reach it for every P form
+ * (sm0_execute.hpp); the gadget engine translates the Z forms as the SIMD&FP
+ * access they are. The predicate registers are CpuState::sve_predicates,
+ * whose sve_live the caller brings up to date.
  *
  * It works on CpuState alone and reaches guest memory only through the
  * caller's Sm0Memory, so neither engine's header is included.
@@ -68,7 +68,8 @@ struct Sm0Result final {
  * aligned, which is checked before the access. The address is untagged as a
  * data address (CpuState::untag_data_address) and the access is all or
  * nothing: a fault leaves every register as it was and memory unwritten. The
- * exclusive monitor is untouched. PC is not changed. Any other word is a fatal error that changes nothing.
+ * exclusive monitor is untouched. PC is not changed. Any other word is a fatal
+ * error that changes nothing.
  */
 [[nodiscard]] Sm0Result execute_sm0_spill(CpuState &cpu, std::uint32_t word,
 	Sm0Memory &memory) noexcept;

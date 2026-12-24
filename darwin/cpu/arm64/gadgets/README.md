@@ -70,6 +70,8 @@ hold for the [JIT](../jit/README.md#streaming-mode) too (`engine/sme.inc`):
   forms (SVE prefetches are NOPs); AdvSIMD, SME2 and out-of-profile forms take
   the illegal-instruction exit. Memory forms that cannot run natively go to a
   helper (`sme_helpers.cpp`, JIT `jit/jit_semantic_sme.cpp`).
+- Outside streaming mode the SVE words of `../detail/sm0_execute.hpp` leave the
+  stream for one portable-C++ helper each, on hosts with and without SME.
 
 ## AArch32
 

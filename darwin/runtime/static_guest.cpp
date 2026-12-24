@@ -19,6 +19,7 @@
 #include "runtime/context.hpp"
 #include "runtime/execution_state.hpp"
 #include "runtime/guest_entry.hpp"
+#include "runtime/sve_task_state.hpp"
 #include "uml_darwin_guest.h"
 #include "uml_darwin_cpu.h"
 #include "uml_darwin_static_mmu.h"
@@ -28,6 +29,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
+#include <span>
 
 namespace uml::emulator {
 
@@ -549,6 +552,101 @@ uml::cpu::CpuEngine *common_engine(
 	return slot.get();
 }
 
+/* The current task's memory while no engine runs, for the host's record in a
+ * signal frame: inside an execution context, which keeps what it translates
+ * mapped. */
+class SignalFrameMemory final {
+public:
+	SignalFrameMemory(StaticGuestMemory &memory, unsigned long generation,
+		std::uint64_t pc) noexcept
+		: memory_{memory},
+		  context_{darwin_uml_static_vm_execution_context_create(generation)}
+	{
+		entered_ = context_ != nullptr &&
+			darwin_uml_static_vm_execution_context_begin(context_,
+				static_cast<unsigned long>(pc)) == 0;
+		if (entered_)
+			memory_.set_generation(generation);
+	}
+
+	~SignalFrameMemory()
+	{
+		if (entered_)
+			(void)darwin_uml_static_vm_execution_context_end(context_);
+		if (context_ != nullptr)
+			darwin_uml_static_vm_execution_context_destroy(context_);
+	}
+
+	SignalFrameMemory(const SignalFrameMemory &) = delete;
+	SignalFrameMemory &operator=(const SignalFrameMemory &) = delete;
+
+	[[nodiscard]] bool read(std::uint64_t address,
+		std::span<std::byte> destination)
+	{
+		return entered_ && memory_.read(address, destination);
+	}
+
+	[[nodiscard]] bool write(std::uint64_t address,
+		std::span<const std::byte> source)
+	{
+		return entered_ && memory_.write(address, source);
+	}
+
+private:
+	StaticGuestMemory &memory_;
+	void *context_;
+	bool entered_{};
+};
+
+/* Set once any signal frame holds predicate state, so that until then
+ * rt_sigreturn costs one test. */
+std::atomic_bool signal_frames_hold_sve_state{};
+
+/* The predicate state of an entry (runtime/sve_task_state.hpp): out of line,
+ * since only a task that uses SVE without asking has any. */
+[[gnu::cold, gnu::noinline]] void enter_sve_state(arm64::CpuState &cpu,
+	darwin_uml_guest_registers &registers, StaticGuestMemory &memory,
+	unsigned long generation)
+{
+	namespace sve = ::uml::runtime::sve;
+	std::optional<SignalFrameMemory> frame;
+	sve::enter(cpu, registers.compat_tls, [&]() -> SignalFrameMemory & {
+		signal_frames_hold_sve_state.store(true, std::memory_order_relaxed);
+		return frame.emplace(memory, generation, cpu.pc);
+	});
+}
+
+/* ... and of an exit that is not a system call. */
+[[gnu::cold, gnu::noinline]] void leave_sve_state(const arm64::CpuState &cpu,
+	darwin_uml_guest_registers &registers) noexcept
+{
+	::uml::runtime::sve::leave(cpu, registers.compat_tls);
+}
+
+/* ... and of a system call, which leaves the predicates zero, but for
+ * rt_sigreturn. */
+[[gnu::cold, gnu::noinline]] void leave_sve_state_for_call(
+	darwin_uml_guest_registers &registers, StaticGuestMemory &memory,
+	unsigned long generation)
+{
+	std::memset(registers.compat_tls, 0, sizeof(registers.compat_tls));
+	if (registers.x[8] != DARWIN_UML_NR_RT_SIGRETURN ||
+	    !signal_frames_hold_sve_state.load(std::memory_order_relaxed))
+		return;
+	SignalFrameMemory frame{memory, generation, registers.pc};
+	::uml::runtime::sve::return_from_signal(
+		registers.compat_tls, registers.sp, frame);
+}
+
+/* Whether a system call has predicate state to drop or to restore. */
+[[nodiscard]] inline bool call_has_sve_state(
+	const darwin_uml_guest_registers &registers) noexcept
+{
+	return ::uml::runtime::sve::mark(registers.compat_tls) != 0U ||
+		(registers.x[8] == DARWIN_UML_NR_RT_SIGRETURN &&
+			signal_frames_hold_sve_state.load(std::memory_order_relaxed));
+}
+
 bool signal_return_boundary(arm64::CpuState &cpu, void *) noexcept
 {
 	return prepare_signal_return(cpu);
@@ -661,6 +759,9 @@ int run_common_guest(
 			*static_cast<darwin_uml_guest_registers *>(register_pointer);
 		mutable_registers.x[8] = DARWIN_UML_NR_RT_SIGRETURN;
 		mutable_registers.pc += sizeof(std::uint32_t);
+		if (call_has_sve_state(mutable_registers)) [[unlikely]]
+			leave_sve_state_for_call(mutable_registers,
+				runtime->memory, generation);
 		return DARWIN_UML_EVENT_SYSCALL;
 	}
 	auto &cpu = runtime->cpu;
@@ -669,6 +770,9 @@ int run_common_guest(
 	if (cpu.sme_registers != nullptr && !load_sme(cpu, mutable_registers, sme))
 		[[unlikely]]
 		return DARWIN_UML_EVENT_FATAL;
+	if ((::uml::runtime::sve::mark(mutable_registers.compat_tls) |
+		    cpu.sve_live) != 0U) [[unlikely]]
+		enter_sve_state(cpu, mutable_registers, memory, generation);
 	if constexpr (Kind != uml::cpu::EngineKind::gadgets)
 		cpu.access_fp_state();
 	auto *engine = common_engine<Kind>(*runtime);
@@ -695,6 +799,13 @@ int run_common_guest(
 	const auto result = engine->run(request);
 	debug_check_host_streaming_state();
 	save_cpu(cpu, mutable_registers, fp, sme, *tls);
+	if (result.reason == uml::cpu::ExitReason::system_call) {
+		if (call_has_sve_state(mutable_registers)) [[unlikely]]
+			leave_sve_state_for_call(mutable_registers, memory, generation);
+	} else if ((::uml::runtime::sve::mark(mutable_registers.compat_tls) |
+			   cpu.sve_live) != 0U) [[unlikely]] {
+		leave_sve_state(cpu, mutable_registers);
+	}
 
 	switch (result.reason) {
 	case uml::cpu::ExitReason::system_call:

@@ -30,6 +30,12 @@
 #define UML_GADGET_SME_ZA_ZERO 4
 #define UML_GADGET_SME_ZT0_ZERO 5
 
+/* What uml_arm64_gadget_sm0_execute() returns: the word completed, faulted
+ * with the fault in the TLB, or is one the library does not execute. */
+#define UML_GADGET_SM0_RETIRED 0
+#define UML_GADGET_SM0_FAULT 1
+#define UML_GADGET_SM0_ILLEGAL 2
+
 /* The stream of a vector memory gadget (engine/streaming_memory.inc): five
  * words after the entry, which the slow path hands unchanged to
  * uml_arm64_gadget_sme_vector_memory().
