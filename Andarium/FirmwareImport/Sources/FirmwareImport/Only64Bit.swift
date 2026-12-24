@@ -64,7 +64,7 @@ enum Only64Bit {
             guard let old = try reader.file(file, limit: 1 << 20) else { return false }
             let (new, found) = enable(in: old)
             guard found.contains(property) else { return false }
-            let edits = try reader.replace(file, old, with: new, room: odm.contentBytes..<odm.size, work: work)
+            let edits = try reader.replace(file, old, with: new, room: odm.room, work: work)
             try disk.edit(odm.name, edits, written: written, file: output)
             return true
         } catch let error where PhoneProperties.isAboutTheImage(error) {

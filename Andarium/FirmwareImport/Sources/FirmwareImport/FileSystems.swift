@@ -16,8 +16,8 @@ protocol FileSystem: AnyObject {
     func isFile(_ node: Node) -> Bool
     func contents(_ node: Node, limit: Int) throws -> [UInt8]
     /// What to write to give a regular file, whose contents are `old`, other
-    /// contents of the same length. Unsupported where that cannot be done
-    /// without touching another file. The bytes from `room.lowerBound` on, up to
+    /// contents; only EROFS takes another length. Unsupported where that cannot
+    /// be done without touching another file. The bytes from `room.lowerBound` on, up to
     /// the source's end, are zero and belong to nothing.
     func replace(_ node: Node, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work) throws -> [Edit]
 }
@@ -96,9 +96,7 @@ private final class Reader<System: FileSystem>: FolderReader {
     func replace(
         _ path: String, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work
     ) throws -> [Edit] {
-        guard old.count == new.count, let node = try node(path) else {
-            throw FirmwareImportError.unsupported("file system")
-        }
+        guard let node = try node(path) else { throw FirmwareImportError.unsupported("file system") }
         return try system.replace(node, old, with: new, room: room, work: work)
     }
 }
@@ -316,7 +314,8 @@ private final class Ext4: FileSystem {
         _ node: Node, _ old: [UInt8], with new: [UInt8], room: Range<Int64>, work: Work
     ) throws -> [Edit] {
         let unsupported = FirmwareImportError.unsupported(Self.what)
-        guard node.mode & 0xf000 == 0x8000, node.isPlain, Int64(old.count) == node.size else { throw unsupported }
+        guard node.mode & 0xf000 == 0x8000, node.isPlain, Int64(old.count) == node.size, new.count == old.count
+        else { throw unsupported }
         var edits: [Edit] = []
         var blocks: Set<Int64> = []
         try map(node, budget: Self.budget) { start, place, count in
@@ -543,6 +542,9 @@ private final class Erofs: FileSystem {
             Edit(offset: node.place, bytes: little(UInt32(format & ~0xe), 2)),
             Edit(offset: node.place + 16, bytes: little(UInt32(start >> Int64(blockBits)), 4)),
         ]
+        if Int64(new.count) != node.size {
+            edits.append(Edit(offset: node.place + 8, bytes: little(UInt32(new.count), 4)))
+        }
         // Bits 32 to 47 of a block's number; in a short inode mostly the links.
         if format & 0x11 != 0 { edits.append(Edit(offset: node.place + 6, bytes: [0, 0])) }
         edits.append(Edit(offset: 1024 + 36, bytes: little(UInt32(end >> Int64(blockBits)), 4)))

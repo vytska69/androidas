@@ -139,7 +139,7 @@ private struct ImportPlan {
         // Which odm image it is and which files change shows only in the written
         // system, and the disk's size is the same whatever it is.
         let odm = [support.images["odm"], support.odmWithReader].compactMap { $0?.source.size }.max() ?? 0
-        var room = ["odm": roundUp(odm, to: SystemDisk.alignment) + Only64Bit.room]
+        var room = ["odm": roundUp(odm, to: SystemDisk.alignment) + PrecompiledPolicy.room + Only64Bit.room]
         for name in taken { room[name] = (partitions[name]?.source.size ?? 0) + PhoneProperties.room }
         disk = try SystemDisk(images, room: room)
     }
@@ -182,6 +182,9 @@ private struct ImportPlan {
         var properties = try PhoneProperties.disable(
             in: &chosen, partitions: taken, written: written, file: file, work: work)
         try chosen.write("odm", to: file, work: work)
+        let hasPolicy =
+            try facts.sdk == support.sdk
+            && PrecompiledPolicy.add(to: &chosen, partitions: taken, written: written, file: file, work: work)
         if info.warnings.contains(.only64Bit),
             try !Only64Bit.enable(in: &chosen, written: written, file: file, work: work)
         {
@@ -197,7 +200,7 @@ private struct ImportPlan {
             folder.appendingPathComponent("guest/partition-layout.json"))
         try save(support.commandLine, folder.appendingPathComponent("boot/kernel-command-line.txt"))
         try save(
-            try manifest(info, facts, properties, disk: digests.disk),
+            try manifest(info, facts, properties, hasPolicy: hasPolicy, disk: digests.disk),
             folder.appendingPathComponent("release-manifest.json"))
         return info
     }
@@ -205,7 +208,8 @@ private struct ImportPlan {
     /// What `SystemInfo` and `ReleaseIdentity` of AndariumCore read, and what
     /// was imported. It claims none of the project's own features.
     private func manifest(
-        _ info: FirmwareInfo, _ facts: SystemFacts, _ properties: [PhoneProperties.Record], disk: String
+        _ info: FirmwareInfo, _ facts: SystemFacts, _ properties: [PhoneProperties.Record], hasPolicy: Bool,
+        disk: String
     ) throws -> Data {
         let sdk = facts.sdk ?? support.sdk
         // Since Android 14 (34) the version is the SDK level less 20.
@@ -219,6 +223,8 @@ private struct ImportPlan {
         var origin: [String: Any] = [
             "schema": 1, "file": info.fileName, "kind": info.kind.rawValue, "name": info.name,
             "partitions": info.partitions,
+            // Without it, every start compiles the SELinux policy first.
+            "policy_precompiled": hasPolicy,
             // A property that could not be changed concerns only who looks for the
             // reason of a start that fails, so the person is not told.
             "warnings": info.warnings.map(\.record)

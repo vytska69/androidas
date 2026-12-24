@@ -63,4 +63,20 @@ uint32_t fw_crc32(uint32_t crc, const void *data, size_t size);
 uint32_t fw_xxh32(const uint8_t *data, size_t size);
 int fw_is_zero(const void *data, size_t size);
 
+/* --- SELinux policy -------------------------------------------------------- */
+
+/* A CIL file; the name appears in the compiler's messages only. */
+typedef struct {
+	const char *name;
+	const uint8_t *data;
+	size_t size;
+} fw_text;
+
+/* The binary policy of the files in this order, byte for byte what Android's
+ * secilc writes with the options its init uses. 0 on success, and then the
+ * caller frees the policy. Unlike the rest of this header it ends the process
+ * when memory is short, as the compiler does. */
+int fw_policy_compile(const fw_text *texts, size_t count, int version, uint8_t **policy,
+		      size_t *size);
+
 #endif

@@ -344,7 +344,8 @@ final class ImportTests: XCTestCase {
         // Without the other image there is no room kept for it.
         XCTAssertEqual(
             odm["image_bytes"] as? Int,
-            try Data(contentsOf: copy.appendingPathComponent("odm.img")).count + Int(Only64Bit.room))
+            try Data(contentsOf: copy.appendingPathComponent("odm.img")).count
+                + Int(PrecompiledPolicy.room + Only64Bit.room))
     }
 
     func testTheAddedImageIsChecked() throws {

@@ -144,6 +144,11 @@ LOCATIONS = (
         {"0BSD", "MIT", "BSD-3-Clause"},
         "the carried XZ Embedded, Brotli and Zstandard decoders keep their licences",
     ),
+    location(
+        r"^Andarium/FirmwareImport/Sources/CFirmware/third_party/libsepol/",
+        {"LGPL-2.1-or-later", "BSD-2-Clause"},
+        "the carried libsepol and its CIL compiler keep their licences",
+    ),
 )
 DEFAULT_LOCATION = location(r"", {GPL}, "everything else is GPL-2.0-or-later")
 

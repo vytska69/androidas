@@ -2630,6 +2630,25 @@
   {
    "frameworks": [],
    "components": [],
+   "licenses": [
+    "lgpl-2.1"
+   ],
+   "texts": [
+    {
+     "title": "CIL compiler",
+     "text": "Copyright 2011 Tresys Technology, LLC. All rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice,\nthis list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\nthis list of conditions and the following disclaimer in the documentation\nand/or other materials provided with the distribution.\n\nTHIS SOFTWARE IS PROVIDED BY TRESYS TECHNOLOGY, LLC ``AS IS'' AND ANY EXPRESS\nOR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF\nMERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO\nEVENT SHALL TRESYS TECHNOLOGY, LLC OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,\nINDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,\nBUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF\nLIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE\nOR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF\nADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\nThe views and conclusions contained in the software and documentation are those\nof the authors and should not be interpreted as representing official policies,\neither expressed or implied, of Tresys Technology, LLC.\n"
+    }
+   ],
+   "id": "libsepol",
+   "group": "libraries",
+   "name": "libsepol",
+   "copyright": "Tresys Technology, LLC, Red Hat, Inc. and the SELinux contributors",
+   "license": "GNU LGPL v2.1 or later; BSD 2-Clause License",
+   "spdx": "LGPL-2.1-or-later AND BSD-2-Clause"
+  },
+  {
+   "frameworks": [],
+   "components": [],
    "licenses": [],
    "texts": [
     {
