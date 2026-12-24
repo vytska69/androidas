@@ -192,7 +192,7 @@ struct BootView: View {
     /// The bar over the guest's display, and what is open under it.
     private func topBar(guest: Guest, steps: [Step], current: Int, frozen: Bool) -> some View {
         GeometryReader { proxy in
-            BootBarLayout(limit: Self.barLimit(in: proxy.size.height)) {
+            BootBarLayout(limit: Self.barLimit(in: proxy.size.height, asking: asksOfJit)) {
                 ScrollView {
                     barHead(steps: steps, current: current, frozen: frozen)
                 }
@@ -218,20 +218,26 @@ struct BootView: View {
 
     /// The most the bar takes of a screen `height` points tall: less than
     /// half, so that the middle of Android's screen, where its animation is,
-    /// stays in sight; more of a low one, where less would show nothing.
-    static func barLimit(in height: CGFloat) -> CGFloat {
-        max(height * 0.45, min(height * 0.75, 260))
+    /// stays in sight; more of a low one, where less would show nothing, and
+    /// while the start waits for an answer: its buttons are to be seen, and
+    /// Android draws nothing before it.
+    static func barLimit(in height: CGFloat, asking: Bool = false) -> CGFloat {
+        asking ? height * 0.75 : max(height * 0.45, min(height * 0.75, 260))
     }
 
-    /// Something shows under the bar: its details, or what waits for the
-    /// person.
-    private var showsPanels: Bool {
-        if model.bootDetailsOpen || startingApp != nil { return true }
+    /// The JIT question is up.
+    private var asksOfJit: Bool {
         #if !NO_JIT
         return model.jitQuestion != nil
         #else
         return false
         #endif
+    }
+
+    /// Something shows under the bar: its details, or what waits for the
+    /// person.
+    private var showsPanels: Bool {
+        model.bootDetailsOpen || startingApp != nil || asksOfJit
     }
 
     /// The request to open an Android app that this start is for.

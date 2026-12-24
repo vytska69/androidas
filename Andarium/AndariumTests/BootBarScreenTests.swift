@@ -165,6 +165,8 @@ struct BootBarScreenTests {
         // On its side: enough to read, and still some of Android's screen.
         #expect(BootView.barLimit(in: 370) == 260)
         #expect(BootView.barLimit(in: 300) == 225)
+        // A question's buttons get more: Android waits for the answer.
+        #expect(BootView.barLimit(in: 760, asking: true) == 570)
         #expect(BootBarHeights.of([110], limit: 342) == [110])
         #expect(BootBarHeights.of([110, 150], limit: 342) == [110, 150])
         #expect(BootBarHeights.of([110, 600], limit: 342) == [110, 232])
