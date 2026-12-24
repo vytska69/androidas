@@ -398,7 +398,7 @@ class PackTests(unittest.TestCase):
             "etc/boot-log.sh": "boot-log.sh",
             "etc/init/init.boot-log.rc": "init.boot-log.rc",
             "etc/init/init.imported.rc": "init.imported.rc",
-            "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
+            "etc/sysconfig/imported_hardware.xml": "imported_hardware.xml",
         }.items():
             added = nodes[path]
             self.assertEqual(added.data, (SOURCES / source).read_bytes())
@@ -649,6 +649,8 @@ class PackTests(unittest.TestCase):
             self.assertFalse([path for path in nodes if path.startswith("etc/absent/")])
         script = (SOURCES / "init.imported.rc").read_text()
         lines = [line.split() for line in script.splitlines() if line.startswith("    mount none")]
+        # The folder that HyperOS must not find has a test of its own.
+        lines = [line for line in lines if line[3] != "/odm/etc/sysconfig"]
         self.assertTrue(lines)
         targets = [line[3] for line in lines]
         self.assertEqual(targets, sorted(set(targets)))
@@ -691,6 +693,48 @@ class PackTests(unittest.TestCase):
             text.encode() in manifest or text.encode("utf-16-le") in manifest, "another package"
         )
 
+    def test_the_lights_hal_is_a_program_of_its_own_domain(self) -> None:
+        self.make()
+        source = SOURCES / "light"
+        name = "android.hardware.light-service.andarium"
+        program = (source / name).read_bytes()
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            for path in ("bin", "bin/hw"):
+                self.assertEqual(nodes[path].mode, DIRECTORY)
+                self.assertEqual(nodes[path].xattrs, {LABEL: b"u:object_r:vendor_file:s0"})
+            node = nodes[f"bin/hw/{name}"]
+            self.assertEqual((node.mode, node.uid, node.gid), (stat.S_IFREG | 0o755, 0, 0))
+            self.assertEqual(node.xattrs, {LABEL: b"u:object_r:hal_light_default_exec:s0"})
+            self.assertEqual(node.data, program)
+            for path, extension in (("etc/init", "rc"), ("etc/vintf/manifest", "xml")):
+                added = nodes[f"{path}/{name}.{extension}"]
+                self.assertEqual((added.mode, added.xattrs), (FILE, {LABEL: CONFIGS}))
+                self.assertEqual(added.data, (source / f"{name}.{extension}").read_bytes())
+                self.assertEqual(nodes[path].xattrs, {LABEL: CONFIGS})
+        # An arm64 program that a kernel with pages of 16 KiB loads as well.
+        self.assertEqual(program[:6], b"\x7fELF\x02\x01")
+        self.assertEqual(struct.unpack_from("<H", program, 18), (183,))
+        offset = struct.unpack_from("<Q", program, 32)[0]
+        size, count = struct.unpack_from("<HH", program, 54)
+        headers = [
+            struct.unpack_from("<IIQQQQQQ", program, offset + size * i) for i in range(count)
+        ]
+        loaded = [header for header in headers if header[0] == 1]
+        self.assertTrue(loaded)
+        self.assertEqual({header[7] for header in loaded}, {16384})
+        # What init starts, servicemanager lets register and the program registers.
+        script = (source / f"{name}.rc").read_text()
+        self.assertIn(f"\nservice vendor.light-default /odm/bin/hw/{name}\n", script)
+        hal = ElementTree.parse(source / f"{name}.xml").getroot().find("hal")
+        self.assertEqual(hal.get("format"), "aidl")
+        instance = f"{hal.findtext('name')}.{hal.findtext('fqname')}"
+        self.assertIn(f"    interface aidl {instance}\n", script)
+        code = (source / "light.cpp").read_text()
+        self.assertIn(f'"{instance}"', code)
+        self.assertIn(instance.encode() + b"\0", program)
+        self.assertIn(f"interface_version = {hal.findtext('version')};", code)
+
     def test_the_scripts_mounts_have_directories_of_their_own(self) -> None:
         # lowerdir names the added directory first and the covered one second.
         script = (SOURCES / "init.imported.rc").read_text()
@@ -704,8 +748,78 @@ class PackTests(unittest.TestCase):
             self.assertEqual(below, target)
             self.assertIn(
                 above.removesuffix(target),
-                ("/mnt/vendor/mi_ext", "/mnt/vendor/mi_product", "/product/pangu"),
+                (
+                    "/mnt/vendor/mi_ext",
+                    "/mnt/vendor/mi_product",
+                    "/product/pangu",
+                    "/odm/etc/hyperos/sysconfig",
+                ),
             )
+
+    def test_only_hyperos_is_told_of_bluetooth_and_a_phone(self) -> None:
+        self.make()
+        source = (SOURCES / "hyperos_hardware.xml").read_bytes()
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            # Not in a folder of odm's that Android reads by itself.
+            path = "etc/hyperos/sysconfig/hyperos_hardware.xml"
+            self.assertEqual(
+                [name for name in nodes if name.endswith("hyperos_hardware.xml")], [path]
+            )
+            self.assertEqual((nodes[path].mode, nodes[path].data), (FILE, source))
+            for name in (path, "etc/hyperos", "etc/hyperos/sysconfig"):
+                self.assertEqual(nodes[name].xattrs, {LABEL: CONFIGS})
+        root = ElementTree.fromstring(source)
+        self.assertEqual(
+            [(element.tag, element.get("name")) for element in root],
+            [
+                ("feature", "android.hardware.bluetooth"),
+                ("feature", "android.hardware.bluetooth_le"),
+                *(
+                    ("feature", f"android.hardware.telephony{part}")
+                    for part in (
+                        "",
+                        ".calling",
+                        ".data",
+                        ".gsm",
+                        ".messaging",
+                        ".radio.access",
+                        ".subscription",
+                    )
+                ),
+            ],
+        )
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        found = [block for block in blocks if any("/odm/etc/hyperos" in line for line in block)]
+        self.assertEqual(
+            [block[0] for block in found], ["fs && property:ro.miui.ui.version.code=*"]
+        )
+        # The kernel takes two overlays on one directory, and this one has no other.
+        self.assertEqual(script.count("mount overlay overlay /system_ext/etc/sysconfig "), 1)
+
+
+    def test_only_hyperos_stays_a_phone_and_loses_iorapd(self) -> None:
+        self.make()
+        for image in ("odm.img", "odm_screen_reader.img"):
+            nodes = small_erofs.read((self.pack / image).read_bytes())
+            # The whole folder is hidden, so nothing else may be in it.
+            self.assertEqual(
+                [name for name in nodes if name.startswith("etc/sysconfig/")],
+                ["etc/sysconfig/imported_hardware.xml"],
+            )
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        for command, trigger in (
+            (
+                "    mount none /odm/etc/absent /odm/etc/sysconfig bind",
+                "fs && property:ro.miui.ui.version.code=*",
+            ),
+            ("    stop iorapd", "nonencrypted && property:ro.miui.ui.version.code=*"),
+        ):
+            self.assertEqual([block[0] for block in blocks if command in block], [trigger])
+        rules = (SOURCES / "odm_sepolicy.cil").read_text()
+        self.assertIn("(allow init_202604 vendor_configs_file_202604 (dir (mounton)))", rules)
 
 
 class ScreenReaderStartTests(unittest.TestCase):

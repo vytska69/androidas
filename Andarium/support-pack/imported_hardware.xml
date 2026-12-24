@@ -16,6 +16,8 @@
      still counts modems (TelephonyManager.getActiveModemCount). The vendor
      partition's declaration of messaging is for the text messages of this
      project's own release, whose receiver an imported system does not have.
+     The file is alone in its folder, which init.imported.rc hides from HyperOS:
+     that one cannot be without a phone (hyperos_hardware.xml).
 -->
 <permissions>
     <unavailable-feature name="android.hardware.telephony" />

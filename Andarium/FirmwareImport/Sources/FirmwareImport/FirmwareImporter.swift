@@ -250,8 +250,10 @@ private struct ImportPlan {
             "warnings": info.warnings.map(\.record)
                 + properties.filter { !$0.isDone }.map { ["kind": "propertiesKept"].merging($0.json) { $1 } },
         ]
-        let changed = properties.filter(\.isDone).map(\.json)
-        if !changed.isEmpty { origin["properties_disabled"] = changed }
+        for (key, isSaid) in [("properties_disabled", false), ("properties_said", true)] {
+            let changed = properties.filter { $0.isDone && $0.isSaid == isSaid }.map(\.json)
+            if !changed.isEmpty { origin[key] = changed }
+        }
         if let modules { origin["modules"] = modules.json }
         origin["brand"] = info.brand
         origin["android"] = info.androidVersion
