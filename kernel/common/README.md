@@ -102,7 +102,10 @@ named `guest-*` / `kernel-darwin-*` tests enforce them.
   (`guest-tagged-addr-*`).
 - When `darwin_uml_guest_sme_vector_length()` is non-zero, arm64 tasks receive
   fixed-SVL SME state (no non-streaming SVE: `NT_ARM_SVE` absent, `PR_SVE_*`
-  returns `EINVAL`; `guest-sme-*`). Because XNU delivers signals without
+  returns `EINVAL`; `guest-sme-*`). The host keeps the predicates of a task that
+  executes SVE without asking in its `compat_tls` words, which the kernel only
+  copies on fork and zeroes on exec, and in the zeroed tail of a signal frame's
+  record area (`darwin/runtime/sve_task_state.hpp`). Because XNU delivers signals without
   leaving streaming mode, SME carriers block SIGUSR1 and process-directed
   SIGINT/SIGTERM/SIGHUP/SIGQUIT/SIGCHLD throughout execution.
 

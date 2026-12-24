@@ -45,7 +45,10 @@ export. For each named feature it
 FEAT_SME is two-sided, like FEAT_AFP below: the virtual CPU implements the
 SME profile only where the host does, and sme-native-corpus.py appends the
 cases observed on a host with it. FEAT_SVE is absent everywhere: no host
-implements it and the virtual CPU presents none. The producer's SME model is
+implements it and the virtual CPU presents none. It executes some SVE words
+outside streaming mode all the same (darwin/cpu/arm64/detail/sm0_execute.hpp);
+the records state the architecture, and the runner leaves out the cases of
+those words. The producer's SME model is
 retired, so its SME cases and its one-byte PSTATE.SM and ZA state are dropped
 and stripped as for an absent feature. The witness word of every row of the
 generated encoding table (darwin/cpu/arm64/detail/sme_encodings.hpp), and the
@@ -57,14 +60,11 @@ runner translates for on every host:
   MRS and MSR SVCR and the other rows of the SME profile;
 - the arm64-absent-sve record under without_sme holds the SM = 0
   vector-length family (CNT, INC, DEC, RDVL, ADDVL and ADDPL, and the LDR and
-  STR of Z and P), which a virtual CPU with FEAT_SME executes outside
-  streaming mode for a vector length of 16 bytes, a deliberate departure
-  from the architecture (darwin/cpu/arm64/detail/sm0_vector_length.hpp;
-  sm0-vl-corpus.py appends those cases), so it is UNDEFINED only where SME
-  is;
+  STR of Z and P), whose results on the virtual CPU sm0-vl-corpus.py
+  appends;
 - the unconditional arm64-absent-sve record holds every other row: the SVE
-  rows that execute only in streaming mode or nowhere, which are UNDEFINED
-  outside it on every virtual CPU, and the rows outside the SME profile.
+  rows that execute only in streaming mode or nowhere, and the rows outside
+  the SME profile.
 
 A native FEAT_EBF16 requirement without FPCR.EBF set came from the engines'
 old host gates, not from the case, so such a case stays and loses the
@@ -816,9 +816,8 @@ def table_records(row) -> tuple[str, ...]:
     executes, which needs FEAT_SME2):
 
     - "sm0_family", under without_sme: the SM = 0 family (the
-      vector-length words and the Z and P spill words), which a virtual CPU
-      with SME executes there (sm0-vl-corpus.py), so only one without it
-      takes it as UNDEFINED;
+      vector-length words and the Z and P spill words), whose results on the
+      virtual CPU are sm0-vl-corpus.py's;
     - "sme", under without_sme: the other rows of the SME profile that
       execute at SM = 0, so a virtual CPU without SME takes them as
       UNDEFINED there;

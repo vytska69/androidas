@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/* The virtual CPU implements no SVE outside streaming mode and so presents
- * none: the prober reports no SVE token whatever the host claims, neither
- * engine presents one, ID_AA64PFR0_EL1.SVE and ID_AA64ZFR0_EL1 read zero,
- * the SVE bits of AT_HWCAP and AT_HWCAP2 are clear, and the bridge carries no
+/* The virtual CPU presents no SVE outside streaming mode, although it executes
+ * SVE words there for programs that do not ask (detail/sm0_vector.hpp): the
+ * prober reports no SVE token whatever the host claims, neither engine
+ * presents one, ID_AA64PFR0_EL1.SVE and ID_AA64ZFR0_EL1 read zero, the SVE bits of AT_HWCAP and AT_HWCAP2 are clear, and the bridge carries no
  * SVE state or vector length. arm64-advertised-features pins the words and
  * registers of named hosts; this checks the rules. */
 #include "cpu/arm64/gadgets/sme_support.hpp"

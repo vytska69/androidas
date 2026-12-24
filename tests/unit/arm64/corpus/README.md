@@ -109,9 +109,14 @@ The virtual CPU omits `FEAT_MTE`, `FEAT_GCS`, `FEAT_CPA`,
 non-hint encodings are UNDEFINED, hint-space encodings are NOPs, and `FPCR.EBF`
 is RES0. `FEAT_SME`, `FEAT_AFP`, and `FEAT_RPRES` are two-sided (implemented
 where the host/virtual CPU provides them; `without_sme` and `without_afp`
-records pin the absent side on every host). Outside streaming mode, every SVE
-encoding is UNDEFINED except the project-defined 128-bit `SM = 0` vector-length
-family (`sm0-vl-corpus.py`, `darwin/cpu/arm64/detail/sm0_vector_length.hpp`).
+records pin the absent side on every host).
+
+The `arm64-absent-sve` records state the architecture: without `FEAT_SVE` every
+SVE encoding is UNDEFINED outside streaming mode. The virtual CPU executes the
+encodings of `darwin/cpu/arm64/detail/sm0_execute.hpp` and the vector-length
+family there all the same, for a 128-bit vector length, so the runner counts
+the cases of those words and does not run them; the other words stay UNDEFINED.
+`sm0-vl-corpus.py` owns the project-defined results of the vector-length family.
 
 No case pins `FPCR.AH` tininess for `FADD`, `FMUL`, `FDIV`, `FSQRT`, `FMADD`, or
 vector `FMLA`: on a `FEAT_AFP` host both engines run them natively under the

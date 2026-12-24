@@ -133,7 +133,7 @@ namespace uml::platform {
 	X(sme_i16i64, "SME_I16I64") \
 	/* The non-streaming SVE features: FEAT_SVE and FEAT_SVE2, with \
 	 * FEAT_SVE_AES, FEAT_SVE_PMULL128 and FEAT_SVE_SHA3. The virtual CPU \
-	 * implements none of them (without_sve), whatever the host reports; \
+	 * offers none of them (without_sve), whatever the host reports; \
 	 * the tokens stay as the architectural inventory. */ \
 	X(sve, "SVE") \
 	X(sve2, "SVE2") \

@@ -128,12 +128,11 @@ uml_configure_arm64_unit_target(uml_arm64_header_tests TRUE TRUE)
 uml_add_arm64_unit_test(sme_foundation WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTIME_TEST_OBJECTS})
 
 # The virtual CPU presents no non-streaming SVE: the prober, the engines,
-# the identification registers and the HWCAPs, and the reserved predicate
-# state's reset.
+# the identification registers and the HWCAPs.
 uml_add_arm64_unit_test(no_sve WITHOUT_HARNESS OBJECTS ${UML_ARM64_RUNTIME_TEST_OBJECTS})
 
-# The SM = 0 vector-length family the virtual CPU (FEAT_SME, no FEAT_SVE)
-# executes: its definition and the words both engines translate from.
+# The SM = 0 vector-length family the virtual CPU executes: its
+# definition and the words both engines translate from.
 uml_add_arm64_unit_test(sm0_vector_length WITHOUT_HARNESS)
 
 # The verdict table the ahead-of-time component's address spaces would share

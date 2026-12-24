@@ -20,6 +20,7 @@
 #include "cpu/arm64/floating_controls.hpp"
 #include "cpu/arm64/gadgets/executor.hpp"
 #include "cpu/arm64/gadgets/sme_support.hpp"
+#include "cpu/arm64/detail/sm0_execute.hpp"
 #include "cpu/arm64/detail/sm0_vector_length.hpp"
 #include "cpu/arm64/jit/jit_sme_support.hpp"
 #include "cpu/arm64/jit/jit_cache_geometry.hpp"
@@ -2075,6 +2076,9 @@ struct Counts final {
   /* Under --monitor-in-step, the cases run by v2 with a seeded monitor. */
   std::size_t monitors_in_step{};
   std::map<std::string_view, std::size_t> missing_features;
+  /* Cases that expect an SVE word undefined outside streaming mode, as the
+   * architecture has it, that the virtual CPU executes. */
+  std::size_t sve_departures{};
   /* The features the gadget lane's virtual CPU lacks, by case. */
   std::map<std::string_view, std::size_t> gadgets_missing_features;
 };
@@ -2088,6 +2092,13 @@ struct Counts final {
       [&](ArmFeature feature) {
         return native.test(static_cast<std::size_t>(feature));
       });
+}
+
+/* Whether every virtual CPU executes `word` outside streaming mode although
+ * the architecture makes it undefined there without FEAT_SVE. */
+[[nodiscard]] bool sve_departure(std::uint32_t word) {
+  return arm64::detail::sm0_vector_length_word(word) ||
+         arm64::detail::sm0_semantic_word(word);
 }
 
 /* The feature a case needs that a lane's virtual CPU for `host` lacks
@@ -2431,6 +2442,12 @@ private:
       entry_sme = sme_base_image(record.svl);
     std::array<std::uint64_t, 2> key{};
     apply_sparse(entry, test_case.initial, record.svl, entry_sme, &key);
+    if (test_case.event == Event::illegal_instruction &&
+        (entry.svcr & arm64::svcr_sm) == 0U &&
+        sve_departure(program.entry_word)) {
+      ++counts_.sve_departures;
+      return true;
+    }
     const auto lowers = [&](std::uint32_t word) {
       return arm64::jit::v2::lowers(word, entry.svcr);
     };
@@ -3750,6 +3767,9 @@ int main(int argc, char **argv) {
                       : 100.0 * static_cast<double>(seen.superblock_retired) /
                             static_cast<double>(seen.retired));
     }
+    if (counts.sve_departures != 0U)
+      std::printf("cases not run, of SVE words the virtual CPU executes "
+                  "outside streaming mode: %zu\n", counts.sve_departures);
     if (!counts.gadgets_missing_features.empty()) {
       std::printf("gadgets host-feature skips:");
       for (const auto &[feature, count] : counts.gadgets_missing_features)

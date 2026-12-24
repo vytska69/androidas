@@ -474,7 +474,8 @@ def check_scan_tool(directory: pathlib.Path) -> None:
     expect("x86-64: 1" in out, "the x86-64 ELF is not counted")
     expect("aarch64: 2" in out, "the APK member is not scanned")
     expect(
-        "SM=0 words outside the family that the guest traps: 2" in out, "decision count:\n" + out
+        "SM=0 words outside the family that the guest traps or runs slowly: 2" in out,
+        "decision count:\n" + out,
     )
     expect(
         "expectation lib/libfixture.so: SM=0 SVE words" in out and "as expected" in out,

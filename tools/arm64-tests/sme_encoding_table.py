@@ -51,7 +51,7 @@ class TableError(ValueError):
 def sm0_vector_length_word(word: int) -> bool:
     """Whether a word is in the SM = 0 vector-length words: CNT[BHWD]
     (scalar), the scalar INC[BHWD] and DEC[BHWD], RDVL, ADDVL and ADDPL. A
-    virtual CPU with FEAT_SME and without FEAT_SVE executes them outside
+    virtual CPU, which offers no FEAT_SVE, executes them outside
     streaming mode for a vector length of 16 bytes, a deliberate departure
     from the architecture, in which they are UNDEFINED there and an M4 traps
     them. This mirrors sm0_vector_length_word() in
@@ -68,7 +68,7 @@ def sm0_vector_length_word(word: int) -> bool:
 def sm0_spill_word(word: int) -> bool:
     """Whether a word is an SM = 0 spill word: LDR or STR of a vector
     register Z or of a predicate register P with a scalar base and an
-    immediate offset. A virtual CPU with FEAT_SME and without FEAT_SVE
+    immediate offset. A virtual CPU, which offers no FEAT_SVE,
     executes them outside streaming mode, moving 16 bytes for Z and 2 for P
     (a deliberate departure, like the vector-length family). This mirrors
     sm0_spill_word() in darwin/cpu/arm64/detail/sm0_vector_length.hpp."""
