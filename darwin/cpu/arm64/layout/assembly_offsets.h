@@ -74,9 +74,8 @@
 #define UML_ARM64_SME_ZA_OFFSET_VL 34
 #define UML_ARM64_SME_ZT0_BYTES 64
 
-/* Bytes 1232 to 1507 hold the predicate state outside streaming mode and
- * reserved storage (cpu/arm64/cpu_state.hpp): no assembly reads or writes
- * them, and the offsets after them stay where they were. */
+/* Bytes 1232 to 1507 are reserved (cpu/arm64/cpu_state.hpp): no engine
+ * reads or writes them, and the offsets after them stay where they were. */
 
 /* AArch32 EL0 state (cpu/arm64/aarch32/a32_profile.hpp), for both engines:
  * GE[3:0] widened to byte lanes, FPSCR.NZCV in bits 31:28, TPIDRURO, then the
