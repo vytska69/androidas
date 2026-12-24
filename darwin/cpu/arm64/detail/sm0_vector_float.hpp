@@ -943,8 +943,10 @@ void convert_precision_top(Machine &m, u32 word) noexcept
 		const auto converted = convert_floating_precision(source,
 			8U << from, 8U << to, f.fpcr & ~alternative_half);
 		f.raised |= converted.exceptions;
-		return from < to ? converted.bits :
-			(converted.bits << (8U << to)) |
+		if constexpr (from < to)
+			return converted.bits;
+		else
+			return (converted.bits << (8U << to)) |
 				(d.element(e, size) & mask(8U << to));
 	});
 }
