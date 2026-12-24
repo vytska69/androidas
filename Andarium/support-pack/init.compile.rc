@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Android checks the code of every application without a precompiled file before
+# it shows anything at the first start: those of the APEXes always, and all of a
+# firmware built without them. That took most of the first start, in which no
+# screen reader runs yet. ART's own value for "do nothing" takes the work away
+# from the start (ReasonMapping.java), and compile.sh does it once Android runs.
+# Set here and not in build.prop, for the product partition's is read after odm's.
+on post-fs-data
+    setprop pm.dexopt.first-boot skip
+    setprop pm.dexopt.boot-after-ota skip
+    setprop pm.dexopt.boot-after-mainline-update skip
+    # What compiles in the background leaves a processor to the screen reader.
+    setprop dalvik.vm.background-dex2oat-threads 2
+
+# The system's interface has a filter of its own, which the values above do not
+# reach (Dexopter.adjustCompilerFilter). Where it has no precompiled file, the
+# start checks its code, for it runs next, and the compiling to machine code,
+# which takes many times as long, waits for compile.sh.
+on post-fs-data && property:dalvik.vm.systemuicompilerfilter=speed
+    setprop dalvik.vm.systemuicompilerfilter verify
+
+on property:sys.boot_completed=1 && property:dalvik.vm.systemuicompilerfilter=verify
+    setprop dalvik.vm.systemuicompilerfilter speed
+
+service andarium_compile /system/bin/sh /odm/etc/compile.sh
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    priority 10
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start andarium_compile
