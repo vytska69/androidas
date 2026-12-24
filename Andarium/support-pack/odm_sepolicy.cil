@@ -11,3 +11,8 @@
 ; The directories an overlay of a vendor's extra partition covers.
 (allow init_202604 vendor_overlay_file_202604 (dir (mounton)))
 (allow init_202604 system_lib_file_202604 (dir (mounton)))
+; Init reads odm's build.prop as vendor_init. make-support-pack.py has the reason
+; for the property; the type is the platform's own, so a system without it loses
+; this rule and still compiles.
+(optional imported_system_restarts
+    (allow vendor_init_202604 device_config_configuration_prop (property_service (set))))

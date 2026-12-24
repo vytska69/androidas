@@ -96,12 +96,22 @@ OPTIONAL = {
 # Properties the release sets in product or system_ext, which an imported system
 # replaces, and whose lack the virtual hardware does not survive: a call into the
 # audio HAL takes longer than the default watchdog allows, and the HAL has no MMAP.
-# A property here must have a label that the vendor's init may set.
+#
+# The last one is about the applications of a phone's maker that always run and
+# need the maker's own HALs. Each crashes at its start, for ever, and Android
+# restarts the whole system for five crashes in a minute of such an application
+# (CrashRecovery: RescueParty.java, PackageWatchdog.java), except on a userdebug
+# build. Below 50, the impact of a restart, it does what helps without one; its
+# rescue from a system server that does not stay up is another path and remains.
+#
+# A property here must have a label that the vendor's init may set, by the
+# platform's policy or by odm_sepolicy.cil.
 ODM_PROPERTIES = {
     "aaudio.mmap_exclusive_policy": "1",
     "aaudio.mmap_policy": "1",
     "audio.timecheck.second_chance_duration_ms": "200000",
     "audio.timecheck.timeout_duration_ms": "300000",
+    "persist.device_config.configuration.major_user_impact_level_threshold": "50",
 }
 # What a vendor side for a system without 32-bit support has instead (AOSP
 # core_64_bit_only.mk and sysprop.mk). The lines are comments here: the import
@@ -135,6 +145,11 @@ READER_NOTICE = ("etc/NOTICE-screen-reader.xml.gz", "etc/NOTICE.xml.gz")
 READER_START = {
     "etc/init/init.screen-reader.rc": "init.screen-reader.rc",
     "etc/screen-reader.sh": "screen-reader.sh",
+}
+# What both odm images gain, by its place there.
+IMPORTED = {
+    "etc/init/init.imported.rc": "init.imported.rc",
+    "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
 }
 PRECOMPILED = "etc/selinux/precompiled_sepolicy"
 
@@ -300,17 +315,15 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
     for name in ODM_PROPERTIES:
         if re.search(rf"^{re.escape(name)}=".encode(), nodes[properties].data, re.MULTILINE):
             raise PackError(f"the release's odm sets {name} itself")
-    script = "etc/init/init.imported.rc"
-    if script in nodes:
-        raise PackError(f"the release's odm has a {script}")
+    if taken := sorted(nodes.keys() & IMPORTED.keys()):
+        raise PackError(f"the release's odm has a {taken[0]}")
     nodes[policy] = grown(policy, (SOURCES / "odm_sepolicy.cil").read_bytes())
     nodes[properties] = grown(
         properties, f"# from Andarium/scripts/make-support-pack.py\n{values}".encode()
     )
-    nodes.setdefault("etc/init", file_like("etc", stat.S_IFDIR | 0o755, None))
-    nodes[script] = file_like(
-        "etc", stat.S_IFREG | 0o644, (SOURCES / "init.imported.rc").read_bytes()
-    )
+    for path, source in IMPORTED.items():
+        nodes.setdefault(str(Path(path).parent), file_like("etc", stat.S_IFDIR | 0o755, None))
+        nodes[path] = file_like("etc", stat.S_IFREG | 0o644, (SOURCES / source).read_bytes())
     if reader is not None:
         for path, source in READER_START.items():
             reader[path] = file_like("etc", stat.S_IFREG | 0o644, (SOURCES / source).read_bytes())
