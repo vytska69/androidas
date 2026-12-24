@@ -415,6 +415,7 @@ class PackTests(unittest.TestCase):
             self.assertEqual(
                 dict(line.split("=") for line in marked),
                 {
+                    "ro.mediaserver.64b.enable": "true",
                     "ro.odm.product.cpu.abilist": "arm64-v8a",
                     "ro.odm.product.cpu.abilist32": "",
                     "ro.vendor.product.cpu.abilist": "arm64-v8a",

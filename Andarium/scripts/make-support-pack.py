@@ -118,8 +118,15 @@ ODM_PROPERTIES = {
 # puts spaces in place of the mark for such a system (Only64Bit.swift). The odm
 # file is read after the vendor's, by the same rules for what it may set, and the
 # last line of a name counts.
+#
+# ro.mediaserver.64b.enable picks the init script of the media server on systems
+# with Qualcomm's mediaserver_dynamic_QCOM.rc (HyperOS); without it they start
+# /system/bin/mediaserver32, which a system without 32-bit support does not have.
+# AOSP does not read it, and the systems that do let vendor_init set it; on
+# another one init logs that it may not, and goes on.
 ODM_64_BIT_MARK = "#only-64-bit "
 ODM_64_BIT_PROPERTIES = {
+    "ro.mediaserver.64b.enable": "true",
     "ro.odm.product.cpu.abilist": "arm64-v8a",
     "ro.odm.product.cpu.abilist32": "",
     "ro.vendor.product.cpu.abilist": "arm64-v8a",
