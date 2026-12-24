@@ -1444,6 +1444,14 @@ class CompileTests(unittest.TestCase):
         self.assertIn("com.a failed", self.lines("said"))
         self.assertTrue(self.lines("said")[-1].endswith("1 failed"))
 
+    def test_a_reader_that_cannot_be_compiled_whole_is_checked(self) -> None:
+        reader = "com.android.talkback"
+        self.packages("com.a", reader)
+        (self.root / "compile").write_text('[ -z "$speed" ] || echo Failure\n')
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("compiled"), [f"speed {reader}", reader, "com.a"])
+        self.assertIn(f"{reader} failed", self.lines("said"))
+
     def test_an_android_that_does_not_answer(self) -> None:
         # For one package: the others are done, and the next start looks again.
         (self.root / "compile").write_text('[ "$4" != com.b ] || exit 20\n')

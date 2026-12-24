@@ -204,6 +204,10 @@ for package in $first : $second :: $listed $interface; do
             *Failure*)
                 failed=$((failed + 1))
                 say "$package failed"
+                # Compiling all of it can take more memory or time than there is.
+                # Checked code is what the others get, and spares the check at
+                # each start.
+                [ -z "$filter" ] || pm compile -r bg-dexopt "$package" >/dev/null 2>&1
                 ;;
         esac
     else
