@@ -24,6 +24,7 @@
 #include "cpu/arm64/gadgets/executor.hpp"
 #include "cpu/arm64/gadgets/program_builder_decode.hpp"
 #include "cpu/arm64/detail/instruction_primitives.hpp"
+#include "cpu/arm64/detail/sm0_vector.hpp"
 #include "cpu/arm64/detail/sm0_vector_length.hpp"
 #include "cpu/arm64/detail/sme_decode.hpp"
 #include "cpu/arm64/floating_controls.hpp"
@@ -318,7 +319,7 @@ void sme_words_are_illegal_without_sme()
 	return ::uml::platform::without_sve(injected_host(svl, sme2));
 }
 
-/* A virtual CPU with SME and without SVE counts and scales a vector length
+/* A virtual CPU, with SME here, counts and scales a vector length
  * of 16 bytes outside streaming mode (detail/sm0_vector_length.hpp): every
  * word of the family runs, with and without ZA, at every SVL, as the model
  * of the pseudocode says, and touches no vector or SVE state. */
@@ -354,11 +355,9 @@ void vector_length_family_runs_outside_streaming_mode(unsigned svl)
 	}
 }
 
-/* ... and nothing more: every other SVE-index word of the encoding table is
- * as undefined at SM = 0 as it is on any virtual CPU without SVE. The spill
- * words' neighbors, the contiguous, structure, gather and replicating loads
- * and stores and the predicate and vector data processing around them, are
- * among them. */
+/* ... and nothing more than those and the words of detail/sm0_vector.hpp:
+ * every other SVE-index word of the encoding table is as undefined at SM = 0
+ * as the architecture has it without SVE. */
 void other_sve_words_stay_undefined_outside_streaming_mode()
 {
 	std::size_t checked = 0;
@@ -367,7 +366,8 @@ void other_sve_words_stay_undefined_outside_streaming_mode()
 		const auto &row = arm64::detail::sme_encodings[index];
 		const auto word = arm64::detail::sme_encoding_witnesses[index];
 		if ((row.form & arm64::detail::sme_form_sme_section) != 0U ||
-		    arm64::detail::sm0_family_word(word))
+		    arm64::detail::sm0_family_word(word) ||
+		    arm64::detail::sm0_vector_word(word))
 			continue;
 		const std::array code{word, svc};
 		Machine machine{code, sme_without_sve(64, true)};
@@ -379,14 +379,13 @@ void other_sve_words_stay_undefined_outside_streaming_mode()
 		}
 		++checked;
 	}
-	require(checked > 1500U);
+	require(checked > 500U);
 }
 
 /* The spill words (LDR and STR of Z and P) run outside streaming mode on a
  * virtual CPU with SME and without SVE, at every placement of the vector
- * length's range of offsets: Z is the V register, a predicate store writes
- * zeros and a predicate load only reads, and no register, flag, vector,
- * predicate or SVE state changes beyond that. */
+ * length's range of offsets: Z is the V register, P the predicate register,
+ * and no register, flag, vector or predicate changes beyond that. */
 void spill_words_run_outside_streaming_mode(unsigned svl)
 {
 	namespace family = uml::emulator::tests::sm0_vector_length;
@@ -424,6 +423,8 @@ void spill_words_run_outside_streaming_mode(unsigned svl)
 					vectors[reg * 16U + byte]);
 		for (const auto byte : memory)
 			expected.memory.push_back(static_cast<std::uint8_t>(byte));
+		machine.cpu.sve_predicates = expected.p;
+		machine.cpu.note_sve_predicates();
 		family::apply_spill(spill, address - data_base, expected);
 		const auto event = machine.run();
 		if (event != EngineEvent::system_call) {
@@ -436,8 +437,8 @@ void spill_words_run_outside_streaming_mode(unsigned svl)
 		require(machine.cpu.sp == sp);
 		require(machine.cpu.nzcv == 0x6000'0000U);
 		require(machine.cpu.svcr == 0U);
-		/* A predicate word never loads the vector registers; the FP image
-		 * is then still the guest's. */
+		require(machine.cpu.sve_predicates == expected.p);
+		require(machine.cpu.sve_live == 1U);
 		machine.cpu.access_fp_state();
 		for (unsigned reg = 0; reg < 32U; ++reg)
 			for (unsigned byte = 0; byte < 16U; ++byte)

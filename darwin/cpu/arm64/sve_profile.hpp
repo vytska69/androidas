@@ -5,10 +5,10 @@
 
 namespace uml::cpu::arm64 {
 
-/* The predicate arithmetic streaming mode and the SM = 0 vector-length
- * family share. The virtual CPU implements no SVE outside streaming mode and
- * advertises none (platform::without_sve), so it keeps no non-streaming
- * predicate state; CpuState reserves the storage the removed profile held. */
+/* The predicate arithmetic streaming mode and the SVE words executed outside
+ * it share. The virtual CPU advertises no SVE (platform::without_sve); what it
+ * executes outside streaming mode, for programs that never ask, is
+ * detail/sm0_vector_length.hpp's and detail/sm0_vector.hpp's. */
 
 /* DecodePredCount(): how many of a vector's `elements` elements a
  * predicate constraint names (POW2, VL1-VL256, MUL4, MUL3, ALL); the

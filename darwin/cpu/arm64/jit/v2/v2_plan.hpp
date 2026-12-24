@@ -48,6 +48,7 @@ enum class Kind : std::uint8_t {
 	branch_register_link,
 	memory,
 	sm0_spill,
+	sm0_semantic,
 	sme_terminal,
 	streaming_data,
 	streaming_movprfx,
