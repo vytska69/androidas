@@ -51,6 +51,16 @@ struct ScreenReaderTests {
         #expect(!state.isOn)
     }
 
+    /// Android writes the list anew with Google's class as `.TalkBackService`.
+    @Test func readsGooglesTalkBackInAndroidsShortForm() throws {
+        let short = "com.google.android.marvin.talkback/.TalkBackService"
+        #expect(ScreenReader.shortServices == [short: googleTalkBack])
+        let state = try #require(ScreenReader.parse(
+            report(packages: ["com.google.android.marvin.talkback"], services: "\(switchAccess):\(short)")))
+        #expect(state.enabledServices == [switchAccess, googleTalkBack])
+        #expect(state.isOn && state.otherServices == [switchAccess])
+    }
+
     /// The one a Samsung firmware brings, whose class is Samsung's own.
     @Test func recognisesSamsungsTalkBack() throws {
         let samsung = "com.samsung.android.accessibility.talkback/com.samsung.android.marvin.talkback.TalkBackService"

@@ -104,6 +104,7 @@ OPTIONAL = {
 # (CrashRecovery: RescueParty.java, PackageWatchdog.java), except on a userdebug
 # build. Below 50, the impact of a restart, it does what helps without one; its
 # rescue from a system server that does not stay up is another path and remains.
+# HyperOS overwrites this value; init.imported.rc has what it heeds.
 #
 # A property here must have a label that the vendor's init may set, by the
 # platform's policy or by odm_sepolicy.cil.

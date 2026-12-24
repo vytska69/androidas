@@ -545,6 +545,19 @@ class PackTests(unittest.TestCase):
             make_release(self.release, {"init_boot": image})
             self.refuses(reason)
 
+    def test_only_hyperos_loses_its_rescue(self) -> None:
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        found = [block for block in blocks if any("rescue_party" in line for line in block)]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0][0], "post-fs-data && property:ro.miui.ui.version.code=*")
+        name = "persist.device_config.configuration.disable_rescue_party"
+        self.assertEqual(found[0][1].split(), ["setprop", name, "true"])
+        # The rule of odm_sepolicy.cil that lets the vendor's init set the limit
+        # is for the label of all properties with this prefix.
+        prefix = "persist.device_config.configuration."
+        self.assertTrue(any(limit.startswith(prefix) for limit in packer.ODM_PROPERTIES))
+
     def test_the_scripts_mounts_have_directories_of_their_own(self) -> None:
         # lowerdir names the added directory first and the covered one second.
         script = (SOURCES / "init.imported.rc").read_text()
@@ -698,6 +711,22 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("changes"), ["enable com.google.android.tts"])
         self.assertEqual(self.settings(), {self.SERVICES: self.GOOGLE, self.MARK: "1"})
+
+    def test_android_s_short_form_of_a_service_is_the_same_service(self) -> None:
+        # What AccessibilityManagerService writes, and what HyperOS adds beside it.
+        self.packages("com.google.android.marvin.talkback", "com.google.android.tts")
+        short = "com.google.android.marvin.talkback/.TalkBackService"
+        listed = f"com.miui.accessibility/com.miui.accessibility.enhance.Service:{short}"
+        (self.root / "tick").write_text(
+            f"[ $n = 2 ] && printf {listed} >$FAKE/store/{self.SERVICES}"
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings(), {self.SERVICES: listed, self.MARK: "1"})
+        self.assertEqual(self.lines("changes"), [])
+        # The person left it on: the next start knows it, too.
+        self.assertEqual(self.run_start(), 0)
+        self.assertIn("done: TalkBack is running", self.lines("said"))
+        self.assertEqual(self.settings()[self.SERVICES], listed)
 
     def test_a_firmware_without_a_known_voice_has_no_package_changed(self) -> None:
         self.packages("com.samsung.android.accessibility.talkback")

@@ -157,7 +157,9 @@ system disk is made for imported firmware (Android 17 or later).
   each version of the system, slowly, some minutes after Android and the screen
   reader have started, and goes on at the next start; logcat has it under
   `andarium_compile`. Its properties keep Android from restarting because a
-  maker's application crashes for want of the maker's HAL. Its `build.prop` ends
+  maker's application crashes for want of the maker's HAL; HyperOS overrides
+  them, so `init.imported.rc` switches its rescue off, and with it the rescue
+  from a system server that does not stay up. Its `build.prop` ends
   with the properties of a 64-bit vendor side behind the mark `#only-64-bit`,
   which the import takes away for a system without 32-bit support.
 
