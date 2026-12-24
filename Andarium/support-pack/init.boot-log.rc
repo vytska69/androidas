@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Android's own log goes to the console where Android does not start. boot-log.sh
+# has the reasons and the limits; odm_sepolicy.cil makes its domain, which may do
+# this and little else. The group log lets it read what other users wrote.
+service andarium_slow_log /system/bin/sh /odm/etc/boot-log.sh slow
+    user log
+    group log
+    seclabel u:r:andarium_boot_log:s0
+    priority 10
+    oneshot
+    disabled
+
+service andarium_crash_log /system/bin/sh /odm/etc/boot-log.sh crash
+    user log
+    group log
+    seclabel u:r:andarium_boot_log:s0
+    priority 10
+    oneshot
+    disabled
+
+# Early, for a start can stop long before the zygote; it sleeps first.
+on post-fs
+    start andarium_slow_log
+
+# The state in which init leaves a service that ended by itself. While one still
+# runs or rests, init starts no second one.
+on property:init.svc.zygote=restarting
+    start andarium_crash_log
+
+on property:sys.boot_completed=1
+    stop andarium_slow_log
+    stop andarium_crash_log

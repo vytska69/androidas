@@ -184,6 +184,22 @@ system disk is made for imported firmware (Android 17 or later).
   with the properties of a 64-bit vendor side behind the mark `#only-64-bit`,
   which the import takes away for a system without 32-bit support.
 
+  The release's vendor side turns every boot animation off, for drawing a fast
+  one slows the start. [`boot-animation.sh`](support-pack/boot-animation.sh)
+  reads the frame rate of the imported system's own and lets it run up to 12
+  frames a second: HyperOS 4 has 5, LineageOS 60, so the former is shown and the
+  latter is not.
+
+  Android's own log reaches the console, which is what the application keeps and
+  shares, where Android does not start: [`boot-log.sh`](support-pack/boot-log.sh)
+  writes the end of logcat's crashes, errors and waits there after about 3, 8,
+  18, 38 and 78 minutes, and when the zygote ended, less and less often. Its lines
+  begin with `andarium-log: `, a dump is below 80 KB, and once Android is up there
+  is none. It writes to `/dev/kmsg` and not to the terminal, whose bytes the
+  kernel's lines could split, and has an SELinux domain of its own for that
+  (`odm_sepolicy.cil`). In its lines the words that the application looks for in
+  the kernel's and init's lines are changed, such as `init - ` for `init: `.
+
   The first time an imported system starts with VoiceOver on
   (`androidboot.kernarium.screen_reader=1`),
   [`screen-reader.sh`](support-pack/screen-reader.sh) turns its TalkBack on for

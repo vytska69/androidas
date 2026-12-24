@@ -16,3 +16,27 @@
 ; this rule and still compiles.
 (optional imported_system_restarts
     (allow vendor_init_202604 device_config_configuration_prop (property_service (set))))
+
+; init.boot-log.rc copies the end of logcat to the kernel's log while Android does
+; not start (boot-log.sh). No domain of Android's own that runs a script may do both,
+; and the shell's gains nothing here, for adb's shell is in it. So the script has a
+; domain of its own, which only init enters and which may do no more than this beyond
+; what every process of the platform may: run the shell, the toolbox and logcat, ask
+; logcat's service, read how long the machine has run and write to the kernel's log.
+; No neverallow rule of Android 17's or HyperOS 4's policy speaks against it. A system
+; without one of the types loses the service and keeps its policy. The attributes are
+; the platform's: domain is every process, coredomain one of the platform's programs.
+(optional andarium_boot_log
+    (type andarium_boot_log)
+    (roletype r andarium_boot_log)
+    (typeattributeset domain (andarium_boot_log))
+    (typeattributeset coredomain (andarium_boot_log))
+    (allow init_202604 andarium_boot_log (process (transition siginh rlimitinh)))
+    (dontaudit init_202604 andarium_boot_log (process (noatsecure)))
+    (allow andarium_boot_log shell_exec_202604 (file (entrypoint read open getattr map execute)))
+    (allow andarium_boot_log toolbox_exec_202604 (file (read open getattr map execute execute_no_trans)))
+    (allow andarium_boot_log logcat_exec_202604 (file (read open getattr map execute execute_no_trans)))
+    (allow andarium_boot_log logdr_socket_202604 (sock_file (write)))
+    (allow andarium_boot_log logd_202604 (unix_stream_socket (connectto)))
+    (allow andarium_boot_log proc_uptime_202604 (file (read open getattr)))
+    (allow andarium_boot_log kmsg_device_202604 (chr_file (write open getattr))))

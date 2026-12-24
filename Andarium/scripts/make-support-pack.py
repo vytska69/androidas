@@ -197,7 +197,10 @@ READER_NOTICE = ("etc/NOTICE-screen-reader.xml.gz", "etc/NOTICE.xml.gz")
 # What both odm images gain, by its place there. What turns the screen reader on
 # serves a firmware's own as well as the added one.
 IMPORTED = {
+    "etc/boot-animation.sh": "boot-animation.sh",
+    "etc/boot-log.sh": "boot-log.sh",
     "etc/compile.sh": "compile.sh",
+    "etc/init/init.boot-log.rc": "init.boot-log.rc",
     "etc/init/init.compile.rc": "init.compile.rc",
     "etc/init/init.imported.rc": "init.imported.rc",
     "etc/init/init.screen-reader.rc": "init.screen-reader.rc",

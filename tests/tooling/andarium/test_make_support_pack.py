@@ -394,6 +394,9 @@ class PackTests(unittest.TestCase):
             self.assertEqual(nodes[path].mode, before[path].mode)
             self.assertEqual(nodes[path].xattrs, before[path].xattrs)
         for path, source in {
+            "etc/boot-animation.sh": "boot-animation.sh",
+            "etc/boot-log.sh": "boot-log.sh",
+            "etc/init/init.boot-log.rc": "init.boot-log.rc",
             "etc/init/init.imported.rc": "init.imported.rc",
             "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
         }.items():
@@ -438,6 +441,7 @@ class PackTests(unittest.TestCase):
     def test_the_policy_compiles_with_and_without_the_optional_type(self) -> None:
         rules = (SOURCES / "odm_sepolicy.cil").read_text()
         types = sorted(set(re.findall(r"\w+_202604", rules)))
+        self.assertIn("kmsg_device_202604", types)
         platform = """
             (handleunknown allow) (mls true) (policycap open_perms)
             (sensitivity s0) (sensitivityorder (s0)) (category c0) (categoryorder (c0))
@@ -446,9 +450,13 @@ class PackTests(unittest.TestCase):
             (userlevel u low) (userrange u range) (type kernel) (roletype r kernel)
             (sid kernel) (sidorder (kernel)) (sidcontext kernel (u r kernel range))
             (class dir (search getattr write add_name mounton))
-            (class file (create open write getattr setattr))
-            (class property_service (set))
-            (classorder (dir file property_service))
+            (class file (create open read write getattr setattr map execute execute_no_trans
+                entrypoint))
+            (class chr_file (open write getattr)) (class sock_file (write))
+            (class unix_stream_socket (connectto)) (class property_service (set))
+            (class process (transition siginh rlimitinh noatsecure))
+            (classorder (dir file chr_file sock_file unix_stream_socket property_service process))
+            (typeattribute domain) (typeattribute coredomain)
         """
         platform += "".join(f"(type {name})(roletype object_r {name})\n" for name in types)
         own = "device_config_configuration_prop"
@@ -465,6 +473,19 @@ class PackTests(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(own.encode() in output.read_bytes(), bool(declaration))
+                self.assertIn(b"andarium_boot_log", output.read_bytes())
+                # Without one of its types the domain goes, and the rest compiles.
+                lost = "(type logcat_exec_202604)(roletype object_r logcat_exec_202604)\n"
+                self.assertIn(lost, platform)
+                source.write_text(platform.replace(lost, "") + declaration + rules)
+                result = subprocess.run(
+                    [*command, "-f", "/dev/null", str(source)],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn(b"andarium_boot_log", output.read_bytes())
 
     def test_both_odms_hold_a_64_bit_vendor_side_as_comments(self) -> None:
         self.make()
@@ -1534,6 +1555,307 @@ class CompileTests(unittest.TestCase):
         script = (SOURCES / "compile.sh").read_text()
         waited = re.search(r"(?m)^reader=init\.svc\.(\S+)$", script)[1]
         self.assertIn(f"\nservice {waited} ", reader)
+
+
+class BootAnimationTests(unittest.TestCase):
+    """boot-animation.sh in a real shell, with archives as firmware has them."""
+
+    NAME = "debug.sf.nobootanimation"
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.tools = self.root / "tools"
+        self.tools.mkdir()
+        self.tool("setprop", 'echo "$*" >>"$FAKE/set"')
+        # Android's own unzip prints one entry like this.
+        self.tool(
+            "unzip",
+            '[ "$1 $3" = "-p desc.txt" ] || exit 9\n'
+            f'exec "{sys.executable}" -c "import sys, zipfile; sys.stdout.buffer.write('
+            'zipfile.ZipFile(sys.argv[1]).read(\'desc.txt\'))" "$2"',
+        )
+
+    def tool(self, name: str, text: str) -> None:
+        path = self.tools / name
+        path.write_text(f"#!/bin/sh\n{text}\n")
+        path.chmod(0o755)
+
+    def animation(self, folder: str, description: str | None) -> None:
+        path = self.root / folder / "bootanimation.zip"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("part0/0.png", b"x")
+            if description is not None:
+                archive.writestr("desc.txt", description)
+
+    def shown(self) -> bool:
+        (self.root / "set").unlink(missing_ok=True)
+        result = subprocess.run(
+            ["/bin/sh", str(SOURCES / "boot-animation.sh")],
+            check=False,
+            env={
+                "PATH": f"{self.tools}:/usr/bin:/bin",
+                "FAKE": str(self.root),
+                "ANDARIUM_ROOT": str(self.root),
+            },
+            capture_output=True,
+            timeout=60,
+        )
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        if not (self.root / "set").exists():
+            return False
+        self.assertEqual((self.root / "set").read_text(), f"{self.NAME} 0\n")
+        return True
+
+    def test_a_slow_animation_is_shown_and_a_fast_one_is_not(self) -> None:
+        for description, shown in {
+            "720 1600 5\np 0 5 part0\n": True,  # HyperOS 4
+            "1080 360 60\nc 1 0 part0\nc 0 0 part1\nc 1 0 part2\n": False,  # LineageOS 24
+            "1080 2400 12 1\r\np 0 0 part0\r\n": True,
+            "1080 2400 13\r\np 0 0 part0\r\n": False,
+            "1080 2400 0\n": False,
+            "1080 2400\np 0 0 part0\n": False,
+            "* * *\n": False,
+            "": False,
+        }.items():
+            with self.subTest(description=description):
+                self.animation("product/media", description)
+                self.assertEqual(self.shown(), shown)
+
+    def test_what_cannot_be_read_stays_off(self) -> None:
+        self.animation("product/media", None)
+        self.assertFalse(self.shown())
+        (self.root / "product/media/bootanimation.zip").write_bytes(b"no archive")
+        self.assertFalse(self.shown())
+
+    def test_android_s_own_animation_is_slow(self) -> None:
+        self.assertTrue(self.shown())
+
+    def test_the_first_file_is_the_one_android_takes(self) -> None:
+        self.animation("system/media", "720 1600 5\n")
+        self.assertTrue(self.shown())
+        self.animation("product/media", "720 1600 60\n")
+        self.assertFalse(self.shown())
+
+    def test_a_file_of_another_name_alone_stays_off(self) -> None:
+        self.animation("product/media", "720 1600 60\n")
+        folder = self.root / "product/media"
+        (folder / "bootanimation.zip").rename(folder / "bootanimation-dark.zip")
+        self.assertFalse(self.shown())
+
+    def test_init_waits_for_the_script_before_surfaceflinger(self) -> None:
+        script = (SOURCES / "init.imported.rc").read_text()
+        line = "exec u:r:shell:s0 shell shell -- /system/bin/sh /odm/etc/boot-animation.sh"
+        self.assertIn(f"\non post-fs-data\n    {line}\n", script)
+        self.assertIn("etc/boot-animation.sh", packer.IMPORTED)
+        # What it undoes is still what the vendor's init does.
+        vendor = (REPOSITORY / "android/lineage-24/overlay/config/init.vendor.rc").read_text()
+        self.assertIn(f"setprop {self.NAME} 1", vendor)
+
+
+class BootLogTests(unittest.TestCase):
+    """boot-log.sh in a real shell, against stand-ins for Android's commands.
+
+    `sleep` writes what it was asked for, and runs $FAKE/tick."""
+
+    PREFIX = "<5>andarium-log: "
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ("booted", "slept", "asked", "crash", "main", "tick", "kmsg"):
+            (self.root / name).write_text("")
+        (self.root / "uptime").write_text("90.55 300.10\n")
+        self.tool(
+            "getprop",
+            'case "$1" in\nsys.boot_completed) cat "$FAKE/booted" ;;\n'
+            "init.svc.zygote) echo restarting ;;\ninit.svc.*) echo running ;;\n*) exit 9 ;;\nesac",
+        )
+        self.tool("sleep", 'echo "$1" >>"$FAKE/slept"\n. "$FAKE/tick"')
+        self.tool(
+            "logcat",
+            'echo "$*" >>"$FAKE/asked"\n[ "$1 $2 $3 $4" = "-d -v time -b" ] || exit 9\n'
+            'case "$5" in crash) cat "$FAKE/crash" ;; main,system) cat "$FAKE/main" ;; esac',
+        )
+
+    def tool(self, name: str, text: str) -> None:
+        path = self.root / name
+        path.write_text(f"#!/bin/sh\n{text}\n")
+        path.chmod(0o755)
+
+    def run_log(self, kind: str) -> list[str]:
+        result = subprocess.run(
+            ["/bin/sh", str(SOURCES / "boot-log.sh"), kind],
+            check=False,
+            env={
+                "PATH": f"{self.root}:/usr/bin:/bin",
+                "FAKE": str(self.root),
+                "ANDARIUM_KMSG": str(self.root / "kmsg"),
+                "ANDARIUM_UPTIME": str(self.root / "uptime"),
+            },
+            capture_output=True,
+            timeout=90,
+        )
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        lines = (self.root / "kmsg").read_text().splitlines()
+        for line in lines:
+            self.assertTrue(line.startswith(self.PREFIX), line)
+        return [line.removeprefix(self.PREFIX) for line in lines]
+
+    def slept(self) -> list[int]:
+        return [int(line) for line in (self.root / "slept").read_text().split()]
+
+    def test_a_start_that_hangs_is_written_at_growing_intervals(self) -> None:
+        (self.root / "crash").write_text("12-24 10:00:00.000 E/AndroidRuntime(  700): FATAL\n")
+        lines = self.run_log("slow")
+        begins = [line for line in lines if line.startswith("begin: ")]
+        self.assertEqual(len(begins), 5)
+        self.assertIn("look 1 of 5; vold=running", begins[0])
+        self.assertIn("zygote=restarting", begins[0])
+        self.assertEqual(lines.count("end"), 5)
+        self.assertEqual(sum("FATAL" in line for line in lines), 5)
+        slept = self.slept()
+        # The machine had run for 90 seconds.
+        self.assertEqual(slept, [60, 300, 600, 1200, 2400])
+        # Before the application says that the start is slow: SlowStart.swift.
+        self.assertLess(90 + slept[0], 180)
+        self.assertLess(90 + slept[0] + slept[1], 480)
+
+    def test_the_first_look_is_by_the_machine_s_clock(self) -> None:
+        for uptime, wait in {"24.90 1": 126, "15.10 1": 135, "216.90 1": 60}.items():
+            (self.root / "uptime").write_text(uptime + "\n")
+            (self.root / "slept").write_text("")
+            self.run_log("slow")
+            self.assertEqual(self.slept()[0], wait)
+
+    def test_a_console_that_cannot_be_written_is_no_failed_service(self) -> None:
+        (self.root / "kmsg").unlink()
+        (self.root / "kmsg").mkdir()
+        result = subprocess.run(
+            ["/bin/sh", str(SOURCES / "boot-log.sh"), "crash"],
+            check=False,
+            env={
+                "PATH": f"{self.root}:/usr/bin:/bin",
+                "FAKE": str(self.root),
+                "ANDARIUM_KMSG": str(self.root / "kmsg"),
+                "ANDARIUM_UPTIME": str(self.root / "uptime"),
+            },
+            capture_output=True,
+            timeout=90,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(self.slept(), [])
+
+    def test_nothing_is_written_once_android_is_up(self) -> None:
+        (self.root / "booted").write_text("1\n")
+        for kind in ("slow", "crash"):
+            self.assertEqual(self.run_log(kind), [])
+        self.assertEqual(self.slept(), [])
+        # Nor by one that slept while Android came up.
+        (self.root / "booted").write_text("")
+        (self.root / "tick").write_text('echo 1 >"$FAKE/booted"\n')
+        self.assertEqual(self.run_log("slow"), [])
+        self.assertEqual(self.slept(), [60])
+        self.assertEqual((self.root / "asked").read_text(), "")
+
+    def test_a_crash_is_written_once_and_rests_longer_each_time(self) -> None:
+        for uptime, rest in {"90.55 1": 60, "1000.10 1": 500, "7200.00 1": 3600}.items():
+            (self.root / "uptime").write_text(uptime + "\n")
+            (self.root / "slept").write_text("")
+            lines = self.run_log("crash")
+            self.assertEqual(sum(line.startswith("begin: ") for line in lines), 1)
+            self.assertIn("the zygote ended", lines[0])
+            self.assertEqual(self.slept(), [3, rest])
+
+    def test_errors_and_what_waits_are_asked_for(self) -> None:
+        self.run_log("crash")
+        crash, errors, steps = (self.root / "asked").read_text().splitlines()
+        self.assertEqual(crash, "-d -v time -b crash")
+        self.assertTrue(errors.startswith("-d -v time -b main,system *:E Watchdog:W "), errors)
+        self.assertIn(" libbinder.ServiceManagerCppClient:I ", errors)
+        self.assertEqual(
+            steps,
+            "-d -v time -b main,system -s SystemServer SystemServerTiming SystemServiceManager Zygote",
+        )
+
+    def test_a_dump_has_a_limit_and_keeps_the_end(self) -> None:
+        for width in (0, 40, 4000):
+            text = "".join(
+                f"12-24 10:00:00.000 E/T( 1): {number} {'x' * width}\n" for number in range(5000)
+            )
+            for name in ("crash", "main"):
+                (self.root / name).write_text(text)
+            lines = self.run_log("crash")
+            # The kernel puts the time and the writer's number before a line.
+            size = sum(len(f"[ 1234.567890][ T12345] andarium-log: {line}\n") for line in lines)
+            self.assertLess(size, 80_000)
+            self.assertLessEqual(max(map(len, lines)), 300)
+            self.assertEqual(sum("E/T( 1): 4999 " in line for line in lines), 3)
+
+    def test_no_line_is_taken_for_the_kernel_s_or_init_s(self) -> None:
+        core = REPOSITORY / "Andarium/AndariumCore/Sources/AndariumCore"
+        signal = (REPOSITORY / "darwin/runtime/console_boot_signal.hpp").read_text()
+        # What the readers of the console look for anywhere in a line.
+        marks = {
+            mark
+            for name in ("Boot.swift", "BootDiagnosis.swift")
+            for mark in re.findall(
+                r'(?:contains\(|of: |after: |Line = |Record = )"([^"]+)"', (core / name).read_text()
+            )
+        }
+        marks |= set(re.findall(r'std::string_view \w+_marker\{\s*"([^"]+)"\}', signal))
+        for known in ("system_server", "init: starting service 'zygote'...", "] Linux version "):
+            self.assertIn(known, marks)
+        self.assertIn("processing action (sys.boot_completed=1)", marks)
+        # These say nothing but in a line that has init's own name, too, or in one
+        # that begins with the runtime's.
+        parts = {mark for mark in marks if mark.startswith((" ", ", ", "init: Service "))}
+        parts |= {"process with updatable components", "process with updatable components "}
+        parts |= {"Failed to mount required partitions", "the guest restarted ", "init: "}
+        # Single characters that the readers cut a line at.
+        parts |= {mark for mark in marks if len(mark) == 1}
+        whole = marks - parts
+        self.assertGreater(len(whole), 12)
+        text = "".join(f"12-24 10:00:00.000 E/T( 1): {mark} \\n x\r\n" for mark in sorted(marks))
+        (self.root / "main").write_text(text)
+        lines = self.run_log("crash")
+        self.assertGreaterEqual(sum("E/T( 1): " in line for line in lines), len(marks))
+        for line in lines:
+            self.assertNotIn("init: ", line)
+            self.assertNotIn("\\", line)
+            for mark in whole:
+                self.assertNotIn(mark, line)
+
+    def test_init_runs_the_script_in_its_own_domain(self) -> None:
+        text = (SOURCES / "init.boot-log.rc").read_text()
+        blocks = [
+            [line.strip() for line in block.splitlines() if not line.startswith("#")]
+            for block in re.split(r"\n(?=on |service )", text)[1:]
+        ]
+        services = {
+            block[0].split()[1]: block for block in blocks if block[0].startswith("service ")
+        }
+        self.assertEqual(sorted(services), ["andarium_crash_log", "andarium_slow_log"])
+        for name, block in services.items():
+            kind = name.split("_")[1]
+            self.assertEqual(block[0].split()[2:], ["/system/bin/sh", "/odm/etc/boot-log.sh", kind])
+            for option in ("seclabel u:r:andarium_boot_log:s0", "group log", "disabled", "oneshot"):
+                self.assertIn(option, block)
+        actions = {block[0]: [line for line in block[1:] if line] for block in blocks}
+        self.assertEqual(actions["on post-fs"], ["start andarium_slow_log"])
+        self.assertEqual(
+            actions["on property:init.svc.zygote=restarting"], ["start andarium_crash_log"]
+        )
+        self.assertEqual(
+            actions["on property:sys.boot_completed=1"],
+            ["stop andarium_slow_log", "stop andarium_crash_log"],
+        )
+        rules = (SOURCES / "odm_sepolicy.cil").read_text()
+        self.assertIn("(type andarium_boot_log)", rules)
+        # The script opens the kernel's log for writing, not for appending.
+        self.assertIn("kmsg_device_202604 (chr_file (write open getattr))", rules)
+        self.assertNotRegex((SOURCES / "boot-log.sh").read_text(), r'>>\s*"?\$kmsg')
+        # The shell's domain, which adb's shell is in, gains nothing.
+        self.assertNotRegex(rules, r"\(allow shell_")
 
 
 class SmallErofsTests(unittest.TestCase):

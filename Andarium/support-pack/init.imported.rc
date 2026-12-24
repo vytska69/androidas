@@ -27,6 +27,13 @@ on property:sys.boot_completed=1 && property:ro.boot.kernarium.adb_key=*
 on post-fs-data && property:ro.miui.ui.version.code=*
     setprop persist.device_config.configuration.disable_rescue_party true
 
+# The vendor's init turned the boot animation off at early-init. boot-animation.sh
+# has the reason, and turns a slow one on again. Init waits for it, for the reader
+# of the property is SurfaceFlinger, of the class core, which starts at boot, after
+# this. The shell's domain may set a debug property in every system.
+on post-fs-data
+    exec u:r:shell:s0 shell shell -- /system/bin/sh /odm/etc/boot-animation.sh
+
 # Xiaomi's own fstab lays the partition mi_ext over product, system and
 # system_ext like this. A directory that is missing on either side fails its own
 # mount and nothing else, so this does nothing on another system.
