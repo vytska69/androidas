@@ -21,6 +21,12 @@ final class Only64BitTests: XCTestCase {
         check(["app_process64": arm64, "app_process32": arm, "linker": arm], false)
         check(["app_process64": arm64, "app_process32": arm], true)
         check(["app_process64": arm64, "bootstrap/linker": arm], true)
+        // Both programs, but init finds a script for the 64-bit zygote alone.
+        let both = ["app_process64": arm64, "app_process32": arm, "linker": arm]
+        XCTAssertEqual(Only64Bit.isNeeded(scripts: ["init.rc", "init.zygote64.rc"]) { both[$0] }, true)
+        for scripts in [["init.zygote64.rc", "init.zygote64_32.rc"], ["init.zygote64_32.rc"], ["init.rc"]] {
+            XCTAssertEqual(Only64Bit.isNeeded(scripts: scripts) { both[$0] }, false)
+        }
         // Programs in name only.
         check(["app_process64": arm64, "app_process32": arm64, "bootstrap/linker": arm], true)
         check(["app_process64": arm64, "app_process32": Array("#!/bin/sh".utf8), "bootstrap/linker": arm], true)
@@ -97,7 +103,7 @@ final class Only64BitTests: XCTestCase {
     }
 
     func testSystemsWithoutTheOtherHalf() throws {
-        for name in ["only64", "only64-linker", "only64-zygote"] {
+        for name in ["only64", "only64-linker", "only64-zygote", "only64-script"] {
             let result = try run(name + ".img")
             XCTAssertTrue(result.info.warnings.contains(.only64Bit), name)
             XCTAssertTrue(result.warnings.contains("only64Bit"), name)

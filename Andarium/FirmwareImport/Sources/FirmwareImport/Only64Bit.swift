@@ -19,15 +19,20 @@ enum Only64Bit {
     /// The room odm keeps behind its image for the changed file.
     static let room: Int64 = 64 << 10
 
-    /// Whether the programs in a system's `bin` can run 64-bit code alone. Nil
-    /// where they do not say. `program` gives a regular file's contents: a link
-    /// into the runtime APEX proves nothing, for it can be there without its target.
-    static func isNeeded(_ program: (String) throws -> [UInt8]?) rethrows -> Bool? {
+    /// Whether a system can run 64-bit code alone, or starts no other zygote. Nil
+    /// where its programs do not say. `scripts` are the names in its `etc/init/hw`.
+    /// `program` gives a regular file's contents from its `bin`: a link into the
+    /// runtime APEX proves nothing, for it can be there without its target.
+    static func isNeeded(scripts: [String] = [], _ program: (String) throws -> [UInt8]?) rethrows -> Bool? {
         func isProgram(_ name: String, _ kind: UInt8, _ machine: UInt8) throws -> Bool {
             guard let data = try program(name), data.count >= 20 else { return false }
             return data.starts(with: [0x7f, 0x45, 0x4c, 0x46, kind, 1]) && data[18] == machine && data[19] == 0
         }
         guard try isProgram("app_process64", 2, 183) else { return nil }
+        // Init imports the zygotes' script by `ro.zygote`. A system built with both
+        // halves for a phone with a 64-bit zygote alone (core_64_bit_only.mk) has no
+        // script for two, and with `zygote64_32` it would start none.
+        if scripts.contains("init.zygote64.rc"), !scripts.contains("init.zygote64_32.rc") { return true }
         // Init's self test runs before any APEX is there, with the system's own linker.
         let hasLinker = try isProgram("bootstrap/linker", 1, 40) || isProgram("linker", 1, 40)
         return try !(hasLinker && isProgram("app_process32", 1, 40))

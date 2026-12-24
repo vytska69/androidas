@@ -731,11 +731,13 @@ def main() -> None:
     foreign = system_tree(work / "foreign", {**props(37, "17"), "ro.product.cpu.abilist": "x86_64"})
     (output / "x86.img").write_bytes(erofs(work / "x86.img", foreign))
     # A system for 64-bit programs alone, one that kept only a part of the other
-    # half, and one with both.
+    # half, one with both halves but a script for the 64-bit zygote alone, and one
+    # with all of both.
     for name, linker, zygote in (
         ("only64", False, False),
         ("only64-linker", True, False),
         ("only64-zygote", False, True),
+        ("only64-script", True, True),
         ("both", True, True),
     ):
         properties = props(37, "17")
@@ -745,6 +747,8 @@ def main() -> None:
         tree = programs(
             system_tree(work / name, properties, extra=reader), linker=linker, zygote=zygote
         )
+        kinds = ("64",) if name in ("only64", "only64-script") else ("64", "64_32")
+        write(tree / "system/etc/init/hw", {f"init.zygote{kind}.rc": b"#" for kind in kinds})
         image = output / f"{name}.img"
         if name == "only64-zygote":
             ext4(image, tree, 24576, "-b", "4096")

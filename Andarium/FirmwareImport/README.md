@@ -40,8 +40,8 @@ complete. Both block and are cancelled through a closure.
   warning `propertiesKept`.
 - A system without 32-bit support gets a vendor side without it: the import turns
   on the lines that the pack's odm images hold for that as comments
-  (`Only64Bit`). What the system's own programs are decides, not its properties,
-  and a system that does not show it keeps the vendor side as it is.
+  (`Only64Bit`). The system's own programs and zygote scripts decide, not its
+  properties, and a system that does not show it keeps the vendor side as it is.
 - An incremental or encrypted package is refused. A system that may not boot is
   imported with a warning.
 - The package has no words for people: the application words its errors and
