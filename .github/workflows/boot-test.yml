@@ -302,6 +302,7 @@ jobs:
             limited 60 adb -s "$serial" exec-out screencap -p > out/android-final.png || true
             sh_ getprop > out/getprop.txt || true
             sh_ ps -A > out/ps.txt || true
+            sh_ pm list features > out/features.txt || true
             sh_ cat /proc/mounts > out/mounts.txt || true
             sh_ dumpsys SurfaceFlinger > out/surfaceflinger.txt || true
             sh_ dumpsys accessibility > out/accessibility.txt || true
