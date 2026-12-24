@@ -1042,7 +1042,7 @@ class CompileTests(unittest.TestCase):
             self.lines("compiled"), ["com.a", "com.b", "com.c", "com.android.systemui"]
         )
         # Nothing before Android has had its time.
-        self.assertEqual(self.lines("slept"), ["180", "1", "1", "1", "1"])
+        self.assertEqual(self.lines("slept"), ["300", "1", "1", "1", "1"])
         self.assertTrue(self.lines("said")[-1].startswith("done"))
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("compiled") + self.lines("slept"), [])
@@ -1059,15 +1059,15 @@ class CompileTests(unittest.TestCase):
             'echo $(($(cat "$FAKE/clock") + took)) >"$FAKE/clock"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept"), ["180", "12", "30", "1", "1"])
+        self.assertEqual(self.lines("slept"), ["300", "12", "30", "1", "1"])
 
     def test_it_waits_for_the_screen_readers_script(self) -> None:
         (self.root / "reader").write_text("running\n")
         (self.root / "tick").write_text(
-            '[ $(cat "$FAKE/clock") -lt 1250 ] || echo stopped >"$FAKE/reader"\n'
+            '[ $(cat "$FAKE/clock") -lt 1370 ] || echo stopped >"$FAKE/reader"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:9], ["180", *["10"] * 7, "1"])
+        self.assertEqual(self.lines("slept")[:9], ["300", *["10"] * 7, "1"])
         # Not for ever.
         (self.root / "mark").unlink()
         (self.root / "reader").write_text("running\n")
@@ -1116,10 +1116,10 @@ class CompileTests(unittest.TestCase):
     def test_it_waits_for_memory_and_gives_up_without_it(self) -> None:
         (self.root / "available").write_text("MemAvailable:     200000 kB\n")
         (self.root / "tick").write_text(
-            '[ $(cat "$FAKE/clock") -lt 1200 ] || echo "MemAvailable: 300000 kB" >"$FAKE/available"\n'
+            '[ $(cat "$FAKE/clock") -lt 1320 ] || echo "MemAvailable: 300000 kB" >"$FAKE/available"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:4], ["180", "10", "10", "1"])
+        self.assertEqual(self.lines("slept")[:4], ["300", "10", "10", "1"])
         (self.root / "mark").unlink()
         (self.root / "available").write_text("MemAvailable:     200000 kB\n")
         (self.root / "tick").write_text("")
