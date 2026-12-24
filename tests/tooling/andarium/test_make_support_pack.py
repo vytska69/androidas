@@ -771,7 +771,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "list-loads").touch()
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("services"), [])
-        self.assertEqual(self.lines("changes"), ["enable com.google.android.tts"])
+        self.assertEqual(self.lines("changes"), self.changed("com.google.android.tts"))
         self.assertEqual(self.settings(), {self.SERVICES: self.GOOGLE, self.MARK: "1"})
 
     def test_android_s_short_form_of_a_service_is_the_same_service(self) -> None:
@@ -820,6 +820,11 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 1)
         self.assertEqual(self.settings(), {})
 
+    @staticmethod
+    def changed(package: str) -> list[str]:
+        """One change that makes Android read the list, and back."""
+        return [f"enable {package}", f"default-state {package}"]
+
     def early(self) -> None:
         """The start of Android with the zygote, before its services are there."""
         (self.root / "prop-sys.boot_completed").write_text("\n")
@@ -856,7 +861,7 @@ class ScreenReaderStartTests(unittest.TestCase):
                 f"start-service --user 10 -n {self.ENGINE}/.TtsService",
             ],
         )
-        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
 
     def test_who_comes_late_during_the_start_waits_for_the_list(self) -> None:
         self.early()
@@ -872,7 +877,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         )
         self.assertEqual(self.run_start(), 0)
         self.assertFalse((self.root / "early").exists())
-        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
         self.assertEqual(self.lines("puts").count(self.SERVICES), 1)
         self.assertEqual(self.settings()[self.MARK], "1")
 
@@ -917,7 +922,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "installed").write_text("0")
         (self.root / "list-loads").touch()
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("changes"), ["enable com.android.backupconfirm"])
+        self.assertEqual(self.lines("changes"), self.changed("com.android.backupconfirm"))
 
     def test_what_android_would_drop_is_not_written(self) -> None:
         # As in the boot of an AOSP system: the list of readers is empty until a
@@ -926,7 +931,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "list-loads").touch()
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("puts").count(self.SERVICES), 1)
-        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
         self.assertEqual(self.settings()[self.SERVICES], self.TALKBACK)
         self.assertEqual(self.settings()[self.MARK], "1")
 
@@ -994,7 +999,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "list-loads").touch()
         (self.root / "tick").write_text('[ $n = 2 ] && rm "$FAKE/no-dump"\n:\n')
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
         self.assertEqual(self.lines("said")[-1], "done: TalkBack is running")
 
     def test_an_answer_of_another_form_is_no_obstacle(self) -> None:
@@ -1018,7 +1023,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         (self.root / "installed").write_text("0")
         (self.root / "list-loads").touch()
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("changes"), [f"enable {self.ENGINE}"])
+        self.assertEqual(self.lines("changes"), self.changed(self.ENGINE))
         self.assertEqual(self.lines("puts"), [])
         # A voice that the person disabled, or may have, is not enabled for it.
         (self.root / "installed").write_text("0")

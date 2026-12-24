@@ -182,11 +182,11 @@ look() {
     case "$crashed" in *"$package/"*) state=crashed ;; esac
 }
 
-# Changes a package between its two enabled states, which makes the accessibility
-# service read the installed screen readers. A state that the
-# package has already changes nothing, so the next call takes the other. One
-# that the person disabled stays so, and without a package nothing is changed.
-next=enable
+# Changes a package's enabled state and back, which makes the accessibility
+# service read the installed screen readers. Both, for a state that the package
+# has already changes nothing: at least one of them is a change, and none is left
+# behind. One that the person disabled stays so, and without a package nothing is
+# changed.
 wait=0
 refresh() {
     wait=$((wait - 1))
@@ -194,9 +194,10 @@ refresh() {
     wait=3
     disabled=$(pm list packages -d --user "$user" "$changed" 2>/dev/null) || return 0
     case "$disabled" in *$changed*) return 0 ;; esac
-    say "asking Android to read the installed readers again ($next)"
-    pm $next --user "$user" "$changed" >/dev/null 2>&1 || say "pm $next failed"
-    case $next in enable) next=default-state ;; *) next=enable ;; esac
+    say "asking Android to read the installed readers again ($changed)"
+    for change in enable default-state; do
+        pm $change --user "$user" "$changed" >/dev/null 2>&1 || say "pm $change failed"
+    done
 }
 
 # Whether the accessibility service would keep TalkBack in the setting now: it

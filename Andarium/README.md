@@ -175,16 +175,17 @@ system disk is made for imported firmware (Android 17 or later).
   the foreground user, without adb: the added one, Google's or Samsung's. It
   starts with the zygote and writes the setting after Android's settings are
   there and before its accessibility service, which then finds TalkBack as at a
-  later start and binds it while the rest of Android still starts. It also starts
-  the added voice where that is the chosen one, for Android gives a voice 30
-  seconds to connect and TalkBack loses its first words with that. It runs as root, because HyperOS refuses the shell user,
-  and so the application's own switch over adb, the permission to write settings
-  until the person allows it in the developer options. A setting written while
-  the accessibility service knows no installed readers would be dropped, so the
-  script then makes Android read them, by a change of a package that has no
-  process, and writes afterwards. It repeats that until TalkBack has run for a
-  minute after the start and the user is unlocked, and gives up after about 15
-  minutes until the next start; its steps are in logcat under `andarium_reader`.
+  later start and binds it while the rest of Android still starts. It also
+  starts the added voice where that is the chosen one, for Android gives a voice
+  30 seconds to connect and TalkBack loses its first words with that. It runs as
+  root, because HyperOS refuses the shell user, and so the application's own
+  switch over adb, the permission to write settings until the person allows it
+  in the developer options. A setting written while the accessibility service
+  knows no installed readers would be dropped, so the script then makes Android
+  read them, by a change, taken back at once, of a package that has no process,
+  and writes afterwards. It repeats that until TalkBack has run for a minute
+  after the start and the user is unlocked, and gives up after about 15 minutes
+  until the next start; its steps are in logcat under `andarium_reader`.
   Afterwards the person's own choice stands, and a later start only makes sure
   that a TalkBack that was left on runs.
 - `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
