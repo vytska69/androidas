@@ -159,8 +159,11 @@ system disk is made for imported firmware (Android 17 or later).
   such a system starts with VoiceOver on
   (`androidboot.kernarium.screen_reader=1`),
   [`screen-reader.sh`](support-pack/screen-reader.sh) turns TalkBack on for the
-  foreground user as soon as Android has booted, without adb; afterwards the
-  person's own choice stands.
+  foreground user as soon as Android has booted, without adb. It writes again
+  while Android drops it, until TalkBack has run for a minute and the user is
+  unlocked, and gives up after about 15 minutes until the next start; its steps
+  are in logcat under `andarium_reader`. Afterwards the person's own choice
+  stands.
 
 An imported system must have `system/etc/selinux/mapping/202604.cil` and
 `system/etc/selinux/plat_sepolicy_genfs_202604.cil` (the vendor's API level);

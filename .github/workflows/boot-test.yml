@@ -307,12 +307,18 @@ jobs:
             sh_ dumpsys accessibility > out/accessibility.txt || true
             sh_ dumpsys audio > out/audio.txt || true
             sh_ 'for k in enabled_accessibility_services tts_default_synth andarium_screen_reader_offered; do echo "$k=$(settings get secure $k)"; done' > out/screen-reader.txt || true
+            # Absent where the import added no screen reader.
+            sh_ 'ls /odm/etc/screen-reader.sh 2>/dev/null' > out/reader-added.txt || true
             # Past the lock screen or the setup wizard: does an application open?
             sh_ wm dismiss-keyguard || true
             sh_ am start -W -a android.settings.SETTINGS > out/open-settings.txt 2>&1 || true
             sleep 45
             xcrun simctl io "$UDID" screenshot out/settings.png || true
             sh_ dumpsys activity activities > out/activities.txt || true
+            # Once more, after an application opened and the reader had time to speak.
+            sh_ dumpsys accessibility > out/accessibility-2.txt || true
+            sh_ dumpsys audio > out/audio-2.txt || true
+            sh_ dumpsys package com.android.talkback > out/talkback-package.txt || true
             limited 120 adb -s "$serial" logcat -b all -d -v threadtime > out/logcat-final.txt || true
           fi
           log show --last 60m --predicate 'process == "Andarium"' --style compact > out/host-app.log 2>/dev/null || true
@@ -322,6 +328,52 @@ jobs:
           df -h /System/Volumes/Data
           [ -z "${BUNDLE:-}" ] || xcrun simctl terminate "$UDID" "$BUNDLE" || true
           xcrun simctl shutdown "$UDID" || true
+
+      # Says what the logs prove and never fails: a system may bring its own reader.
+      - name: Speech
+        if: always() && env.UDID != ''
+        run: |
+          set +e +o pipefail
+          cd out || exit 0
+          # macOS's tr and sort stop at a byte that is not UTF-8, as a cut log has.
+          export LC_ALL=C
+          voice=com.reecedunn.espeak
+          cat logcat.txt logcat-final.txt 2>/dev/null | tr -d '\r' | sort -u > "$RUNNER_TEMP/log"
+          yes_no() { if "$@"; then echo yes; else echo no; fi; }
+          # The reader is in the list of services that are connected.
+          bound() { cat accessibility*.txt | grep -aq 'Bound services:{Service\[label=TalkBack'; }
+          started() { grep -aq "am_proc_start: .*,$1," "$RUNNER_TEMP/log"; }
+          # A player of the voice has started: the name and the start share a number.
+          spoke() {
+            cat audio*.txt | tr -d '\r' | awk -v voice="package:$voice " '
+              match($0, /piid:[0-9]+/) { id = substr($0, RSTART, RLENGTH) }
+              /new player piid:/ && index($0, voice) { ours[id] = 1 }
+              /player piid:[0-9]+ event:started/ && ours[id] { found = 1 }
+              END { exit !found }'
+          }
+          grep -aE 'andarium_reader *:' "$RUNNER_TEMP/log" > screen-reader-log.txt
+          grep -aE "talkback *:|TextToSpeech|eSpeak|$voice|com.android.talkback" "$RUNNER_TEMP/log" > speech-log.txt
+          {
+            echo; echo '### Screen reader'
+            if [ ! -s accessibility.txt ]; then
+              echo 'Not known: the guest did not answer adb.'
+            elif [ ! -s reader-added.txt ]; then
+              echo 'The import added none; the system has its own or none.'
+            else
+              if bound && spoke; then echo '**TalkBack speaks.**'
+              elif bound; then echo '**TalkBack runs, but no speech was seen.**'
+              else echo '**TalkBack does not run.**'; fi
+              echo
+              echo "- connected to Android: $(yes_no bound)"
+              echo "- its process started: $(yes_no started com.android.talkback)"
+              echo "- the voice's process started: $(yes_no started $voice)"
+              echo "- the voice played sound: $(yes_no spoke)"
+              echo; echo 'The last steps of screen-reader.sh:'; echo '```'
+              tail -12 screen-reader-log.txt; echo '```'
+            fi
+          } 2>/dev/null | tee speech.txt >> "$GITHUB_STEP_SUMMARY"
+          cat speech.txt
+          exit 0
 
       # On a public repository anyone signed in can download this.
       - name: Keep the logs

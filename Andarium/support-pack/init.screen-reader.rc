@@ -2,7 +2,7 @@
 # Turns on the screen reader that this odm image adds, where the person starts
 # the machine with VoiceOver: the first setup screen speaks without adb and
 # without anybody who sees it. The host states it at every start; the script
-# acts once.
+# turns it on once, and at later starts makes sure that one left on runs.
 service andarium_screen_reader /system/bin/sh /odm/etc/screen-reader.sh
     user shell
     group shell
