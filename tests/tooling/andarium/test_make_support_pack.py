@@ -394,6 +394,7 @@ class PackTests(unittest.TestCase):
             self.assertEqual(nodes[path].mode, before[path].mode)
             self.assertEqual(nodes[path].xattrs, before[path].xattrs)
         for path, source in {
+            "etc/boot-animation.sh": "boot-animation.sh",
             "etc/init/init.imported.rc": "init.imported.rc",
             "etc/permissions/imported_hardware.xml": "imported_hardware.xml",
         }.items():
@@ -1534,6 +1535,96 @@ class CompileTests(unittest.TestCase):
         script = (SOURCES / "compile.sh").read_text()
         waited = re.search(r"(?m)^reader=init\.svc\.(\S+)$", script)[1]
         self.assertIn(f"\nservice {waited} ", reader)
+
+
+class BootAnimationTests(unittest.TestCase):
+    """boot-animation.sh in a real shell, with archives as firmware has them."""
+
+    NAME = "debug.sf.nobootanimation"
+
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.tools = self.root / "tools"
+        self.tools.mkdir()
+        self.tool("setprop", 'echo "$*" >>"$FAKE/set"')
+        # Android's own unzip prints one entry like this.
+        self.tool(
+            "unzip",
+            '[ "$1 $3" = "-p desc.txt" ] || exit 9\n'
+            f'exec "{sys.executable}" -c "import sys, zipfile; sys.stdout.buffer.write('
+            'zipfile.ZipFile(sys.argv[1]).read(\'desc.txt\'))" "$2"',
+        )
+
+    def tool(self, name: str, text: str) -> None:
+        path = self.tools / name
+        path.write_text(f"#!/bin/sh\n{text}\n")
+        path.chmod(0o755)
+
+    def animation(self, folder: str, description: str | None) -> None:
+        path = self.root / folder / "bootanimation.zip"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("part0/0.png", b"x")
+            if description is not None:
+                archive.writestr("desc.txt", description)
+
+    def shown(self) -> bool:
+        (self.root / "set").unlink(missing_ok=True)
+        result = subprocess.run(
+            ["/bin/sh", str(SOURCES / "boot-animation.sh")],
+            check=False,
+            env={
+                "PATH": f"{self.tools}:/usr/bin:/bin",
+                "FAKE": str(self.root),
+                "ANDARIUM_ROOT": str(self.root),
+            },
+            capture_output=True,
+            timeout=60,
+        )
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        if not (self.root / "set").exists():
+            return False
+        self.assertEqual((self.root / "set").read_text(), f"{self.NAME} 0\n")
+        return True
+
+    def test_a_slow_animation_is_shown_and_a_fast_one_is_not(self) -> None:
+        for description, shown in {
+            "720 1600 5\np 0 5 part0\n": True,  # HyperOS 4
+            "1080 360 60\nc 1 0 part0\nc 0 0 part1\nc 1 0 part2\n": False,  # LineageOS 24
+            "1080 2400 12 1\r\np 0 0 part0\r\n": True,
+            "1080 2400 13\r\np 0 0 part0\r\n": False,
+            "1080 2400 0\n": False,
+            "1080 2400\np 0 0 part0\n": False,
+            "* * *\n": False,
+            "": False,
+        }.items():
+            with self.subTest(description=description):
+                self.animation("product/media", description)
+                self.assertEqual(self.shown(), shown)
+
+    def test_what_cannot_be_read_stays_off(self) -> None:
+        self.animation("product/media", None)
+        self.assertFalse(self.shown())
+        (self.root / "product/media/bootanimation.zip").write_bytes(b"no archive")
+        self.assertFalse(self.shown())
+
+    def test_android_s_own_animation_is_slow(self) -> None:
+        self.assertTrue(self.shown())
+
+    def test_the_first_file_is_the_one_android_takes(self) -> None:
+        self.animation("system/media", "720 1600 5\n")
+        self.assertTrue(self.shown())
+        self.animation("product/media", "720 1600 60\n")
+        self.assertFalse(self.shown())
+
+    def test_init_waits_for_the_script_before_surfaceflinger(self) -> None:
+        script = (SOURCES / "init.imported.rc").read_text()
+        line = "exec u:r:shell:s0 shell shell -- /system/bin/sh /odm/etc/boot-animation.sh"
+        self.assertIn(f"\non post-fs-data\n    {line}\n", script)
+        self.assertIn("etc/boot-animation.sh", packer.IMPORTED)
+        # What it undoes is still what the vendor's init does.
+        vendor = (REPOSITORY / "android/lineage-24/overlay/config/init.vendor.rc").read_text()
+        self.assertIn(f"setprop {self.NAME} 1", vendor)
 
 
 class SmallErofsTests(unittest.TestCase):

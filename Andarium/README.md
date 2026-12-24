@@ -184,6 +184,12 @@ system disk is made for imported firmware (Android 17 or later).
   with the properties of a 64-bit vendor side behind the mark `#only-64-bit`,
   which the import takes away for a system without 32-bit support.
 
+  The release's vendor side turns every boot animation off, for drawing a fast
+  one slows the start. [`boot-animation.sh`](support-pack/boot-animation.sh)
+  reads the frame rate of the imported system's own and lets it run up to 12
+  frames a second: HyperOS 4 has 5, LineageOS 60, so the former is shown and the
+  latter is not.
+
   The first time an imported system starts with VoiceOver on
   (`androidboot.kernarium.screen_reader=1`),
   [`screen-reader.sh`](support-pack/screen-reader.sh) turns its TalkBack on for
