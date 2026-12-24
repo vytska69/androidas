@@ -196,10 +196,13 @@ struct CpuState final {
 	 * bytes, or null when the run does not implement SME. While SM is set,
 	 * guest V_n is the low 16 bytes of Z_n here and `vectors` is stale. */
 	std::byte *sme_registers{};
-	/* Bytes 1232 to 1507 are the storage of the removed non-streaming SVE
-	 * profile, kept so that no offset after them moves. The virtual CPU has
-	 * no SVE outside streaming mode, so nothing reads or writes them. */
-	alignas(16) std::array<std::byte, 276> reserved_sve{};
+	/* The predicate registers P0 to P15 outside streaming mode, one bit per
+	 * byte of the 16-byte vector, for the SVE words both engines execute
+	 * there (detail/sm0_vector.hpp). */
+	alignas(16) std::array<std::uint16_t, 16> sve_predicates{};
+	/* The rest of the storage of the removed non-streaming SVE profile, kept
+	 * so that no offset after it moves. Nothing reads or writes it. */
+	std::array<std::byte, 244> reserved_sve{};
 	/* AArch32 EL0 state (cpu/arm64/aarch32/a32_profile.hpp), appended so that
 	 * no earlier offset moves. An AArch32 task keeps R0-R14 in registers[0..14]
 	 * zero-extended, N, Z, C and V in nzcv, D0-D31 in the low sixteen vectors,
@@ -399,8 +402,10 @@ struct CpuState final {
 		}
 		if (write.zero_streaming)
 			std::memset(sme_registers, 0, sme_za_offset(sme_svl, 0));
-		if (write.zero_vectors)
+		if (write.zero_vectors) {
 			vectors = {};
+			sve_predicates = {};
+		}
 		if (write.zero_za)
 			std::memset(sme_registers + sme_za_offset(sme_svl, 0), 0,
 				sme_storage_size(sme_svl) -
