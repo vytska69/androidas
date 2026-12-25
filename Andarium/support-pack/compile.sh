@@ -38,23 +38,29 @@ interface=com.android.systemui
 # HyperOS: over nine minutes of checking, added up over the threads of a second
 # start. First only checked (verify); ART's filter for the background gets its turn
 # with the rest.
-large="com.google.android.gms com.google.android.googlequicksearchbox
-com.google.android.inputmethod.latin"
+large="com.google.android.gms com.google.android.googlequicksearchbox"
+# What the person touches most, with no machine code in HyperOS this machine takes:
+# the keyboard every letter, the home screen every return to it, the settings and the
+# dialer. Compiled whole (speed) so no letter, swipe or page waits for the interpreter,
+# before the large background pair below. The giants (gms, search) stay at verify: all
+# of their code to machine code would take the data disk and many minutes for little
+# that the person feels.
+heavy="com.google.android.inputmethod.latin com.android.settings
+com.android.launcher3 com.miui.home com.android.phone"
 # What else every start runs, while the reader waits for its processors: the
 # settings, the system's own, the interface around it. Until they are checked, each
 # start checks them again; that took up to 29 seconds for one of them
 # (com.google.android.as) in a second start. They and the rest get ART's filter for
 # the background, which is machine code for what a record of their use names, and
 # where there is none only checks the code.
-second="com.android.settings
-org.lineageos.lineagesettings org.lineageos.lineageparts
+second="org.lineageos.lineagesettings org.lineageos.lineageparts
 com.android.permissioncontroller com.google.android.permissioncontroller
 com.android.providers.media.module com.google.android.providers.media.module
-com.google.android.as com.android.providers.contacts com.android.phone
+com.google.android.as com.android.providers.contacts
 com.android.server.telecom com.android.networkstack
 com.google.android.networkstack com.google.android.setupwizard com.xiaomi.xmsf
 com.android.inputmethod.latin
-com.android.launcher3 com.miui.home com.stevesoltys.seedvault
+com.stevesoltys.seedvault
 com.android.statementservice com.android.devicelockcontroller"
 # Seconds: the time an Android that has just started has to itself without a screen
 # reader, a round of waiting, and the longest rest after a step. The rest is as long
@@ -179,6 +185,8 @@ take $interface
 interface=$taken
 take $large
 large=$taken
+take $heavy
+heavy=$taken
 take $second
 second=$taken
 
@@ -297,6 +305,7 @@ case "$(getprop dalvik.vm.systemuicompilerfilter)" in
         interface=
         ;;
 esac
+for package in $heavy; do compile speed "$package"; done
 for package in $large; do compile verify "$package"; done
 for package in $second; do compile own "$package"; done
 for package in $whole; do compile speed "$package"; done

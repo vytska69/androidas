@@ -1740,7 +1740,7 @@ class CompileTests(unittest.TestCase):
         (self.root / "filter").write_text("\n")
         (self.root / "parts").write_text(f"{reader}\n{voice}\n")
         self.packages(*self.PACKAGES, phone, gms, voice, reader)
-        steps = [f"part {reader}", f"part {voice}", interface, f"verify {gms}", phone]
+        steps = [f"part {reader}", f"part {voice}", interface, f"speed {phone}", f"verify {gms}"]
         steps += [f"speed {reader}", "com.a", "com.b", "com.c", voice, gms]
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("compiled"), steps)
@@ -1785,10 +1785,26 @@ class CompileTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(
             self.lines("compiled"),
-            ["com.android.settings", "com.android.phone"]
+            ["speed com.android.settings", "speed com.android.phone"]
             + ["com.a", "com.android.se", "com.b", "com.c", "com.android.systemui"],
         )
         self.assertIn("what every start runs is done", self.lines("said"))
+
+    def test_the_most_touched_apps_are_compiled_whole(self) -> None:
+        # The keyboard, the home screen and the settings are drawn by the interpreter
+        # in HyperOS until this; compiled whole (speed) they wait for nothing.
+        keyboard, home, settings = (
+            "com.google.android.inputmethod.latin",
+            "com.miui.home",
+            "com.android.settings",
+        )
+        self.packages(*self.PACKAGES, keyboard, home, settings)
+        self.assertEqual(self.run_start(), 0)
+        compiled = self.lines("compiled")
+        for package in (keyboard, home, settings):
+            self.assertIn(f"speed {package}", compiled)
+            self.assertNotIn(f"verify {package}", compiled)
+            self.assertNotIn(package, compiled)  # never left at ART's background filter
 
     def test_overlays_are_left_out_and_paths_may_be_odd(self) -> None:
         (self.root / "packages").write_text(
