@@ -69,6 +69,8 @@ public struct BootStanding: Equatable, Sendable {
 /// Reads a boot's console for the stage it reached and what stopped it, and
 /// keeps the console's end for the person to share. It is fed what
 /// `ConsoleScanner` is, and outlives the run, whose end is when it is read.
+/// The stages and faults are read from every line; only the log leaves out what
+/// one message repeats (`ConsoleRepeats`).
 public struct BootDiagnosis: Sendable {
     /// The console's end that is kept. A foreign system's boot writes a few
     /// thousand lines before it gives up.
@@ -95,6 +97,7 @@ public struct BootDiagnosis: Sendable {
     private var head = Data()
     private var tail = Data()
     private var dropped = false
+    private var repeats = ConsoleRepeats()
     private var restarts = 0
     private var exits: [String: Int] = [:]
     private var lastFailed: String?
@@ -122,6 +125,7 @@ public struct BootDiagnosis: Sendable {
     /// the fault, until the new boot gets as far as Android's completion.
     public mutating func beginBoot() {
         lines.reset()
+        store(repeats.reset())
         // The restart of a system that was up is not one of the row.
         restarts = stage == .completed ? 0 : restarts + 1
         stage = .nothing
@@ -145,12 +149,17 @@ public struct BootDiagnosis: Sendable {
         head = Data()
         tail = Data()
         dropped = false
+        repeats = ConsoleRepeats()
     }
 
     // MARK: Log
 
     private mutating func keep(_ data: Data) {
         guard stage != .completed else { return }
+        store(repeats.take(data))
+    }
+
+    private mutating func store(_ data: Data) {
         var rest = data[...]
         if head.count < Self.headLimit {
             let part = rest.prefix(Self.headLimit - head.count)
@@ -165,7 +174,7 @@ public struct BootDiagnosis: Sendable {
         }
     }
 
-    public var hasLog: Bool { !head.isEmpty }
+    public var hasLog: Bool { !head.isEmpty || !repeats.ending.isEmpty }
 
     /// The console as text, with the characters a terminal would act on left
     /// out. `containers` are the application's folders, which are named by an
@@ -174,6 +183,7 @@ public struct BootDiagnosis: Sendable {
         var bytes = head
         if dropped { bytes.append(Data("\n[...]\n".utf8)) }
         bytes.append(tail)
+        bytes.append(repeats.ending)
         var text = String(decoding: bytes.filter { $0 == 0x0a || $0 == 0x09 || $0 >= 0x20 && $0 != 0x7f }, as: UTF8.self)
         for (index, container) in containers.enumerated() where container.count > 1 {
             text = text.replacingOccurrences(of: container, with: "<container \(index + 1)>")

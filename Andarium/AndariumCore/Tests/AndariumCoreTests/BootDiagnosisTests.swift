@@ -185,8 +185,11 @@ struct BootDiagnosisTests {
     @Test func theLogKeepsBothEndsWithinItsLimit() {
         var result = BootDiagnosis()
         result.feed(Data("Linux version 6.18.54\n".utf8))
-        let line = Data((String(repeating: "x", count: 1023) + "\n").utf8)
-        for _ in 0..<4096 { result.feed(line) }
+        // Lines that differ in more than a number, which are no repeats.
+        for index in 0..<4096 {
+            let name = String(index, radix: 2).map { $0 == "0" ? Character("x") : "y" }
+            result.feed(Data((String(repeating: "x", count: 1023 - name.count) + name + "\n").utf8))
+        }
         result.feed(Data("the last line\u{1B}[0m at /var/Containers/A1/Library\n".utf8))
         let log = result.log(hiding: ["/var/Containers/A1"])
         #expect(log.hasPrefix("Linux version 6.18.54\n"))
