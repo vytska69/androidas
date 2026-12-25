@@ -487,7 +487,8 @@ struct AppEntry {
         }
         if let loaded { attach(model, carried: loaded.release, system: loaded.info, storage: storage) }
         model.firmware.machine = machineSystem
-        model.firmware.wasInterrupted = importRecovery == .interrupted
+        if importRecovery == .interrupted { model.firmware.reportInterruption() }
+        model.firmware.checkSupport()
         model.firmware.adopt = { [weak model] in
             guard let model else { return }
             do {
@@ -496,6 +497,7 @@ struct AppEntry {
                     model, carried: made.release, system: made.info,
                     storage: TwoDiskStorage(
                         locations: locations, release: made.release.identity, releaseDirectory: machineSystem.folder))
+                model.firmware.checkSupport()
             } catch {
                 model.systemMissing = true
                 throw error

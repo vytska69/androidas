@@ -54,10 +54,21 @@ struct ImportedSystemTests {
         #expect(!identity.isUnsignedProof)
     }
 
-    private func release(_ id: String, build: Int) -> ReleaseIdentity {
+    @Test(arguments: [
+        ("{}", "Imported; support pack without a name"),
+        (#"{"support": "85b46d992c1557c960ee", "bytes": 6965821440, "seconds": {"total": 812, "reading": 3, "writing": 640, "checking": 160, "finishing": 0}}"#,
+         "Imported in 812 s (reading 3, writing 640, checking 160), 6965 MB; support pack 85b46d992c15"),
+        (#"{"support": "85b46d992c1557c960ee", "refreshed_seconds": {"total": 14}}"#,
+         "Imported; support pack 85b46d992c15, put in later in 14 s"),
+    ])
+    func theLogSaysHowTheImportWent(_ source: String, _ line: String) throws {
+        #expect(try SystemInfo(manifest: manifest(source), appVersion: "1").importLine == line)
+    }
+
+    private func release(_ id: String, build: Int, disk: String = "a") -> ReleaseIdentity {
         ReleaseIdentity(
             releaseID: id, buildFingerprint: "f", buildNumber: build, securityPatch: "2026-11-01",
-            systemDiskSHA256: String(repeating: "a", count: 64), dataLayout: 1, minimumGiB: 4, defaultGiB: 8, maximumGiB: 64)
+            systemDiskSHA256: String(repeating: disk, count: 64), dataLayout: 1, minimumGiB: 4, defaultGiB: 8, maximumGiB: 64)
     }
 
     private func state(_ id: String, build: Int) -> InstanceState {
@@ -80,6 +91,29 @@ struct ImportedSystemTests {
         #expect(InstanceRules.decide(
             state: state(wrote, build: 1), dataDiskExists: false, snapshotExists: false,
             release: release(starts, build: 2)).action == .create)
+    }
+
+    /// The support pack changes the disk, not whose data it is.
+    @Test func anImportedSystemWithAnotherDiskKeepsItsData() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let files = InstanceFiles(directory: directory)
+        let first = release("imported-a", build: 1)
+        try files.apply(InstanceDecision(.create, ""), release: first)
+        try Data("data".utf8).write(to: files.data)
+
+        let second = release("imported-a", build: 1, disk: "b")
+        let decision = try files.decide(for: second)
+        #expect(decision.action == .boot)
+        #expect(try files.apply(decision, release: second).systemDiskSHA256 == second.systemDiskSHA256)
+        #expect(try files.readState()?.systemDiskSHA256 == second.systemDiskSHA256)
+        #expect(try Data(contentsOf: files.data) == Data("data".utf8))
+
+        // Andarium's own releases have one disk each.
+        #expect(InstanceRules.decide(
+            state: state("20261109-los24-r20", build: 1), dataDiskExists: true, snapshotExists: false,
+            release: release("20261109-los24-r20", build: 1, disk: "b")).action == .refuseConflict)
     }
 
     @Test func theSameFirmwareBootsAndAndariumsOwnReleasesStillUpdate() {

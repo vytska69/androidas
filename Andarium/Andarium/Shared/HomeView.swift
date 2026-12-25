@@ -387,6 +387,9 @@ struct HomeView: View {
         if model.firmware.wasInterrupted {
             InterruptedImportCard()
         }
+        if model.firmware.isOutdated {
+            OutdatedSystemCard()
+        }
         if let notice = model.notice {
             switch notice {
             case .closedInBackground:

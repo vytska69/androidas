@@ -2506,7 +2506,7 @@ final class AppModel {
         """
         Andarium \(system.appVersion)
         \(system.buildLabel), Android \(system.version) (\(system.release))
-        \(system.kernel)
+        \(system.kernel)\(system.importLine.map { "\n" + $0 } ?? "")
         Written \(Date.now.formatted(.iso8601))
         \(diagnosis.reportLine)
 
@@ -2892,6 +2892,12 @@ final class AppModel {
         // while it does, and nothing is written for one (`startWaitsForStikDebug`).
         guard !jitCoordinator.startWaitsForStikDebug else { return }
         guard !snapshotActivity.holdsGuestFiles else { return }
+        // An imported system gets this Andarium's support pack before it runs
+        // with it, and the start goes on after that.
+        if case .allowed = lifecycle.startVerdict(mode, host: host, plan: plan), firmware.updatesFirst(then: { [weak self] in
+            self?.rootActionCapture = rootCaptured
+            self?.start(mode, withoutRoot: withoutRoot, safeMode: safeMode)
+        }) { return }
         // A pause of root decided from the previous session's record and not
         // saved yet is settled first: the run's own record replaces that one.
         // Without it saved, no run begins (the alert says why).

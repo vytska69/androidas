@@ -41,6 +41,9 @@ public struct SystemInfo: Equatable, Sendable {
     /// The name of the firmware the person imported, as its files say it
     /// ("HyperOS 3.0.1"); nil for a release of Andarium's own Android.
     public var importedName: String?
+    /// What the import left on record of itself, for the console log, in English;
+    /// nil for a release of Andarium's own Android.
+    public var importLine: String?
     /// The system came from a phone's firmware.
     public var isImported: Bool { importedName != nil }
     public var appVersion: String
@@ -49,7 +52,7 @@ public struct SystemInfo: Equatable, Sendable {
         version: String, release: String, buildID: String? = nil,
         securityPatch: String? = nil, kernel: String, architecture: String,
         abis: [String] = [], displayEdges: Int = 0, mediaBridge: Int? = nil, speech: Int? = nil,
-        importedName: String? = nil, appVersion: String
+        importedName: String? = nil, importLine: String? = nil, appVersion: String
     ) {
         self.version = version
         self.release = release
@@ -62,6 +65,7 @@ public struct SystemInfo: Equatable, Sendable {
         self.mediaBridge = mediaBridge
         self.speech = speech
         self.importedName = importedName
+        self.importLine = importLine
         self.appVersion = appVersion
     }
 
@@ -133,6 +137,7 @@ public struct SystemInfo: Equatable, Sendable {
         // ("lineage-24-mainline-6.18-4k") and a phone's firmware the person
         // imported, which names itself in the manifest's `import` object.
         var importedName: String?
+        var importLine: String?
         var version = String(major)
         if family == Self.importedFamily {
             let source = root["import"] as? [String: Any]
@@ -141,6 +146,7 @@ public struct SystemInfo: Equatable, Sendable {
             }
             importedName = words("name") ?? words("file") ?? release
             version = words("android") ?? version
+            importLine = source.map { Self.importLine($0) }
         } else {
             let parts = family.split(separator: "-")
             guard parts.count >= 2, parts[0] == "lineage", Int(parts[1]) != nil else {
@@ -157,8 +163,24 @@ public struct SystemInfo: Equatable, Sendable {
             displayEdges: Self.displayEdgesVersion(android?["display_edges"]),
             mediaBridge: Self.protocolVersion(android?["media_bridge"]),
             speech: Self.protocolVersion(android?["speech"]),
-            importedName: importedName, appVersion: appVersion
+            importedName: importedName, importLine: importLine, appVersion: appVersion
         )
+    }
+
+    /// "Imported in 812 s (reading 3, writing 640, checking 160), 6966 MB; support
+    /// pack 85b46d992c15, put in later in 14 s". A support pack without a name is
+    /// from before imports recorded one.
+    static func importLine(_ source: [String: Any]) -> String {
+        func seconds(_ key: String) -> [String: Int]? { source[key] as? [String: Int] }
+        var line = "Imported"
+        if let all = seconds("seconds"), let total = all["total"] {
+            let parts = ["reading", "writing", "checking"].compactMap { part in all[part].map { "\(part) \($0)" } }
+            line += " in \(total) s" + (parts.isEmpty ? "" : " (\(parts.joined(separator: ", ")))")
+        }
+        if let bytes = source["bytes"] as? Int { line += ", \(bytes / 1_000_000) MB" }
+        line += "; support pack " + ((source["support"] as? String).map { String($0.prefix(12)) } ?? "without a name")
+        if let total = seconds("refreshed_seconds")?["total"] { line += ", put in later in \(total) s" }
+        return line
     }
 
     /// A kernel release as the screens say it: "6.18.54-g4bcc3653b86a" is

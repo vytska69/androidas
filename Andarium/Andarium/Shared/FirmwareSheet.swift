@@ -61,6 +61,7 @@ struct FirmwareSheet: View {
         case .importing(let info): importing(info, firmware: firmware)
         case .finished(let info): finished(info, firmware: firmware)
         case .failed(let failure): failed(failure, firmware: firmware)
+        case .updating: updating(firmware)
         }
     }
 
@@ -192,9 +193,31 @@ struct FirmwareSheet: View {
     }
 
     @ViewBuilder
+    private func updating(_ firmware: FirmwareModel) -> some View {
+        Section {
+            message(
+                FirmwareWords.updating, FirmwareWords.updatingText,
+                symbol: "arrow.triangle.2.circlepath", color: .accentColor)
+            HStack(spacing: 12) {
+                ProgressBar(value: firmware.fraction, label: String(localized: "Progress"))
+                Text(verbatim: "\(firmware.percent)%")
+                    .monospacedDigit()
+                    // The bar says it.
+                    .accessibilityHidden(true)
+            }
+            if let part = firmware.part {
+                Text(part).foregroundStyle(.secondary)
+            }
+        } footer: {
+            Text("Keep Andarium open and the device charged. The screen stays on.")
+        }
+        Section { cancelButton(firmware) }
+    }
+
+    @ViewBuilder
     private func finished(_ info: FirmwareInfo, firmware: FirmwareModel) -> some View {
         Section {
-            message(String(localized: "Import finished"), next(info, firmware: firmware), symbol: "checkmark.circle.fill", color: .accentColor)
+            message(FirmwareWords.finished, firmware.next(info), symbol: "checkmark.circle.fill", color: .accentColor)
         } footer: {
             Text("The first start takes long, and a phone\u{2019}s firmware may not start at all: it was not made for Andarium.")
         }
@@ -203,16 +226,6 @@ struct FirmwareSheet: View {
                 .font(.body.weight(.semibold))
                 .accessibilityIdentifier("firmware-done")
         }
-    }
-
-    private func next(_ info: FirmwareInfo, firmware: FirmwareModel) -> String {
-        if let name = firmware.target?.otherName {
-            return String(localized: "\(FirmwareWords.name(info)) is the system of \u{201C}\(name)\u{201D} now. Close and reopen Andarium to use it.")
-        }
-        if model.guest == nil {
-            return String(localized: "\(FirmwareWords.name(info)) is ready. Next, set up the virtual machine.")
-        }
-        return String(localized: "\(FirmwareWords.name(info)) is ready to start.")
     }
 
     @ViewBuilder
@@ -225,6 +238,13 @@ struct FirmwareSheet: View {
         } footer: {
             if model.systemMissing, firmware.target?.isInUse == true {
                 Text("This virtual machine has no system now.")
+            }
+        }
+        if failure.isUpdate, !model.systemMissing {
+            Section {
+                Button("Start Android") { firmware.startWithoutSheet() }
+                    .font(.body.weight(.semibold))
+                    .accessibilityIdentifier("firmware-start-anyway")
             }
         }
         Section {
@@ -357,11 +377,23 @@ struct InterruptedImportCard: View {
     var body: some View {
         NoticeCard(
             symbol: "exclamationmark.triangle.fill", color: .orange,
-            title: String(localized: "The firmware import was interrupted"),
-            text: String(localized: "Andarium was closed before the import ended. What it had written was removed; the firmware file was not changed. Import it again."),
+            title: FirmwareWords.interrupted, text: FirmwareWords.interruptedText,
             onClose: { withAnimation { model.firmware.wasInterrupted = false } }
         )
         .accessibilityIdentifier("home-import-interrupted")
+    }
+}
+
+/// The next start brings the imported system up to date first
+/// (`FirmwareModel.updatesFirst`): said before the person presses Start.
+struct OutdatedSystemCard: View {
+    var body: some View {
+        NoticeCard(
+            symbol: "arrow.triangle.2.circlepath", color: .accentColor,
+            title: String(localized: "Newer parts for this Android"),
+            text: String(localized: "The next start first adds the newer parts of this version of Andarium to the imported system. This can take a few minutes. Your apps and files stay.")
+        )
+        .accessibilityIdentifier("home-system-outdated")
     }
 }
 

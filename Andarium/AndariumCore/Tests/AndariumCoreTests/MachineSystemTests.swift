@@ -103,12 +103,43 @@ struct MachineSystemTests {
         try machine.system.remove()
     }
 
+    @Test func aSystemWithANewerPackTakesThePlaceOfItsOwn() throws {
+        let machine = try Machine()
+        try machine.put("system", id: "a")
+        #expect(throws: (any Error).self) { try machine.system.replaceWithRefreshed() }
+        #expect(machine.id == "a")
+        try machine.put("system.update", id: "a2")
+        try machine.system.replaceWithRefreshed()
+        #expect(machine.names == ["system"])
+        #expect(machine.id == "a2")
+    }
+
+    /// A process that ended in the middle of it leaves a system, and no word of an import.
+    @Test func anUpdateThatWasCutOffIsQuiet() throws {
+        let machine = try Machine()
+        try machine.put("system", id: "a")
+        try machine.put("system.update.partial", id: nil)
+        #expect(machine.system.recover() == .nothing)
+        try machine.put("system.update", id: "a2")
+        #expect(machine.system.recover() == .nothing)
+        #expect(machine.names == ["system"])
+        #expect(machine.id == "a")
+
+        try FileManager.default.moveItem(
+            at: machine.system.folder, to: machine.system.directory.appendingPathComponent("system.old"))
+        try machine.put("system.update", id: "a2")
+        #expect(machine.system.recover() == .nothing)
+        #expect(machine.names == ["system"])
+        #expect(machine.id == "a2")
+    }
+
     @Test func anImportThatFailedLeavesNothingOfItsOwn() throws {
         let machine = try Machine()
         try machine.put("system", id: "a")
         try machine.put("system.new", id: "b")
         try machine.put("system.new.partial", id: nil)
         try machine.put("system.partial", id: nil)
+        try machine.put("system.update", id: "a2")
         machine.system.discardStaged()
         #expect(machine.names == ["system"])
     }

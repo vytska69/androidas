@@ -16,6 +16,9 @@ public struct MachineSystem: Equatable, Sendable {
     static let stagedName = "system.new"
     /// The system a swap put aside, on its way out.
     static let retiredName = "system.old"
+    /// The system there is with a newer support pack, until it is whole. It can
+    /// take the old one's place at any time: the same data belongs to both.
+    static let refreshedName = "system.update"
     /// What the importer adds to the folder it was given while it writes.
     static let partialSuffix = ".partial"
     static let manifestName = "release-manifest.json"
@@ -31,10 +34,12 @@ public struct MachineSystem: Equatable, Sendable {
     public var folder: URL { directory.appendingPathComponent(Self.folderName, isDirectory: true) }
     /// Where the system that is to replace it is imported.
     public var staged: URL { directory.appendingPathComponent(Self.stagedName, isDirectory: true) }
+    /// Where the system there is gets a newer support pack.
+    public var refreshed: URL { directory.appendingPathComponent(Self.refreshedName, isDirectory: true) }
     private var retired: URL { directory.appendingPathComponent(Self.retiredName, isDirectory: true) }
 
     private var partials: [URL] {
-        [Self.folderName, Self.stagedName].map {
+        [Self.folderName, Self.stagedName, Self.refreshedName].map {
             directory.appendingPathComponent($0 + Self.partialSuffix, isDirectory: true)
         }
     }
@@ -67,7 +72,17 @@ public struct MachineSystem: Equatable, Sendable {
         var result = Recovery.nothing
         for partial in partials where manager.fileExists(atPath: partial.path) {
             try? manager.removeItem(at: partial)
-            result = .interrupted
+            // The next start brings the system up to date again, so nobody has to
+            // hear of one that was cut off.
+            if partial.lastPathComponent != Self.refreshedName + Self.partialSuffix { result = .interrupted }
+        }
+        if manager.fileExists(atPath: refreshed.path) {
+            if !manager.fileExists(atPath: folder.path), Self.isSystem(refreshed),
+               (try? manager.moveItem(at: refreshed, to: folder)) != nil {
+                excludeFromBackup()
+            } else {
+                try? manager.removeItem(at: refreshed)
+            }
         }
         if manager.fileExists(atPath: staged.path) {
             if !manager.fileExists(atPath: folder.path), Self.isSystem(staged),
@@ -85,11 +100,16 @@ public struct MachineSystem: Equatable, Sendable {
 
     /// Puts the imported system in place of the one that is there. The caller
     /// has settled the data first.
-    public func replaceWithStaged() throws {
-        let manager = FileManager.default
-        guard Self.isSystem(staged) else { throw CocoaError(.fileNoSuchFile) }
+    public func replaceWithStaged() throws { try replace(with: staged) }
+
+    /// Puts the system with the newer support pack in place of the one it was
+    /// made from. The data stays.
+    public func replaceWithRefreshed() throws { try replace(with: refreshed) }
+
+    private func replace(with new: URL) throws {
+        guard Self.isSystem(new) else { throw CocoaError(.fileNoSuchFile) }
         try remove()
-        try manager.moveItem(at: staged, to: folder)
+        try FileManager.default.moveItem(at: new, to: folder)
         excludeFromBackup()
     }
 
@@ -104,7 +124,7 @@ public struct MachineSystem: Equatable, Sendable {
 
     /// Removes what an import that ended with an error or was cancelled left.
     public func discardStaged() {
-        for url in partials + [staged] { try? FileManager.default.removeItem(at: url) }
+        for url in partials + [staged, refreshed] { try? FileManager.default.removeItem(at: url) }
     }
 
     /// Keeps the system, and what an import writes, out of every backup.
@@ -112,7 +132,7 @@ public struct MachineSystem: Equatable, Sendable {
         #if canImport(Darwin)
         var excluded = URLResourceValues()
         excluded.isExcludedFromBackup = true
-        for url in partials + [folder, staged] where FileManager.default.fileExists(atPath: url.path) {
+        for url in partials + [folder, staged, refreshed] where FileManager.default.fileExists(atPath: url.path) {
             var target = url
             try? target.setResourceValues(excluded)
         }

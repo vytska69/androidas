@@ -96,6 +96,8 @@ final class FirmwareModel {
         var detail: String?
         /// The original could not be read: a copy may be.
         var offersCopy = false
+        /// It was the update of the system that is there, which still starts.
+        var isUpdate = false
     }
 
     enum Stage: Equatable {
@@ -106,6 +108,8 @@ final class FirmwareModel {
         case importing(FirmwareInfo)
         case finished(FirmwareInfo)
         case failed(Failure)
+        /// The system there is gets the newer support pack, before a start.
+        case updating
 
         /// Which screen it is: VoiceOver moves to its heading when it changes.
         var screen: Int {
@@ -116,6 +120,7 @@ final class FirmwareModel {
             case .importing: 3
             case .finished: 4
             case .failed: 5
+            case .updating: 6
             }
         }
     }
@@ -129,6 +134,11 @@ final class FirmwareModel {
             [URL], URL, URL, @escaping @Sendable (FirmwareProgress) -> Void, @escaping @Sendable () -> Bool
         ) throws -> FirmwareInfo = {
             try FirmwareImporter.run($0, support: $1, into: $2, progress: $3, isCancelled: $4)
+        }
+        var refresh: @Sendable (
+            URL, URL, URL, @escaping @Sendable (FirmwareProgress) -> Void, @escaping @Sendable () -> Bool
+        ) throws -> Void = {
+            try FirmwareImporter.refresh($0, support: $1, into: $2, progress: $3, isCancelled: $4)
         }
         var freeBytes: () -> UInt64 = { HostStorage.freeBytes() }
         /// The parts every imported system needs, which Andarium carries.
@@ -151,9 +161,10 @@ final class FirmwareModel {
         didSet {
             // A device that locks itself suspends Andarium, and with it the
             // import, or the wait for a file of iCloud Drive.
-            let works = stage == .reading || isImporting
+            let works = isWorking
             if works != wasWorking { UIApplication.shared.isIdleTimerDisabled = works }
             wasWorking = works
+            if !works { endBackgroundTime() }
         }
     }
     @ObservationIgnored private var wasWorking = false
@@ -164,6 +175,10 @@ final class FirmwareModel {
     private(set) var isCancelling = false
     /// An import that an earlier process did not finish was removed at this start.
     var wasInterrupted = false
+    /// The system was imported with an older support pack than Andarium carries,
+    /// and the next start brings it up to date first. Off again once that failed
+    /// or was cancelled: a start is never held up twice.
+    private(set) var isOutdated = false
     /// The system picker is up, for the originals or for copies of them.
     var picking = false
     var pickingCopies = false
@@ -172,6 +187,16 @@ final class FirmwareModel {
     @ObservationIgnored private var cancel = FirmwareCancel()
     @ObservationIgnored private var announcer = ProgressAnnouncer()
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var startAfterUpdate: @MainActor () -> Void = {}
+    /// What is said around a stay in the background, and the time iOS gives there.
+    @ObservationIgnored private var voice = ImportVoice()
+    @ObservationIgnored private var endWords = ""
+    @ObservationIgnored private var backgroundTime: PauseTaskAssertion?
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+
+    isolated deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    }
 
     /// Firmware is offered here.
     var isOffered: Bool { machine != nil }
@@ -182,7 +207,7 @@ final class FirmwareModel {
     }
 
     /// The files are read or written: the sheet stays.
-    var isWorking: Bool { isImporting || stage == .reading }
+    var isWorking: Bool { isImporting || stage == .reading || stage == .updating }
 
     var percent: Int { Int((fraction * 100).rounded(.down)) }
 
@@ -254,8 +279,8 @@ final class FirmwareModel {
         guard let support = services.support, FileManager.default.fileExists(atPath: support.path) else {
             return fail(Failure(title: FirmwareWords.failed, text: FirmwareWords.noSupport))
         }
+        begun()
         stage = .reading
-        isCancelling = false
         cancel = FirmwareCancel()
         let token = cancel
         let urls = files.urls
@@ -298,12 +323,9 @@ final class FirmwareModel {
     func startImport() {
         guard case let .summary(info, plan) = stage, let target, let files, let support = services.support else { return }
         if case .short = plan.room { return }
+        begun()
         stage = .importing(info)
-        fraction = 0
-        part = nil
-        isCancelling = false
         wasInterrupted = false
-        announcer = ProgressAnnouncer()
         cancel = FirmwareCancel()
         let token = cancel
         task = Task {
@@ -312,6 +334,7 @@ final class FirmwareModel {
                 over()
                 letGo()
                 stage = .finished(made)
+                sayEnd(FirmwareWords.finished + ". " + next(made))
             } catch {
                 target.system.discardStaged()
                 over()
@@ -354,6 +377,17 @@ final class FirmwareModel {
         return made
     }
 
+    /// What a finished import leads to.
+    func next(_ info: FirmwareInfo) -> String {
+        if let name = target?.otherName {
+            return String(localized: "\(FirmwareWords.name(info)) is the system of \u{201C}\(name)\u{201D} now. Close and reopen Andarium to use it.")
+        }
+        if app?.guest == nil {
+            return String(localized: "\(FirmwareWords.name(info)) is ready. Next, set up the virtual machine.")
+        }
+        return String(localized: "\(FirmwareWords.name(info)) is ready to start.")
+    }
+
     private func eraseData(of target: Target) async throws {
         if target.isInUse, let app {
             try await app.eraseForNewSystem(withoutRuntime: eraseWithoutRuntime)
@@ -366,7 +400,7 @@ final class FirmwareModel {
     }
 
     private func progressed(_ progress: FirmwareProgress, token: FirmwareCancel) {
-        guard isImporting, token === cancel, !token.isCancelled else { return }
+        guard isImporting || stage == .updating, token === cancel, !token.isCancelled else { return }
         let next = min(max(progress.fraction, fraction), 1)
         // A screen that is drawn again for each block would cost more than the block.
         if next >= 1 || Int(next * 1000) > Int(fraction * 1000) { fraction = next }
@@ -393,7 +427,7 @@ final class FirmwareModel {
         isCancelling = false
         letGo()
         stage = .choosing
-        VoiceOver.announce(FirmwareWords.cancelled, priority: .high)
+        sayEnd(FirmwareWords.cancelled)
     }
 
     private func ended(with error: any Error) {
@@ -403,9 +437,157 @@ final class FirmwareModel {
 
     private func fail(_ failure: Failure) {
         isCancelling = false
-        // VoiceOver moves where the screen changes; here only its words do.
-        if case .failed = stage { VoiceOver.announce("\(failure.title). \(failure.text)", priority: .high) }
         stage = .failed(failure)
+        sayEnd("\(failure.title). \(failure.text)")
+    }
+
+    // MARK: A newer support pack
+
+    /// Looks whether the system in use was imported with an older support pack.
+    func checkSupport() {
+        guard let machine, let support = services.support else { return }
+        isOutdated = FirmwareImporter.isOutdated(machine.folder, support: support)
+    }
+
+    /// Brings an outdated system up to date and then calls `start`; false where
+    /// there is nothing to do. The data and the firmware's own part stay, and
+    /// the firmware's file is not needed. Where it fails, the system is as it
+    /// was, and the next start takes it so.
+    func updatesFirst(then start: @escaping @MainActor () -> Void) -> Bool {
+        guard isOutdated, !isWorking, let app, let machine, let support = services.support else { return false }
+        letGo()
+        target = Target(system: machine)
+        startAfterUpdate = start
+        begun()
+        stage = .updating
+        cancel = FirmwareCancel()
+        let token = cancel
+        task = Task {
+            do {
+                try await update(machine, support: support, token: token)
+                isOutdated = false
+                over()
+                // A start in the background would be paused at once.
+                while UIApplication.shared.applicationState == .background {
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+                begun()
+                stage = .choosing
+                startWithoutSheet()
+            } catch {
+                machine.discardStaged()
+                isOutdated = false
+                over()
+                if (error as? FirmwareImportError) == .cancelled || token.isCancelled {
+                    isCancelling = false
+                    stage = .choosing
+                    app.sheet = nil
+                    sayEnd(FirmwareWords.updateStopped)
+                } else {
+                    fail(FirmwareWords.updateFailure(error, isMissing: app.systemMissing))
+                }
+            }
+        }
+        app.presentFirmware()
+        return true
+    }
+
+    private func update(_ system: MachineSystem, support: URL, token: FirmwareCancel) async throws {
+        system.discardStaged()
+        let refresh = services.refresh
+        let (old, new) = (system.folder, system.refreshed)
+        let report: @Sendable (FirmwareProgress) -> Void = { [weak self] progress in
+            guard let self else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.progressed(progress, token: token) } }
+        }
+        try await Self.offMain { try refresh(old, support, new, report) { token.isCancelled } }
+        if token.isCancelled { throw FirmwareImportError.cancelled }
+        do {
+            try system.replaceWithRefreshed()
+        } catch {
+            // It ended halfway: the whole one takes the place, as at a launch.
+            system.recover()
+        }
+        try adopt()
+    }
+
+    /// Starts the system as it is, from the screen that says the update failed.
+    func startWithoutSheet() {
+        app?.sheet = nil
+        let start = startAfterUpdate
+        startAfterUpdate = {}
+        Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            start()
+        }
+    }
+
+    // MARK: Around a stay in the background
+
+    /// Work begins, in front.
+    private func begun() {
+        voice.begin()
+        announcer = ProgressAnnouncer()
+        fraction = 0
+        part = nil
+        isCancelling = false
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) {
+                [weak self] _ in MainActor.assumeIsolated { self?.leftForeground() }
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) {
+                [weak self] _ in MainActor.assumeIsolated { self?.returned() }
+            },
+        ]
+    }
+
+    /// The work goes on for the time iOS gives, and waits after that.
+    private func leftForeground() {
+        guard isWorking else { return }
+        voice.left()
+        endBackgroundTime()
+        backgroundTime = PauseTaskAssertion(named: "firmware-import") { [weak self] in self?.voice.timeRanOut() }
+    }
+
+    private func endBackgroundTime() {
+        backgroundTime?.end()
+        backgroundTime = nil
+    }
+
+    private func returned() {
+        endBackgroundTime()
+        let words = switch voice.returned(percent: isWorking && stage != .reading ? percent : nil) {
+        case .goesOn(let percent): FirmwareWords.goesOn(percent)
+        case .wasHeldUp(let percent): FirmwareWords.wasHeldUp(percent)
+        case .ended: endWords
+        case nil: ""
+        }
+        sayLater(words, after: .seconds(1))
+    }
+
+    /// How it ended, at once or on the return: whole, as an announcement of high
+    /// priority can take the place of what VoiceOver says of the new screen.
+    private func sayEnd(_ words: String) {
+        endWords = words
+        if voice.ended() { VoiceOver.announce(words, priority: .high) }
+    }
+
+    /// Says `words` once VoiceOver is done with the screen that came up.
+    private func sayLater(_ words: String, after delay: Duration) {
+        guard !words.isEmpty else { return }
+        Task {
+            try? await Task.sleep(for: delay)
+            VoiceOver.announce(words, priority: .high)
+        }
+    }
+
+    /// An earlier process did not finish an import: Home's card, and its words
+    /// once Home is up.
+    func reportInterruption() {
+        wasInterrupted = true
+        sayLater("\(FirmwareWords.interrupted). \(FirmwareWords.interruptedText)", after: .seconds(2))
     }
 
     /// Runs `work`, which blocks for as long as it takes, on a thread that may.
@@ -446,6 +628,11 @@ extension AppModel {
     func openFirmware(for machine: VirtualMachine? = nil, picks: Bool = false, afterDialog: Bool = false) {
         guard firmware.isOffered else { return }
         firmware.begin(for: machine, picks: picks && !afterDialog)
+        presentFirmware(afterDialog: afterDialog)
+    }
+
+    /// Shows the firmware sheet, after the sheet or the dialog there is.
+    func presentFirmware(afterDialog: Bool = false) {
         guard afterDialog || sheet != nil else {
             sheet = .firmware
             return

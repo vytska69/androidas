@@ -144,7 +144,7 @@ enum PhoneProperties {
         for name in partitions {
             guard let partition = disk.partitions.first(where: { $0.name == name }) else { continue }
             let source = try written.slice(partition.start, partition.size, name)
-            var room = partition.contentBytes..<partition.size
+            var room = partition.room
             do {
                 let reader = try FileSystems.open(source)
                 for path in files {

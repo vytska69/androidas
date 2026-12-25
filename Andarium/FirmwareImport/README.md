@@ -13,7 +13,8 @@ macOS and Linux.
 
 `FirmwareImporter` is the whole interface. `inspect` says what a file holds
 without writing; `run` writes the folder and publishes it only when it is
-complete. Both block and are cancelled through a closure.
+complete, as `refresh` does with a system that is there. All block and are
+cancelled through a closure.
 
 ## Contracts
 
@@ -64,6 +65,21 @@ complete. Both block and are cancelled through a closure.
   `product` as folders, and for a policy the compiler refuses. The manifest has
   the outcome under `policy_precompiled`. A change of the CIL files that init
   gives `secilc`, of its options or of `SEPOLICY_VERSION` must be made here too.
+- `refresh` gives a system that was imported with another support pack this one,
+  without the firmware's file. The manifest's `import.support` names what an
+  import took from the application (`SupportPack.identity`); `isOutdated` compares
+  it, and a system without it counts as older. The firmware's partitions and the
+  unpacked modules stay in their places, checked against the old layout, and the
+  rest is made as an import makes it: the result is what an import with the new
+  pack writes, byte for byte while the pack's images fit their places. On APFS the
+  disk is a clone, so only the pack's size is needed. The runtime wants every
+  partition right behind the one before, so what a grown image leaves becomes a
+  partition `spare_N` that nobody mounts. The `release_id` stays, and with it the
+  data. A property that is no longer disabled stays a comment. A change of the
+  importer that older imports are to have as well raises `SupportPack.revision`;
+  the lists of `PhoneProperties` count by themselves.
+- The manifest says under `import.seconds` how long the import took, whole and by
+  its parts, and under `import.bytes` the disk's size.
 - An incremental or encrypted package is refused. A system that may not boot is
   imported with a warning.
 - The package has no words for people: the application words its errors and
@@ -74,6 +90,7 @@ complete. Both block and are cancelled through a closure.
 ```sh
 swift run firmware-import inspect --support DIR FILE...
 swift run firmware-import run --support DIR --out DIR FILE...
+swift run firmware-import refresh --support DIR --out NEW-DIR OLD-DIR
 ```
 
 `swift test` needs `python3`, `mkfs.erofs`, `mke2fs`, `debugfs` and the shared libraries of

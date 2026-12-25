@@ -2910,25 +2910,6 @@ final class LivePauseEffects: PauseEffects {
     }
 }
 
-/// A background-task assertion that keeps the process scheduled until it ends:
-/// the caller ends it, or iOS expires it. Ending it twice is harmless.
-@MainActor
-final class PauseTaskAssertion {
-    private var identifier = UIBackgroundTaskIdentifier.invalid
-
-    init(named name: String) {
-        identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-            MainActor.assumeIsolated { self?.end() }
-        }
-    }
-
-    func end() {
-        guard identifier != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(identifier)
-        identifier = .invalid
-    }
-}
-
 // MARK: Snapshots
 
 /// The guest's data snapshots. The application's own state is the lock on the

@@ -3169,6 +3169,74 @@
         }
       }
     },
+    "Andarium is still working: %lld percent." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium sigue trabajando: %lld por ciento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andariumは作業を続けています。%lldパーセントです。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Andarium“ tebedirba. Atlikta procentų: %lld."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium仍在处理：百分之%lld。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium仍在處理：百分之%lld。"
+          }
+        }
+      }
+    },
+    "Andarium needs %@ of free space for this, and %@ is free." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium necesita %1$@ de espacio libre para esto y hay %2$@ libres."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これには%1$@の空き容量が必要ですが、空きは%2$@です。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tam „Andarium“ reikia %1$@ laisvos vietos, o laisva yra %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium为此需要%1$@的可用空间，现有%2$@可用。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andarium為此需要%1$@的可用空間，目前有%2$@可用。"
+          }
+        }
+      }
+    },
     "Andarium runs the Android system inside a firmware file, such as Xiaomi HyperOS or Samsung One UI. Download the full firmware from the maker first, then choose it here." : {
       "localizations" : {
         "es" : {
@@ -5709,6 +5777,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "低功耗藍牙"
+          }
+        }
+      }
+    },
+    "Bringing Android up to date" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizando Android"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidを更新しています"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atnaujinama „Android“ sistema"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在更新Android"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在更新Android"
           }
         }
       }
@@ -11051,6 +11153,40 @@
         }
       }
     },
+    "iOS had paused Andarium in the background. It goes on now: %lld percent." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS había pausado Andarium en segundo plano. Ahora continúa: %lld por ciento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バックグラウンドでiOSがAndariumを一時停止していました。今、再開しました。%lldパーセントです。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„iOS“ buvo pristabdžiusi „Andarium“ fone. Dabar darbas tęsiamas. Atlikta procentų: %lld."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS曾在后台暂停Andarium。现在继续：百分之%lld。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS曾在背景暫停Andarium。現在繼續：百分之%lld。"
+          }
+        }
+      }
+    },
     "iOS is not allowing Andarium to use Bluetooth. Turn on Bluetooth for Andarium in Settings, then come back to use it." : {
       "localizations" : {
         "es" : {
@@ -12926,6 +13062,40 @@
         }
       }
     },
+    "Newer parts for this Android" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Componentes más nuevos para este Android"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このAndroid用の新しい部品"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naujesnės šios „Android“ sistemos dalys"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此Android有较新的组件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此Android有較新的元件"
+          }
+        }
+      }
+    },
     "Next start: %@" : {
       "comment" : "A line under the name of the virtual machine in use, once the person has chosen another for the next start: the argument is the name of that one.",
       "localizations" : {
@@ -13871,6 +14041,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "虛擬機器的檔案與此App版本不相符時無法使用。"
+          }
+        }
+      }
+    },
+    "Nothing was changed. Android starts as before, with your apps and files, but without the improvements of this version. Andarium tries again when you next open it. You can also import the firmware again, but that erases the data of this virtual machine." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha cambiado nada. Android se inicia como antes, con tus apps y archivos, pero sin las mejoras de esta versión. Andarium lo intentará de nuevo la próxima vez que lo abras. También puedes volver a importar el firmware, pero eso borra los datos de esta máquina virtual."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "何も変更されていません。Androidはこれまでどおり、アプリとファイルを残したまま起動しますが、このバージョンの改善は含まれません。次にAndariumを開いて起動するときに、もう一度試します。ファームウェアを読み込み直すこともできますが、この仮想マシンのデータは消去されます。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niekas nepakeista. „Android“ pasileidžia kaip anksčiau, su tavo programomis ir failais, bet be šios versijos patobulinimų. Kitą kartą atidarius „Andarium“ bus bandoma dar kartą. Gali ir iš naujo importuoti programinę įrangą, bet tai ištrins šios virtualiosios mašinos duomenis."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未作任何更改。Android会照常启动，你的App和文件都在，但没有此版本的改进。下次打开Andarium时会再试一次。你也可以重新导入固件，但这会抹掉此虚拟机的数据。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未作任何變更。Android會照常啟動，你的App和檔案都在，但沒有此版本的改進。下次打開Andarium時會再試一次。你也可以重新匯入韌體，但這會清除此虛擬機的資料。"
           }
         }
       }
@@ -18463,6 +18667,40 @@
         }
       }
     },
+    "Start Android" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar Android"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Androidを起動"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paleisti „Android“"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启动Android"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "啟動Android"
+          }
+        }
+      }
+    },
     "Start in safe mode" : {
       "comment" : "Button on Home's Root cards and the unfinished-update card, and the alert's Start: starts Android with the Magisk modules off.",
       "localizations" : {
@@ -21085,6 +21323,40 @@
         }
       }
     },
+    "The next start first adds the newer parts of this version of Andarium to the imported system. This can take a few minutes. Your apps and files stay." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El próximo inicio añade primero al sistema importado los componentes más nuevos de esta versión de Andarium. Puede tardar unos minutos. Tus apps y archivos se conservan."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次回の起動では、まずこのバージョンのAndariumの新しい部品を、読み込んだシステムに追加します。数分かかることがあります。アプリとファイルはそのまま残ります。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kitą kartą paleidžiant į importuotą sistemą pirmiausia bus pridėtos naujesnės šios „Andarium“ versijos dalys. Tai gali užtrukti kelias minutes. Tavo programos ir failai lieka."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下次启动时，会先将此版本Andarium的较新组件添加到所导入的系统。这可能需要几分钟。你的App和文件会保留。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下次啟動時，會先將此版本Andarium的較新元件加入所匯入的系統。這可能需要幾分鐘。你的App和檔案會保留。"
+          }
+        }
+      }
+    },
     "The next start updates it to %@." : {
       "comment" : "Follows the note above when a restore brings an older system back; %@ is the release.",
       "localizations" : {
@@ -21392,6 +21664,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法建立快照"
+          }
+        }
+      }
+    },
+    "The system could not be brought up to date" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo actualizar el sistema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システムを更新できませんでした"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistemos atnaujinti nepavyko"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更新系统"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法更新系統"
           }
         }
       }
@@ -23583,6 +23889,40 @@
         }
       }
     },
+    "This version of Andarium has newer parts for the imported system and adds them now. This can take a few minutes. Your apps and files stay, and Android starts by itself afterwards." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versión de Andarium tiene componentes más nuevos para el sistema importado y los está añadiendo. Puede tardar unos minutos. Tus apps y archivos se conservan, y después Android se inicia solo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバージョンのAndariumには、読み込んだシステム用の新しい部品があり、今それを追加しています。数分かかることがあります。アプリとファイルはそのまま残り、終わるとAndroidが自動的に起動します。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šioje „Andarium“ versijoje yra naujesnių importuotos sistemos dalių, ir jos dabar pridedamos. Tai gali užtrukti kelias minutes. Tavo programos ir failai lieka, o paskui „Android“ pasileis pati."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本的Andarium带有适用于所导入系统的较新组件，现在正在添加。这可能需要几分钟。你的App和文件会保留，完成后Android会自动启动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此版本的Andarium帶有適用於所匯入系統的較新元件，現在正在加入。這可能需要幾分鐘。你的App和檔案會保留，完成後Android會自動啟動。"
+          }
+        }
+      }
+    },
     "This virtual machine has no system now." : {
       "localizations" : {
         "es" : {
@@ -24767,6 +25107,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用「更新並啟動」可重試，或清除虛擬機器以重新開始。"
+          }
+        }
+      }
+    },
+    "Update cancelled. The next start uses the system as it was." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización cancelada. El próximo inicio usa el sistema tal como estaba."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新をキャンセルしました。次回の起動では、これまでのシステムを使います。"
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atnaujinimas atšauktas. Kitą kartą bus paleista tokia sistema, kokia buvo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消更新。下次启动会使用原来的系统。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消更新。下次啟動會使用原來的系統。"
           }
         }
       }

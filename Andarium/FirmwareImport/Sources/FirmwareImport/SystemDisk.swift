@@ -20,13 +20,16 @@ struct SystemDisk {
         var source: ByteSource
         /// What the image's SHA-256 has to be, where that is known.
         var expected: [UInt8]?
+        /// Where the free room begins, where that is not the image's end: a
+        /// partition of a finished system disk is one image with its room.
+        var free: Int64?
         /// What was written over the image since, in this order.
         var changes: [Change] = []
         var size: Int64 { roundUp(imageBytes, to: SystemDisk.alignment) }
         /// What is still free behind the image and its changes, in the partition.
         var room: Range<Int64> {
             let end = changes.map { $0.offset + Int64($0.new.count) - start }.max() ?? 0
-            return min(size, max(contentBytes, end))..<size
+            return min(size, max(free ?? contentBytes, end))..<size
         }
     }
 
@@ -83,7 +86,7 @@ struct SystemDisk {
     /// `room` is the size of an image that `replace` may put in a partition's
     /// place later.
     init(_ images: [(name: String, source: ByteSource, expected: [UInt8]?)], room: [String: Int64] = [:]) throws {
-        var at = roundUp(2 * Self.sector + Self.tableBytes, to: Self.alignment)
+        var at = Self.firstPlace
         var result: [Partition] = []
         for image in images {
             guard image.source.size > 0, image.source.size <= Self.largestPartition else {
@@ -100,6 +103,23 @@ struct SystemDisk {
         partitions = result
         size = Self.size(partitionsEnd: at)
     }
+
+    /// Partitions that are in their places already: one behind the other from the
+    /// table on, as the runtime wants every disk.
+    init(placed: [Partition]) throws {
+        var at = Self.firstPlace
+        for partition in placed {
+            guard partition.start == at, partition.imageBytes > 0, partition.contentBytes <= partition.size,
+                partition.size <= Self.largestPartition
+            else { throw FirmwareImportError.unsupported("\(partition.name): place") }
+            at += partition.size
+        }
+        guard placed.count <= Self.entryCount else { throw FirmwareImportError.unsupported("partition count") }
+        partitions = placed
+        size = Self.size(partitionsEnd: at)
+    }
+
+    static var firstPlace: Int64 { roundUp(2 * sector + tableBytes, to: alignment) }
 
     private static func size(partitionsEnd end: Int64) -> Int64 {
         roundUp(end + tableBytes + sector, to: alignment)
@@ -242,19 +262,35 @@ struct SystemDisk {
         try file.synchronize()
     }
 
-    private func writeTables(_ file: OutputFile) throws {
+    func writeTables(_ file: OutputFile) throws {
         try file.resize(size)
         let (front, back) = try table()
         try front.withUnsafeBytes { try file.write($0, at: 0) }
         try back.withUnsafeBytes { try file.write($0, at: size - Int64(back.count)) }
     }
 
-    func write(_ name: String, to file: OutputFile, work: Work) throws {
+    /// Writes a partition over what the file has in its place, zeros too.
+    func overwrite(_ name: String, in file: OutputFile, written: ByteSource, work: Work) throws {
+        try write(name, to: file, work: work, zeros: true)
+        for partition in partitions where partition.name == name {
+            var at = partition.start + partition.contentBytes
+            let rest = try written.slice(at, partition.size - partition.contentBytes, name)
+            try readAll(rest, count: rest.size, work: work) { part in
+                if fw_is_zero(part.baseAddress, part.count) == 0 {
+                    let zeros = [UInt8](repeating: 0, count: part.count)
+                    try zeros.withUnsafeBytes { try file.write($0, at: at) }
+                }
+                at += Int64(part.count)
+            }
+        }
+    }
+
+    func write(_ name: String, to file: OutputFile, work: Work, zeros: Bool = false) throws {
         for partition in partitions where partition.name == name {
             work.rename(.partition(name))
             var at = partition.start
             try readAll(partition.source, count: partition.contentBytes, work: work) { part in
-                if fw_is_zero(part.baseAddress, part.count) == 0 { try file.write(part, at: at) }
+                if zeros || fw_is_zero(part.baseAddress, part.count) == 0 { try file.write(part, at: at) }
                 at += Int64(part.count)
             }
         }
@@ -354,10 +390,11 @@ final class OutputFile {
     private var unsynchronized = 0
 
     /// `needed` is what the whole import writes, for the message about space.
-    init(_ url: URL, needed: Int64) throws {
+    /// The file is new, but for a copy that is to be changed.
+    init(_ url: URL, needed: Int64, isCopy: Bool = false) throws {
         self.url = url
         self.needed = needed
-        descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        descriptor = open(url.path, O_WRONLY | (isCopy ? 0 : O_CREAT | O_EXCL) | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw FirmwareImportError.write(url.lastPathComponent) }
     }
 
