@@ -21,7 +21,18 @@ on:
         description: What to boot
         type: choice
         default: release
-        options: [release, lineage-xiaomi, lineage-pixel, aosp-gsi]
+        options: [release, lineage-xiaomi, lineage-pixel, aosp-gsi, hyperos]
+      firmware_url:
+        description: >-
+          For firmware=hyperos: a URL the runner can download the Xiaomi
+          fastboot ROM from (a .tgz/.zip/.tar.md5 with super.img or sparsechunks
+          and payload). Left empty, secrets.HYPEROS_FIRMWARE_URL is used.
+        default: ''
+      firmware_sum:
+        description: >-
+          For firmware=hyperos: the ROM's checksum as "sha256 <hex>" or
+          "md5 <hex>". Left empty, no checksum is verified.
+        default: ''
       memory_mib:
         description: Guest memory in MiB (at least 1536, a multiple of 64)
         default: '2048'
@@ -159,6 +170,14 @@ jobs:
         if: inputs.firmware != 'release'
         env:
           FIRMWARE: ${{ inputs.firmware }}
+          # For firmware=hyperos: the proprietary Xiaomi ROM is not in any repository,
+          # so its source is given at dispatch (firmware_url/firmware_sum) or kept as a
+          # repository secret. Passed through the environment so a URL with shell
+          # characters cannot run as a command.
+          FIRMWARE_URL: ${{ inputs.firmware_url }}
+          FIRMWARE_SUM: ${{ inputs.firmware_sum }}
+          HYPEROS_FIRMWARE_URL: ${{ secrets.HYPEROS_FIRMWARE_URL }}
+          HYPEROS_FIRMWARE_SHA256: ${{ secrets.HYPEROS_FIRMWARE_SHA256 }}
         run: |
           case "$FIRMWARE" in
             lineage-xiaomi)
@@ -170,12 +189,34 @@ jobs:
             aosp-gsi)
               url=https://sourceforge.net/projects/andyyan-gsi/files/aosp-pure-userdebug/CP2A.260605.016-gsi_arm64-cp2a-userdebug.img.gz/download
               sum="md5 62e1bfe3d538c438350488b95fb273b6"; name=system.img.gz ;;
+            hyperos)
+              # The Xiaomi fastboot ROM: the importer takes its .tgz/.zip/.tar.md5 the
+              # same as a phone's, super.img or sparsechunks and all (Firmware.swift).
+              url="$FIRMWARE_URL"; [ -n "$url" ] || url="$HYPEROS_FIRMWARE_URL"
+              if [ -z "$url" ]; then
+                echo "::error::firmware=hyperos needs the firmware_url input or the" \
+                  "HYPEROS_FIRMWARE_URL secret: a URL for the Xiaomi fastboot ROM." >&2
+                exit 1
+              fi
+              sum="$FIRMWARE_SUM"
+              [ -n "$sum" ] || { [ -z "$HYPEROS_FIRMWARE_SHA256" ] || sum="sha256 $HYPEROS_FIRMWARE_SHA256"; }
+              case "$url" in
+                *.zip*) name=hyperos.zip ;;
+                *.tgz* | *.tar.gz*) name=hyperos.tgz ;;
+                *.tar.md5*) name=hyperos.tar.md5 ;;
+                *.tar*) name=hyperos.tar ;;
+                *) name=hyperos.tgz ;;
+              esac ;;
           esac
-          # The second one is for the days on which LineageOS's redirector does not answer.
-          curl -fsSL --retry 2 --connect-timeout 30 -o "$RUNNER_TEMP/$name" "$url" ||
-            curl -fsSL --retry 5 -o "$RUNNER_TEMP/$name" \
+          # The second one is for the days on which LineageOS's redirector does not
+          # answer; for a URL without that host it just retries the same one.
+          curl -fL --retry 2 --connect-timeout 30 -o "$RUNNER_TEMP/$name" "$url" ||
+            curl -fL --retry 5 -o "$RUNNER_TEMP/$name" \
               "${url/mirrorbits.lineageos.org/mirror.accum.se/mirror/lineageos}"
-          test "$(openssl dgst "-${sum%% *}" -r "$RUNNER_TEMP/$name" | cut -d ' ' -f 1)" = "${sum##* }"
+          # LineageOS and the GSI pin a checksum; a hand-given ROM may not.
+          if [ -n "$sum" ]; then
+            test "$(openssl dgst "-${sum%% *}" -r "$RUNNER_TEMP/$name" | cut -d ' ' -f 1)" = "${sum##* }"
+          fi
           mkdir -p ~/.android
           [ -e ~/.android/adbkey ] || adb keygen ~/.android/adbkey
           rc=Andarium/support-pack/init.imported.rc
