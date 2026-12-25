@@ -25,7 +25,7 @@ public enum FirmwareImporter {
         case .release(let release):
             return try ReleaseImport(release).info(name, work: work)
         case .partitions(let partitions):
-            let plan = try ImportPlan(firmware, partitions, support: try SupportPack(support))
+            let plan = try ImportPlan(firmware, partitions, support: support)
             var facts = try SystemFacts(
                 partitions: partitions.mapValues(\.source), vendorAPI: plan.support.vendorAPI, work: work)
             if !facts.isReadable { facts.use(firmware.metadata) }
@@ -46,11 +46,27 @@ public enum FirmwareImporter {
     ) throws -> FirmwareInfo {
         let work = Work(isCancelled: isCancelled, progress: progress)
         try work.begin(.reading, until: 0.1, total: 1)
+        let name = files.first?.lastPathComponent ?? ""
+        var info: FirmwareInfo?
+        try writeFolder(systemFolder, work: work) { partial in
+            let firmware = try Firmware(files, work: work)
+            switch firmware.content {
+            case .release(let release): info = try ReleaseImport(release).write(partial, name, work: work)
+            case .partitions(let partitions):
+                info = try ImportPlan(firmware, partitions, support: support).write(partial, name, work: work)
+            }
+        }
+        guard let info else { throw FirmwareImportError.write(systemFolder.lastPathComponent) }
+        return info
+    }
+
+    /// Has `body` fill a folder with ".partial" added to the name and gives it its
+    /// name last; any failure removes it.
+    static func writeFolder(_ systemFolder: URL, work: Work, _ body: (URL) throws -> Void) throws {
         let manager = FileManager.default
         guard !manager.fileExists(atPath: systemFolder.path) else {
             throw FirmwareImportError.write(systemFolder.lastPathComponent)
         }
-        let firmware = try Firmware(files, work: work)
         let partial = systemFolder.deletingLastPathComponent().appendingPathComponent(
             systemFolder.lastPathComponent + ".partial")
         try? manager.removeItem(at: partial)
@@ -62,21 +78,13 @@ public enum FirmwareImporter {
                     at: partial.appendingPathComponent(folder), withIntermediateDirectories: true)
             } catch { throw FirmwareImportError.write(partial.lastPathComponent) }
         }
-        let name = files.first?.lastPathComponent ?? ""
-        let info: FirmwareInfo
-        switch firmware.content {
-        case .release(let release): info = try ReleaseImport(release).write(partial, name, work: work)
-        case .partitions(let partitions):
-            info = try ImportPlan(firmware, partitions, support: try SupportPack(support)).write(
-                partial, name, work: work)
-        }
+        try body(partial)
         try work.check()
         do { try manager.moveItem(at: partial, to: systemFolder) } catch {
             throw FirmwareImportError.write(systemFolder.lastPathComponent)
         }
         isDone = true
         work.finish()
-        return info
     }
 }
 
@@ -98,14 +106,14 @@ func freeSpace(_ folder: URL) -> Int64 {
     return free
 }
 
-private func requireSpace(_ needed: Int64, in folder: URL) throws {
+func requireSpace(_ needed: Int64, in folder: URL) throws {
     // The small files, and what the file system keeps about the large one.
     let needed = needed + 16 << 20
     let free = freeSpace(folder)
     guard needed <= free else { throw FirmwareImportError.noSpace(needed: needed, free: free) }
 }
 
-private func save(_ data: some DataProtocol, _ url: URL) throws {
+func save(_ data: some DataProtocol, _ url: URL) throws {
     let file = try OutputFile(url, needed: Int64(data.count))
     try Array(data).withUnsafeBytes { try file.write($0, at: 0) }
     try file.synchronize()
@@ -115,14 +123,17 @@ private func save(_ data: some DataProtocol, _ url: URL) throws {
 private struct ImportPlan {
     let firmware: Firmware
     let support: SupportPack
+    let supportIdentity: String
     let taken: [String]
     let disk: SystemDisk
     /// Whether the pack mounts the partition for the modules.
     var unpacksModules: Bool { disk.partitions.last?.name == UnpackedModules.partition }
 
-    init(_ firmware: Firmware, _ partitions: [String: Firmware.Partition], support: SupportPack) throws {
+    init(_ firmware: Firmware, _ partitions: [String: Firmware.Partition], support folder: URL) throws {
         self.firmware = firmware
+        let support = try SupportPack(folder)
         self.support = support
+        supportIdentity = try SupportPack.identity(folder)
         let own = SystemDisk.policy.map(\.name)
         var images: [(name: String, source: ByteSource, expected: [UInt8]?)] = []
         for name in own {
@@ -220,7 +231,9 @@ private struct ImportPlan {
             folder.appendingPathComponent("guest/partition-layout.json"))
         try save(support.commandLine, folder.appendingPathComponent("boot/kernel-command-line.txt"))
         try save(
-            try manifest(info, facts, properties, modules, hasPolicy: hasPolicy, disk: digests.disk),
+            try manifest(
+                info, facts, properties, modules, hasPolicy: hasPolicy, disk: digests.disk, size: chosen.size,
+                work: work),
             folder.appendingPathComponent("release-manifest.json"))
         return info
     }
@@ -229,7 +242,7 @@ private struct ImportPlan {
     /// was imported. It claims none of the project's own features.
     private func manifest(
         _ info: FirmwareInfo, _ facts: SystemFacts, _ properties: [PhoneProperties.Record],
-        _ modules: UnpackedModules.Record?, hasPolicy: Bool, disk: String
+        _ modules: UnpackedModules.Record?, hasPolicy: Bool, disk: String, size: Int64, work: Work
     ) throws -> Data {
         let sdk = facts.sdk ?? support.sdk
         // Since Android 14 (34) the version is the SDK level less 20.
@@ -243,6 +256,9 @@ private struct ImportPlan {
         var origin: [String: Any] = [
             "schema": 1, "file": info.fileName, "kind": info.kind.rawValue, "name": info.name,
             "partitions": info.partitions,
+            // Another one in the application says that this system is to be
+            // brought up to date (`isOutdated`).
+            "support": supportIdentity, "seconds": work.seconds, "bytes": size,
             // Without it, every start compiles the SELinux policy first.
             "policy_precompiled": hasPolicy,
             // A property that could not be changed concerns only who looks for the
@@ -268,7 +284,7 @@ private struct ImportPlan {
 }
 
 extension FirmwareWarning {
-    fileprivate var record: [String: Any] {
+    var record: [String: Any] {
         switch self {
         case .olderAndroid(let found, let needed): ["kind": "olderAndroid", "found": found, "needed": needed]
         case .unknownAndroid: ["kind": "unknownAndroid"]

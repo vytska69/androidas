@@ -63,6 +63,11 @@ uint32_t fw_crc32(uint32_t crc, const void *data, size_t size);
 uint32_t fw_xxh32(const uint8_t *data, size_t size);
 int fw_is_zero(const void *data, size_t size);
 
+/* Makes `target`, which must not be there, a copy of `source` that shares its
+ * blocks until one of them is written. 0 on success, -1 where the file system
+ * cannot; nothing is left then. */
+int fw_clone_file(const char *source, const char *target);
+
 /* --- SELinux policy -------------------------------------------------------- */
 
 /* A CIL file; the name appears in the compiler's messages only. */

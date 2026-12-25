@@ -19,6 +19,24 @@ struct SupportPack {
     /// stops without one of them, so the disk has every one, empty if need be.
     var optionalPartitions: [String]
 
+    /// Names what an import takes from here besides the firmware: the pack, the
+    /// kernel's command line and the importer's own changes to the system. Two
+    /// builds of the application with the same one make the same system of a
+    /// firmware.
+    static func identity(_ folder: URL) throws -> String {
+        // The description has the SHA-256 of every image.
+        var data = Array(
+            "\(revision)\n\((PhoneProperties.disabled + PhoneProperties.said).joined(separator: "\n"))\n".utf8)
+        for name in ["support.json", "kernel-command-line.txt"] {
+            data += try FileSource(folder.appendingPathComponent(name)).contents(limit: 1 << 20, name) + [0]
+        }
+        return hex(try Digest.sha256(data))
+    }
+
+    /// Goes up with a change of the importer that systems imported before it are
+    /// to have too (`FirmwareImporter.refresh`).
+    private static let revision = 1
+
     init(_ folder: URL) throws {
         let unusable = FirmwareImportError.unreadable("support.json")
         let description = try FileSource(folder.appendingPathComponent("support.json")).contents(
@@ -59,7 +77,7 @@ struct SupportPack {
             && name.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 95 }
     }
 
-    private static func bytes(_ hex: String) -> [UInt8]? {
+    static func bytes(_ hex: String) -> [UInt8]? {
         let digits = hex.utf8.compactMap { Character(UnicodeScalar($0)).hexDigitValue }
         guard digits.count == hex.utf8.count, digits.count % 2 == 0 else { return nil }
         return stride(from: 0, to: digits.count, by: 2).map { UInt8(digits[$0] << 4 | digits[$0 + 1]) }

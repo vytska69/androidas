@@ -15,6 +15,9 @@ final class Work {
     private var fraction = 0.0
     private var reported = (stage: FirmwareProgress.Stage.finishing, at: Date.distantPast)
     private var phase = (start: 0.0, length: 0.0, total: Int64(1), done: Int64(0))
+    private let began = Date()
+    private var part = (name: "reading", since: Date())
+    private var parts: [String: TimeInterval] = [:]
     var deadline: Date?
 
     init(isCancelled: @escaping () -> Bool, progress: @escaping (FirmwareProgress) -> Void = { _ in }) {
@@ -30,14 +33,14 @@ final class Work {
     /// where it is to `end`.
     func begin(_ stage: FirmwareProgress.Stage, until end: Double, total: Int64) throws {
         try check()
-        self.stage = stage
+        enter(stage)
         phase = (fraction, max(0, end - fraction), max(1, total), 0)
         report()
     }
 
     /// Keeps the part of the work but names what it is at now.
     func rename(_ stage: FirmwareProgress.Stage) {
-        self.stage = stage
+        enter(stage)
         report()
     }
 
@@ -63,6 +66,30 @@ final class Work {
         if stage == reported.stage, now.timeIntervalSince(reported.at) < 0.2 { return }
         reported = (stage, now)
         progress(FirmwareProgress(stage: stage, fraction: fraction))
+    }
+
+    /// The time before goes to the part of the work that it was spent in.
+    private func enter(_ stage: FirmwareProgress.Stage) {
+        self.stage = stage
+        let name =
+            switch stage {
+            case .reading: "reading"
+            case .partition: "writing"
+            case .checking: "checking"
+            case .finishing: "finishing"
+            }
+        let now = Date()
+        parts[part.name, default: 0] += now.timeIntervalSince(part.since)
+        part = (name, now)
+    }
+
+    /// For the manifest: the whole seconds so far, and those of each part. Time in
+    /// which iOS kept the application from running counts, for the person waited.
+    var seconds: [String: Int] {
+        enter(stage)
+        var result = parts.mapValues { Int(max(0, $0).rounded()) }
+        result["total"] = Int(max(0, Date().timeIntervalSince(began)).rounded())
+        return result
     }
 
     func finish() {
