@@ -30,7 +30,7 @@ mark=andarium_screen_reader_offered
 readers="com.android.talkback/com.google.android.marvin.talkback.TalkBackService
 com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService
 com.samsung.android.accessibility.talkback/com.samsung.android.marvin.talkback.TalkBackService"
-# The voice that comes with the added TalkBack, and the ones of firmware.
+# The voice that both odm images add, and the ones of firmware.
 engine=com.reecedunn.espeak
 voices="$engine com.google.android.tts com.samsung.SMT"
 # The package to change is the first of these that the system has. Its process
@@ -113,17 +113,50 @@ find_reader() {
     done
 }
 
-# An engine of the firmware may need a download or its maker's account first,
-# so the added one is chosen where there is one, and a choice of the person's
-# own stays. Without it Android takes the firmware's.
+# Without a chosen voice TalkBack takes the first one it finds, but drops it when
+# the start of Android ends and when storage is mounted, and connects anew: it
+# compares its voice with this setting alone (FailoverTextToSpeech.java,
+# updateDefaultEngine and handleMediaStateChanged, the same in HyperOS's). In one
+# start that cost 53 seconds. So the setting is written, before TalkBack runs,
+# for a later change to another voice makes it connect anew, too. A choice of the
+# person's stays.
+#
+# At the first start it is the added voice: Google's loads its data for 9 to 16
+# seconds and answers its first questions for up to 14 more, and one of a firmware
+# may need a download or its maker's account first. The person chooses another in
+# Android's settings. At a later start they know a voice already, so it is the one
+# that TalkBack found itself.
 voice=
 choose_voice() {
-    has $engine && [ -z "$voice" ] && get tts_default_synth || return 0
+    [ -z "$voice" ] && get tts_default_synth || return 0
     if [ -n "$value" ]; then
         say "voice: $value"
         voice=1
+        return 0
+    fi
+    chosen=
+    if [ -z "$offered" ] && has $engine; then
+        chosen=$engine
     else
-        put tts_default_synth $engine && voice=1
+        # In Android's order, which is TalkBack's; without an answer in ours.
+        found=$(pm query-services --components --user "$user" \
+            -a android.intent.action.TTS_SERVICE 2>/dev/null)
+        for name in $found $voices; do
+            name=${name%%/*}
+            case " $voices " in *" $name "*) ;; *) continue ;; esac
+            has "$name" || continue
+            # The added one is the last resort: a firmware's own was there before.
+            [ "$name" = $engine ] || {
+                chosen=$name
+                break
+            }
+        done
+        [ -n "$chosen" ] || ! has $engine || chosen=$engine
+    fi
+    if [ -z "$chosen" ]; then
+        voice=1
+    else
+        put tts_default_synth "$chosen" && voice=1
     fi
 }
 
@@ -328,7 +361,7 @@ wrote=
 seen=
 while [ $round -lt $rounds ]; do
     ! booted || round=$((round + 1))
-    # During the start the setting comes first: the voice is asked for later.
+    # During the start the setting comes first, and the voice right after it.
     [ -n "$offered" ] || [ -z "$booted$wrote" ] || choose_voice
     if ! get enabled_accessibility_services; then
         say "could not read the setting"
@@ -340,6 +373,7 @@ while [ $round -lt $rounds ]; do
         *":$talkback:"* | *":$short:"*)
             wrote=1
             seen=1
+            choose_voice
             if ! user_started; then
                 rest
                 continue
@@ -382,7 +416,7 @@ while [ $round -lt $rounds ]; do
             held=0
             [ -z "$wrote" ] || say "Android dropped TalkBack from the setting (round $round)"
             if keeps; then
-                turn_on && wrote=1
+                turn_on && wrote=1 && choose_voice
             else
                 say "Android does not know the installed readers yet"
             fi

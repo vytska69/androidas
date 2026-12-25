@@ -217,16 +217,22 @@ system disk is made for imported firmware (Android 17 or later).
   the foreground user, without adb: the added one, Google's or Samsung's. It
   starts with the zygote and writes the setting after Android's settings are
   there and before its accessibility service, which then finds TalkBack as at a
-  later start and binds it while the rest of Android still starts. It also
-  starts the voice, the chosen one or else the firmware's, for Android gives a
-  voice 30 seconds to connect and TalkBack loses its first words with that; it
+  later start and binds it while the rest of Android still starts. Where no
+  voice is chosen, it chooses eSpeak NG at this first start, for Google's took
+  up to two minutes after the start to say a word; the person chooses another
+  in Android's text-to-speech settings. At a later start it writes down the voice
+  that Android takes without a choice, because TalkBack compares its voice with
+  that setting when the start ends, and connects anew where it is empty. It also
+  starts the chosen voice, for Android gives one 30 seconds to connect and
+  TalkBack loses its first words with that; it
   asks until the voice has a process. It runs as
   root, because HyperOS refuses the shell user, and so the application's own
   switch over adb, the permission to write settings until the person allows it
   in the developer options. A setting written while the accessibility service
   knows no installed readers would be dropped, so the script then makes Android
   read them, by a change, taken back at once, of a package that has no process,
-  and writes afterwards. It repeats that until TalkBack has run for a minute
+  and writes afterwards.
+  It repeats that until TalkBack has run for a minute
   after the start and the user is unlocked, and gives up after about 15 minutes
   until the next start; its steps are in logcat under `andarium_reader`.
   Afterwards the person's own choice stands, and a later start only makes sure
