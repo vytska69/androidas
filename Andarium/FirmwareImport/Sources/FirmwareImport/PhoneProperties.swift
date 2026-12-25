@@ -62,6 +62,17 @@ enum PhoneProperties {
         // library that asks for it takes the same folder by itself.
         // system/core: init/util.cpp, ExpandProps; HyperOS: init.miui.opconfig.rc.
         "ro.miui.block_device_path",
+        // This machine has 4 GB, and the host cannot always commit even that: a start
+        // that reached the setup wizard froze when the screen reader added its overlays,
+        // as the GPU's buffers could not be had. Android's low-memory profile trims the
+        // graphics caches, holds fewer cached processes and turns lmkd to its low-memory
+        // kill strategy, which is what a machine this size wants. The phone says false or
+        // nothing; init reads a "ro." property once, before the zygote and lmkd, so the
+        // value cannot be set later and must be in build.prop. Where the phone sets it,
+        // it is made a comment here, and the value this machine wants is said below, so
+        // only ours is left for init to read.
+        // frameworks/base: ActivityManagerService.isLowRamDeviceStatic; lmkd: README.md.
+        "ro.config.low_ram",
     ]
 
     /// What the release says in its own product partition, which an imported system
@@ -71,7 +82,12 @@ enum PhoneProperties {
         // where this is not said, and this kernel has only memfd: the application
         // ends when it shares a picture, as Google's setup does at its start.
         // system/core: libcutils/ashmem-dev.cpp.
-        "sys.use_memfd=true"
+        "sys.use_memfd=true",
+        // Turns the low-memory profile on; the "ro.config.low_ram" note in `disabled`
+        // has the reason. Whatever the phone set is a comment by now, so this is the
+        // only value init finds. It is written where init reads a property first, the
+        // system partition's own build.prop (`place`).
+        "ro.config.low_ram=true",
     ]
 
     /// Where it is said: init reads this file first, and a line in another one

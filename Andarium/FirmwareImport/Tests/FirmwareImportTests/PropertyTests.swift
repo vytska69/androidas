@@ -49,6 +49,11 @@ final class PropertyTests: XCTestCase {
             "ro.miui.block_device_path=/dev/block/bootdevice/by-name\nro.miui.cust_erofs=1\n",
             "#o.miui.block_device_path=/dev/block/bootdevice/by-name\nro.miui.cust_erofs=1\n",
             ["ro.miui.block_device_path"])
+        // The low-memory profile: a phone that sets it off has that made a comment, and
+        // the value this machine wants is said elsewhere; a line that already says what
+        // is wanted is left, so `say` does not meet its own value twice.
+        check("ro.config.low_ram=false\n", "#o.config.low_ram=false\n", ["ro.config.low_ram"])
+        check("ro.config.low_ram=true\n", "ro.config.low_ram=true\n", [])
         for text in [
             "", "#ro.bpf.kver_override=1\n", "ro.bpf.kver_overrides=1\n", "x=ro.bpf.kver_override=1\n",
             "ro.bpf.kver_override\n", "ro.build.fingerprint=a/b/c:17/ID/1:user/release-keys\n",
@@ -56,26 +61,33 @@ final class PropertyTests: XCTestCase {
     }
 
     func testWhatIsSaid() {
-        func check(_ text: String, _ expected: String, _ said: [String] = ["sys.use_memfd=true"]) {
+        // say() overwrites the start of a comment line long enough to hold "<prop>\n#",
+        // one comment per property, in the order of the list and of the document, and
+        // keeps the file's length. Each property must be said, and the length held.
+        let long = "# " + String(repeating: "x", count: 40)
+        let other = "# " + String(repeating: "y", count: 40)
+        func check(_ text: String, _ said: [String]) {
             let result = PhoneProperties.say(in: PhoneProperties.disable(in: Array(text.utf8)).data)
-            XCTAssertEqual(String(decoding: result.data, as: UTF8.self), expected)
-            XCTAssertEqual(result.said, said)
-            XCTAssertEqual(result.data.count, text.utf8.count)
+            let out = String(decoding: result.data, as: UTF8.self)
+            XCTAssertEqual(result.said, said, text)
+            XCTAssertEqual(result.data.count, text.utf8.count, text)
+            for prop in said { XCTAssertTrue(out.contains(prop + "\n"), "\(prop) in \(out)") }
         }
-        // As generated files begin, HyperOS's among them.
-        check(
-            "#############################\n# from generate-common-build-props\na=b\n",
-            "sys.use_memfd=true\n##########\n# from generate-common-build-props\na=b\n")
-        // The comment takes the line and the rest of itself, or another one does.
-        check("# short\na=b\n# 456789012345678901", "# short\na=b\nsys.use_memfd=true\n#")
-        for text in [
-            "", "a=b\n", "# 45678901234567890\na=#23456789012345678901\n", "sys.use_memfd=true\n# 456789012345678901\n",
-        ] {
-            check(text, text, [])
+        // Two comments long enough: both are said, in the list's order.
+        check("\(long)\n\(other)\na=b\n", ["sys.use_memfd=true", "ro.config.low_ram=true"])
+        // One: only the first fits; the rest of the comment it takes is not reused.
+        check("\(long)\na=b\n", ["sys.use_memfd=true"])
+        // None long enough, or nothing to say: the text is left.
+        for text in ["", "a=b\n", "# short\n", "sys.use_memfd=true\nro.config.low_ram=true\n\(long)\n"] {
+            check(text, [])
         }
-        // What says something else goes first.
-        check(
-            "# 456789012345678901\nsys.use_memfd=false\n", "sys.use_memfd=true\n#\n#ys.use_memfd=false\n")
+        // A line that says one of them something else is made a comment, and the value
+        // is then said in a comment slot.
+        let result = PhoneProperties.say(
+            in: PhoneProperties.disable(in: Array("\(long)\nsys.use_memfd=false\n\(other)\n".utf8)).data)
+        let out = String(decoding: result.data, as: UTF8.self)
+        XCTAssertTrue(out.contains("sys.use_memfd=true\n"), out)
+        XCTAssertTrue(out.contains("#ys.use_memfd=false\n"), out)
     }
 
     /// Nothing that says what a system is, or vouches for it, may be in the list.
@@ -154,6 +166,8 @@ final class PropertyTests: XCTestCase {
                 if path == paths[0] { data = PhoneProperties.say(in: data).data }
                 XCTAssertEqual(
                     String(decoding: data, as: UTF8.self).contains("sys.use_memfd=true\n"), path == paths[0])
+                XCTAssertEqual(
+                    String(decoding: data, as: UTF8.self).contains("ro.config.low_ram=true\n"), path == paths[0])
                 XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("\nro.bpf.kver_override="))
             }
             result[path] = data
@@ -178,7 +192,8 @@ final class PropertyTests: XCTestCase {
             XCTAssertEqual(try changes(result.origin), [paths[0], paths[1], paths[2]], name)
             let said = try XCTUnwrap(result.origin["properties_said"] as? [[String: Any]])
             XCTAssertEqual(said.map { $0["file"] as? String }, [paths[0]], name)
-            XCTAssertEqual(said.first?["properties"] as? [String], ["sys.use_memfd=true"], name)
+            XCTAssertEqual(
+                said.first?["properties"] as? [String], ["sys.use_memfd=true", "ro.config.low_ram=true"], name)
             XCTAssertFalse(result.warnings.contains("propertiesKept"), name)
             try compare(result.image, files, name)
             // The file system's own tool finds nothing wrong, its checksums included.

@@ -53,10 +53,15 @@ on early-boot && property:ro.miui.ui.version.code=*
     stop hidl_memory
     stop qccsyshal@1.2-service
 
-# millet_monitor needs a socket of Xiaomi's kernel: it ended for want of it and was
-# started again every ten seconds for ever. The system server starts it by a property
-# that odm's scripts may not read, so it is stopped at the end of the start.
-on property:sys.boot_completed=1 && property:ro.miui.ui.version.code=*
+# millet_monitor needs a socket of Xiaomi's kernel: it ended for want of it and init
+# started it again for ever. The system server sets the property that starts it during
+# its own start, long before boot_completed, which a stalled start may never reach; the
+# earlier code waited for boot_completed and so never stopped it. It is stopped on the
+# property itself (value 1 to start, 2 after a restart), after the system_ext action
+# that starts it, as odm's scripts are read last; a stopped service stays so.
+on property:sys.millet.monitor=1 && property:ro.miui.ui.version.code=*
+    stop millet_monitor
+on property:sys.millet.monitor=2 && property:ro.miui.ui.version.code=*
     stop millet_monitor
 
 # SurfaceFlinger draws samples of nearly all it can draw before the first picture, so
@@ -76,6 +81,25 @@ on post-fs-data
     setprop debug.sf.prime_shader_cache.transparent_image_dimmed_layers false
     setprop debug.sf.prime_shader_cache.clipped_dimmed_image_layers false
     setprop debug.sf.prime_shader_cache.edge_extension_shader false
+
+# This machine has no Vulkan and no real GPU: its GLES goes to virgl and the host's
+# Metal. SurfaceFlinger's RenderEngine then takes the completion fence of every frame
+# from the host, and on the threaded GLES backend maps textures off its own thread,
+# where virgl's per-thread GL context is a known weak point. The single-threaded GLES
+# backend keeps one context and is the one Cuttlefish's own virgl mode uses; the Vulkan
+# backends have no device here. These are read once, at the backend's making, before
+# the core class starts SurfaceFlinger, so they are set at post-fs-data like the cache
+# above. Any imported system draws through the same virgl, so none of this is gated.
+on post-fs-data
+    setprop debug.renderengine.backend skiagl
+    # Backpressure makes SurfaceFlinger wait on the previous frame's GPU fence before it
+    # starts the next. When that fence takes seconds, as it does when the host is short
+    # of memory for the buffers, the whole screen and its input stop until it signals.
+    # Without it SurfaceFlinger goes on, and a slow GPU makes jank, not a freeze. Layer
+    # caching keeps extra GPU-composited textures that cost the memory and passes this
+    # machine cannot spare; its drawing is simple enough to do each time.
+    setprop debug.sf.enable_gl_backpressure 0
+    setprop debug.sf.enable_layer_caching false
 
 # A system for phones of any size leaves the heap of a process 0.5 to 8 MB to grow
 # after a collection. The system server then collected 11 to 24 times before the end

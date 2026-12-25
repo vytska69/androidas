@@ -868,10 +868,6 @@ class PackTests(unittest.TestCase):
             ("    stop iorapd", "nonencrypted && property:ro.miui.ui.version.code=*"),
             # A property starts it, and each start would undo an earlier stop.
             ("    stop bootlog", "nonencrypted && property:ro.miui.ui.version.code=*"),
-            (
-                "    stop millet_monitor",
-                "property:sys.boot_completed=1 && property:ro.miui.ui.version.code=*",
-            ),
             # Before the event boot, at which their classes start.
             *(
                 (f"    stop {name}", "early-boot && property:ro.miui.ui.version.code=*")
@@ -884,6 +880,17 @@ class PackTests(unittest.TestCase):
             ),
         ):
             self.assertEqual([block[0] for block in blocks if command in block], [trigger])
+        # millet_monitor is started by a property during the system server's start,
+        # long before boot_completed, which a stalled start may never reach; so it is
+        # stopped on that property (1 to start, 2 after a restart), after the system_ext
+        # action that starts it, as odm is read last. A stopped service stays stopped.
+        self.assertEqual(
+            [block[0] for block in blocks if "    stop millet_monitor" in block],
+            [
+                "property:sys.millet.monitor=1 && property:ro.miui.ui.version.code=*",
+                "property:sys.millet.monitor=2 && property:ro.miui.ui.version.code=*",
+            ],
+        )
         # No other system loses a service.
         for block in blocks:
             if any(line.startswith("    stop ") for line in block):
@@ -903,6 +910,26 @@ class PackTests(unittest.TestCase):
         names = [name for name, _ in lines]
         self.assertEqual(len(names), len(set(names)))
         self.assertFalse({"solid_layers", "image_layers"} & set(names))
+
+    def test_the_render_engine_takes_the_single_threaded_gles_path(self) -> None:
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        found = [
+            block for block in blocks
+            if any(line.startswith("    setprop debug.renderengine.backend ") for line in block)
+        ]
+        # Set before the core class starts SurfaceFlinger, and for every imported
+        # system, as all draw through the same virgl GPU.
+        self.assertEqual([block[0] for block in found], ["post-fs-data"])
+        lines = [line.split() for line in found[0] if line.startswith("    setprop ")]
+        values = {parts[1]: parts[2] for parts in lines}
+        # GLES, not a Vulkan backend this machine has no device for, and not threaded.
+        self.assertEqual(values["debug.renderengine.backend"], "skiagl")
+        self.assertNotIn("vk", values["debug.renderengine.backend"])
+        # SurfaceFlinger does not block the screen on the slow GPU fence, and keeps no
+        # extra composited textures this machine cannot spare.
+        self.assertEqual(values["debug.sf.enable_gl_backpressure"], "0")
+        self.assertEqual(values["debug.sf.enable_layer_caching"], "false")
 
     def test_only_the_smallest_heap_steps_grow(self) -> None:
         script = (SOURCES / "init.imported.rc").read_text()

@@ -128,9 +128,10 @@ def props(sdk: int, release: str, **extra: str) -> dict[str, str]:
         "ro.build.fingerprint": f"test/generic/generic:{release}/CP2A.260605.016/1:user/release-keys",
         "ro.product.cpu.abilist": "arm64-v8a",
         "ro.product.system.brand": "generic",
-        # An import says it for a system that does not, and changes nothing else in
-        # these; those of `phone_properties` do not say it.
+        # An import says these for a system that does not, and changes nothing else in
+        # these; those of `phone_properties` do not say them.
         "sys.use_memfd": "true",
+        "ro.config.low_ram": "true",
         **{key.replace("__", "."): value for key, value in extra.items()},
     }
 
@@ -618,6 +619,7 @@ def phone_properties(folder: Path, tree: Path) -> None:
     override = b"ro.bpf.kver_override=5.10.239\n"
     properties = props(37, "17", ro__bpf__kver_override="5.10.239")
     del properties["sys.use_memfd"]
+    del properties["ro.config.low_ram"]
     small = write(
         tree,
         {
@@ -1062,7 +1064,7 @@ def main() -> None:
             ext4(image, tree, 24576, "-b", "4096")
         else:
             erofs(image, tree, "-zlz4hc")
-    unknown = system_tree(work / "unknown", {"nothing": "here", "sys.use_memfd": "true"})
+    unknown = system_tree(work / "unknown", {"nothing": "here", "sys.use_memfd": "true", "ro.config.low_ram": "true"})
     (output / "unknown.img").write_bytes(erofs(work / "unknown.img", unknown))
 
     encrypted_zip(output / "encrypted.zip")
