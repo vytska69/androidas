@@ -232,11 +232,13 @@ system disk is made for imported firmware (Android 17 or later).
   Afterwards the person's own choice stands, and a later start only makes sure
   that a TalkBack that was left on runs. It changes no package there before
   Android has had its own turn to read the readers, for that would skip it.
-- `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
-  NG in `/odm/app`, their files as the release stores and signs them with the
-  results of ART's check of their code (`.vdex`), and their licences. The import
-  puts it in the place of `odm.img` for a firmware that has no screen reader.
-  The script then also chooses eSpeak NG where no voice is chosen.
+  The release's eSpeak NG is in `/odm/app`, its files as the release stores and
+  signs them with the results of ART's check of their code (`.vdex`), and their
+  licences. Applications keep Google's voice, whose priority is higher, until
+  the setting names another.
+- `odm_screen_reader.img` is that image with the release's TalkBack beside eSpeak
+  NG. The import puts it in the place of `odm.img` for a firmware that has no
+  screen reader.
 
 `boot-overlay/AndariumBootOverlay.apk` is committed, for the pack is made without
 Android's tools. After a change of its sources make it again, against the

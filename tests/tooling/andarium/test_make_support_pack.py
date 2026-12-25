@@ -417,7 +417,7 @@ class PackTests(unittest.TestCase):
         nodes = odm_nodes()
         del nodes[packer.PRECOMPILED_FILES[-1]]
         with self.assertRaisesRegex(packer.PackError, "product_sepolicy_and_mapping"):
-            packer.patched_odm(small_erofs.write(nodes))
+            packer.patched_odm(small_erofs.write(nodes), {})
 
     def test_no_feature_of_telephony_is_left_to_an_imported_system(self) -> None:
         root = ElementTree.parse(SOURCES / "imported_hardware.xml").getroot()
@@ -514,12 +514,11 @@ class PackTests(unittest.TestCase):
             plain = [line.partition("=")[0] for line in lines if not line.startswith("#")]
             self.assertNotIn("ro.zygote", plain)
 
-    def test_the_other_odm_adds_the_screen_reader(self) -> None:
+    def test_both_odms_have_the_voice_and_the_other_one_talkback(self) -> None:
         self.make()
         plain = small_erofs.read((self.pack / "odm.img").read_bytes())
         nodes = small_erofs.read((self.pack / "odm_screen_reader.img").read_bytes())
         self.assertEqual({path: nodes[path] for path in plain}, plain)
-        added = {path: node for path, node in nodes.items() if path not in plain}
         product = product_nodes()
         files = {
             "app/TalkBack/TalkBack.apk": "app/TalkBack/TalkBack.apk",
@@ -530,16 +529,11 @@ class PackTests(unittest.TestCase):
             "app/TalkBack/oat/arm64/TalkBack.vdex": "app/TalkBack/oat/arm64/TalkBack.vdex",
             "app/eSpeakNG/oat/arm64/eSpeakNG.vdex": "app/eSpeakNG/oat/arm64/eSpeakNG.vdex",
         }
+        added = {path: node for path, node in nodes.items() if path.split("/")[0] == "app"}
         for path, source in files.items():
             node = added.pop(path)
             self.assertEqual((node.mode, node.data), (FILE, product[source].data), path)
             self.assertEqual(node.xattrs, {LABEL: b"u:object_r:vendor_app_file:s0"})
-        self.assertEqual(added.pop("etc/NOTICE-screen-reader.xml.gz").data, b"the licences")
-        # What turns a screen reader on is in both, for a firmware's own.
-        for path in ("etc/init/init.screen-reader.rc", "etc/screen-reader.sh"):
-            node = plain[path]
-            self.assertEqual(node.data, (SOURCES / Path(path).name).read_bytes())
-            self.assertEqual((node.mode, node.xattrs), (FILE, {LABEL: CONFIGS}))
         self.assertEqual(
             set(added),
             {
@@ -557,6 +551,16 @@ class PackTests(unittest.TestCase):
         for node in added.values():
             self.assertEqual(node.mode, DIRECTORY)
             self.assertEqual(node.xattrs, {LABEL: b"u:object_r:vendor_app_file:s0"})
+        # The odm of a firmware with a TalkBack of its own has all but the other one.
+        difference = nodes.keys() - plain.keys()
+        self.assertEqual(difference, {path for path in nodes if "TalkBack" in path})
+        notice = plain["etc/NOTICE-screen-reader.xml.gz"]
+        self.assertEqual((notice.data, notice.xattrs), (b"the licences", {LABEL: CONFIGS}))
+        # What turns a screen reader on is in both, for a firmware's own.
+        for path in ("etc/init/init.screen-reader.rc", "etc/screen-reader.sh"):
+            node = plain[path]
+            self.assertEqual(node.data, (SOURCES / Path(path).name).read_bytes())
+            self.assertEqual((node.mode, node.xattrs), (FILE, {LABEL: CONFIGS}))
 
     def test_a_release_without_the_screen_reader_is_refused(self) -> None:
         nodes = product_nodes()
