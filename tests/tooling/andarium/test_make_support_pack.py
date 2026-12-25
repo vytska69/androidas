@@ -1411,6 +1411,9 @@ class CompileTests(unittest.TestCase):
             "reader": "",
             "events": "",
             "available": "MemAvailable:    1500000 kB\n",
+            "space": "9000000",
+            "filter": "speed\n",
+            "parts": "",
             "tick": "",
             "compile": "echo Success\n",
         }.items():
@@ -1436,16 +1439,30 @@ class CompileTests(unittest.TestCase):
             'init.svc.andarium_screen_reader) cat "$FAKE/reader" ;;\n'
             "ro.build.fingerprint) echo maker/phone:17 ;;\n"
             "ro.odm.build.fingerprint) echo Andarium/odm:17 ;;\n"
+            'dalvik.vm.systemuicompilerfilter) cat "$FAKE/filter" ;;\n'
             "*) exit 9 ;;\nesac",
+        )
+        self.tool(
+            "df",
+            '[ "$*" = "-k /data" ] || exit 9\n'
+            'echo "Filesystem 1K-blocks    Used Available Use% Mounted on"\n'
+            'echo "/dev/block/ubdb3  16121748 9 $(cat "$FAKE/space")  1% /data"',
         )
         self.tool("grep", '[ "$*" = "MemAvailable: /proc/meminfo" ] && cat "$FAKE/available"')
         self.tool(
             "pm",
             '[ -e "$FAKE/gone" ] && exit 20\nspeed=\n'
-            'case "$*" in "compile -m speed -r "*) shift 3; set -- compile "$@"; speed="speed " ;; esac\n'
+            'case "$*" in\n'
+            '"compile -m speed -r "* | "compile -m verify -r "*) speed="$3 "; shift 3 ;;\n'
+            '"compile --force-merge-profile -r "*) speed="part "; shift 2 ;;\nesac\n'
+            '[ -z "$speed" ] || set -- compile "$@"\n'
             'case "$*" in\n'
             '"list packages --apex-only --show-versioncode") cat "$FAKE/modules" ;;\n'
             '"list packages -f") cat "$FAKE/packages" ;;\n'
+            # The packages of whose use ART has a record are in `parts`.
+            '"art dump "*) while read -r name; do\n'
+            '[ "$name" != "$3" ] || echo "    arm64: [status=speed-profile] [reason=cmdline]"\n'
+            'done <"$FAKE/parts" ;;\n'
             '"compile -r bg-dexopt "*) echo "$speed$4" >>"$FAKE/compiled"; . "$FAKE/compile" ;;\n'
             "*) exit 9 ;;\nesac",
         )
@@ -1495,7 +1512,7 @@ class CompileTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(
             self.lines("compiled"),
-            [f"speed {reader}", f"speed {voice}"]
+            [f"part {reader}", f"speed {reader}", f"speed {voice}"]
             + ["com.a", "com.b", "com.c", "com.android.systemui"],
         )
         # They are the ones that the other script knows.
@@ -1503,9 +1520,63 @@ class CompileTests(unittest.TestCase):
         readers = re.search(r'(?ms)^readers="(.*?)"$', script)[1].split()
         ordered = (SOURCES / "compile.sh").read_text()
         self.assertEqual(
-            re.search(r'(?ms)^first="(.*?)"$', ordered)[1].split(),
-            [*(reader.split("/")[0] for reader in readers), "com.reecedunn.espeak"],
+            re.search(r'(?ms)^readers="(.*?)"$', ordered)[1].split(),
+            [reader.split("/")[0] for reader in readers],
         )
+        engine = re.search(r"(?m)^engine=(.*)$", script)[1]
+        self.assertEqual(re.search(r"(?m)^voice=(.*)$", ordered)[1], engine)
+        self.assertEqual(
+            re.search(r'(?m)^voices="(.*?)"$', ordered)[1].split(),
+            re.search(r'(?m)^voices="\$engine (.*?)"$', script)[1].split(),
+        )
+
+    def test_a_short_first_session_of_a_maker(self) -> None:
+        """The short steps first; the reader's whole code waits where ART knows a part."""
+        reader, voice = "com.google.android.marvin.talkback", "com.google.android.tts"
+        gms, phone = "com.google.android.gms", "com.android.phone"
+        interface = "com.android.systemui"
+        (self.root / "filter").write_text("\n")
+        (self.root / "parts").write_text(f"{reader}\n{voice}\n")
+        self.packages(*self.PACKAGES, phone, gms, voice, reader)
+        steps = [f"part {reader}", f"part {voice}", interface, f"verify {gms}", phone]
+        steps += [f"speed {reader}", "com.a", "com.b", "com.c", voice, gms]
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("compiled"), steps)
+        self.assertEqual(
+            self.lines("said")[1:3],
+            [
+                "the reader and the voice are ready for the next start",
+                "what every start runs is done",
+            ],
+        )
+        # A session that ends in the middle of the interface costs no finished step.
+        (self.root / "mark").unlink()
+        (self.root / "compile").write_text(f'[ "$4" != {interface} ] || kill -9 $PPID\n')
+        self.assertNotEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("mark.list")[1:], [f"part/{reader}", f"part/{voice}"])
+        (self.root / "compile").write_text("echo Success\n")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("compiled"), steps[2:])
+
+    def test_a_reader_that_is_compiled_whole_needs_no_part(self) -> None:
+        reader = "com.android.talkback"
+        self.packages("com.a", reader)
+        (self.root / "compile").write_text('[ "$4" != com.a ] || kill -9 $PPID\n')
+        self.assertNotEqual(self.run_start(), 0)
+        # ART had no record, so the part is not in the list.
+        self.assertEqual(self.lines("mark.list")[1:], [f"speed/{reader}"])
+        (self.root / "compile").write_text("echo Success\n")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("compiled"), ["com.a"])
+
+    def test_it_keeps_room_on_the_data_disk(self) -> None:
+        (self.root / "space").write_text("1000000")
+        self.assertEqual(self.run_start(), 1)
+        self.assertEqual(self.lines("compiled"), [])
+        self.assertIn("too little space", self.lines("said")[-1])
+        # A disk that does not say.
+        (self.root / "space").write_text("-")
+        self.assertEqual(self.run_start(), 0)
 
     def test_what_every_start_runs_comes_next(self) -> None:
         self.packages(*self.PACKAGES, "com.android.phone", "com.android.settings", "com.android.se")
@@ -1542,28 +1613,14 @@ class CompileTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("slept"), ["300", "12", "30", "1", "1"])
 
-    def test_it_waits_for_the_screen_readers_script(self) -> None:
-        (self.root / "reader").write_text("running\n")
-        (self.root / "tick").write_text(
-            '[ $(cat "$FAKE/clock") -lt 1370 ] || echo stopped >"$FAKE/reader"\n'
-        )
-        self.speaks()
-        self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:9], ["300", *["10"] * 7, "60"])
-        # Not for ever.
-        (self.root / "mark").unlink()
-        (self.root / "reader").write_text("running\n")
-        (self.root / "tick").write_text("")
-        self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept").count("10"), 180)
-
     def speaks(self) -> None:
         (self.root / "events").write_text(
             "12-24 09:01:13.955  2502  2808 I tts_speak_success: [com.reecedunn.espeak,1]\n"
         )
 
     def test_it_waits_for_the_first_words_of_a_screen_reader(self) -> None:
-        (self.root / "reader").write_text("stopped\n")
+        # The other script may still run then.
+        (self.root / "reader").write_text("running\n")
         self.speaks()
         (self.root / "events").rename(self.root / "words")
         (self.root / "events").write_text("")
@@ -1571,17 +1628,17 @@ class CompileTests(unittest.TestCase):
             '[ $(cat "$FAKE/clock") -lt 1330 ] || cp "$FAKE/words" "$FAKE/events"\n'
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:6], ["300", "10", "10", "10", "60", "1"])
+        self.assertEqual(self.lines("slept")[:35], [*["10"] * 33, "30", "1"])
         # They are there already.
         (self.root / "mark").unlink()
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:3], ["300", "60", "1"])
+        self.assertEqual(self.lines("slept")[:2], ["30", "1"])
         # A reader that never speaks is waited for ten minutes.
         (self.root / "mark").unlink()
         (self.root / "events").write_text("")
         (self.root / "tick").write_text("")
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("slept")[:62], ["300", *["10"] * 60, "1"])
+        self.assertEqual(self.lines("slept")[:61], [*["10"] * 60, "1"])
 
     def test_an_interrupted_run_leaves_the_mark_out(self) -> None:
         (self.root / "compile").write_text('[ "$4" != com.b ] || kill -9 $PPID\n')
@@ -1619,7 +1676,9 @@ class CompileTests(unittest.TestCase):
         self.packages("com.a", reader)
         (self.root / "compile").write_text('[ -z "$speed" ] || echo Failure\n')
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.lines("compiled"), [f"speed {reader}", reader, "com.a"])
+        self.assertEqual(
+            self.lines("compiled"), [f"part {reader}", f"speed {reader}", reader, "com.a"]
+        )
         self.assertIn(f"{reader} failed", self.lines("said"))
 
     def test_an_android_that_does_not_answer(self) -> None:
