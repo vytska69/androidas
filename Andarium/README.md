@@ -503,7 +503,18 @@ the data is erased, and goes with the virtual machine.
   arrives as `system.new` and is swapped in after the data is settled; where both
   do not fit, the old one goes first, and the summary says so
   (`SystemImportPlan`). A launch removes what an interrupted import left, and
-  Home says it was interrupted.
+  Home says it was interrupted. VoiceOver hears the end, and on the return from
+  the background how it goes on (`ImportVoice`); iOS gives a short time there
+  (`PauseTaskAssertion`), and the import waits after that. The console log's
+  heading says how long it took and how large the system is (`SystemInfo.importLine`).
+- **A newer Andarium.** An imported system holds the support pack of the Andarium
+  that imported it. Where this one's is another (`FirmwareModel.isOutdated`), Home
+  says so, and the next start first lets `FirmwareImporter.refresh` write
+  `system.update` beside the system and swaps it in, with progress and Cancel.
+  The data, the `release_id` and the firmware's part stay, and the file is not
+  asked for. Where that fails or is cancelled, the old system starts, and the
+  next launch offers it again. An imported system may therefore change its disk
+  under one `release_id` (`InstanceRules`).
 - **Data.** A phone's firmware never starts on data another system wrote
   (`InstanceRules`, `SystemImportPlan.mayShareData`): replacing it erases the
   virtual machine's data after a confirmation. Data stays only between

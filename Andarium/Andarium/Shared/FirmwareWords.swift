@@ -14,6 +14,42 @@ enum FirmwareWords {
     static var noSupport: String {
         String(localized: "This copy of Andarium does not carry the parts an imported system needs. Install Andarium again.")
     }
+    static var finished: String { String(localized: "Import finished") }
+    static var interrupted: String { String(localized: "The firmware import was interrupted") }
+    static var interruptedText: String {
+        String(localized: "Andarium was closed before the import ended. What it had written was removed; the firmware file was not changed. Import it again.")
+    }
+    static func goesOn(_ percent: Int) -> String {
+        String(localized: "Andarium is still working: \(percent) percent.")
+    }
+    static func wasHeldUp(_ percent: Int) -> String {
+        String(localized: "iOS had paused Andarium in the background. It goes on now: \(percent) percent.")
+    }
+
+    // MARK: A newer support pack
+
+    static var updating: String { String(localized: "Bringing Android up to date") }
+    static var updatingText: String {
+        String(localized: "This version of Andarium has newer parts for the imported system and adds them now. This can take a few minutes. Your apps and files stay, and Android starts by itself afterwards.")
+    }
+    static var updateStopped: String {
+        String(localized: "Update cancelled. The next start uses the system as it was.")
+    }
+
+    /// Why the system is not up to date, and what that means for the person.
+    static func updateFailure(_ error: any Error, isMissing: Bool) -> FirmwareModel.Failure {
+        let importFailure = failure(error)
+        var text = isMissing
+            ? String(localized: "The Android system of this virtual machine cannot be used (\(error.localizedDescription)). Import it again.")
+            : String(localized: "Nothing was changed. Android starts as before, with your apps and files, but without the improvements of this version. Andarium tries again when you next open it. You can also import the firmware again, but that erases the data of this virtual machine.")
+        if case let .noSpace(needed, free)? = error as? FirmwareImportError {
+            text = String(localized: "Andarium needs \(Formats.size(bytes: UInt64(max(needed, 0)))) of free space for this, and \(Formats.size(bytes: UInt64(max(free, 0)))) is free.") + " " + text
+        }
+        return FirmwareModel.Failure(
+            title: String(localized: "The system could not be brought up to date"), text: text,
+            detail: importFailure.detail, isUpdate: true)
+    }
+
     static func percent(_ percent: Int) -> String { String(localized: "\(percent) percent") }
 
     /// "HyperOS 3.0.1", "Samsung One UI 9": the brand only where the name lacks it.
