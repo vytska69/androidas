@@ -489,7 +489,10 @@ public enum InstanceRules {
             return InstanceDecision(.create, "The guest has no data disk.")
         }
         if release.releaseID == state.releaseID {
-            if release.systemDiskSHA256 != state.systemDiskSHA256 {
+            // An imported system keeps its identifier when it gets a newer support
+            // pack (`MachineSystem.replaceWithRefreshed`), which changes its disk.
+            if release.systemDiskSHA256 != state.systemDiskSHA256,
+               !release.releaseID.hasPrefix(SystemImportPlan.importedPrefix) {
                 return InstanceDecision(.refuseConflict, "One system release names two system disks.")
             }
             return InstanceDecision(.boot, "The system the data was last started with.")
@@ -822,6 +825,7 @@ public struct InstanceFiles: Sendable {
         guard var current = try readState() else { throw InstanceError.state("This virtual machine has no instance.json.") }
         if action == .boot || action == .retry {
             current.lastBooted = when
+            if action == .boot { current.systemDiskSHA256 = release.systemDiskSHA256 }
             try write(current)
             return current
         }
