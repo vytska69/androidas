@@ -1261,6 +1261,28 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("puts"), [])
 
+    def test_a_drop_after_the_readers_were_read_is_seen_at_once(self) -> None:
+        self.packages("com.android.talkback", self.ENGINE, "com.android.backupconfirm")
+        self.early()
+        (self.root / "no-accessibility").unlink()
+        (self.root / "lock").write_text("BOOTING\n")
+        (self.store / self.SERVICES).write_text(f"{self.TALKBACK}\n")
+        (self.root / "installed").write_text("0")
+        # The change makes Android read the readers, and it drops the setting; a
+        # question to the accessibility service would take seconds then.
+        (self.root / "tick").write_text(
+            f'[ $n = 3 ] && {{ echo 1 >"$FAKE/installed"; : >"$FAKE/no-dump"; {self.DROPS} }}\n'
+            '[ $n = 4 ] && rm "$FAKE/no-dump"\n'
+            '[ $n = 8 ] && { echo 1 >"$FAKE/prop-sys.boot_completed"\n'
+            'echo RUNNING_UNLOCKED >"$FAKE/lock"; }\n:\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("slept")[:5], ["1", "1", "1", "10", "10"])
+        self.assertEqual(self.lines("puts").count(self.SERVICES), 1)
+        self.assertEqual(self.lines("changes"), self.changed("com.android.backupconfirm"))
+        self.assertEqual(self.settings()[self.MARK], "1")
+        self.assertEqual(self.settings()[self.SERVICES], self.TALKBACK)
+
     def test_the_added_voice_is_not_asked_for_before_it_is_chosen(self) -> None:
         self.packages("com.android.talkback", self.ENGINE, "com.google.android.tts")
         (self.root / "fail-put-tts_default_synth").touch()

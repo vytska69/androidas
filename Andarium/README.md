@@ -231,7 +231,7 @@ system disk is made for imported firmware (Android 17 or later).
   in the developer options. A setting written while the accessibility service
   knows no installed readers would be dropped, so the script then makes Android
   read them, by a change, taken back at once, of a package that has no process,
-  and writes afterwards.
+  and writes afterwards, or a second after Android has dropped an earlier one.
   It repeats that until TalkBack has run for a minute
   after the start and the user is unlocked, and gives up after about 15 minutes
   until the next start; its steps are in logcat under `andarium_reader`.

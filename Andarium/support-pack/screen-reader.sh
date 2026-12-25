@@ -73,6 +73,20 @@ booted() {
 rest() {
     if booted; then sleep $pause; else sleep $early_pause; fi
 }
+# The rest after a `refresh` of a first start, in which Android drops a TalkBack
+# that was written before it knew the readers. A look each second sees that at
+# once, where the whole rest and the long question of `keeps` took 21 seconds from
+# the reading of the readers to TalkBack's process.
+watch() {
+    seconds=0
+    while [ $seconds -lt $early_pause ] && ! booted; do
+        sleep 1
+        seconds=$((seconds + 1))
+        get enabled_accessibility_services || continue
+        case ":$value:" in *":$talkback:"* | *":$short:"*) ;; *) return 0 ;; esac
+    done
+    refreshed=
+}
 # Before it, no application's service can start and no list of readers be read.
 started=
 user_started() {
@@ -275,6 +289,7 @@ look() {
 # change that Android sees can still be the one that it skips
 # (onSomePackagesChanged), so at a later start the next one follows sooner.
 wait=0
+refreshed=
 refresh() {
     if [ -n "$offered" ] && ! booted; then
         case "$(am get-started-user-state "$user" 2>/dev/null)" in
@@ -291,6 +306,7 @@ refresh() {
     for change in enable default-state; do
         pm $change --user "$user" "$changed" >/dev/null 2>&1 || say "pm $change failed"
     done
+    refreshed=1
 }
 
 # Whether the accessibility service would keep TalkBack in the setting now: it
@@ -415,14 +431,24 @@ while [ $round -lt $rounds ]; do
             fi
             held=0
             [ -z "$wrote" ] || say "Android dropped TalkBack from the setting (round $round)"
-            if keeps; then
+            # What goes right after a `refresh` goes because Android has read the
+            # readers, so it is written without a question, and once: a second time
+            # shows that it was something else.
+            if [ -n "$refreshed" ] || keeps; then
+                refreshed=
                 turn_on && wrote=1 && choose_voice
             else
+                refreshed=
                 say "Android does not know the installed readers yet"
             fi
             ;;
     esac
-    rest
+    if [ -n "$refreshed" ] && [ -z "$offered$booted" ]; then
+        watch
+    else
+        refreshed=
+        rest
+    fi
 done
 [ $held -lt $hold ] || finish "TalkBack stays on, the user is still locked"
 say "gave up: TalkBack does not run; the next start tries again"
