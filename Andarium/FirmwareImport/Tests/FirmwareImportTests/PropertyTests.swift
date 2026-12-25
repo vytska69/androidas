@@ -39,6 +39,11 @@ final class PropertyTests: XCTestCase {
             "persist.debug.wfd.enable=1\npersist.sys.wfd.virtual=0\n",
             "#ersist.debug.wfd.enable=1\npersist.sys.wfd.virtual=0\n",
             ["persist.debug.wfd.enable"])
+        // As HyperOS's system_ext partition has it.
+        check(
+            "ro.miui.block_device_path=/dev/block/bootdevice/by-name\nro.miui.cust_erofs=1\n",
+            "#o.miui.block_device_path=/dev/block/bootdevice/by-name\nro.miui.cust_erofs=1\n",
+            ["ro.miui.block_device_path"])
         for text in [
             "", "#ro.bpf.kver_override=1\n", "ro.bpf.kver_overrides=1\n", "x=ro.bpf.kver_override=1\n",
             "ro.bpf.kver_override\n", "ro.build.fingerprint=a/b/c:17/ID/1:user/release-keys\n",

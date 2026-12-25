@@ -148,7 +148,10 @@ private struct ImportPlan {
         // system, and the disk's size is the same whatever it is.
         let odm = [support.images["odm"], support.odmWithReader].compactMap { $0?.source.size }.max() ?? 0
         var room = ["odm": roundUp(odm, to: SystemDisk.alignment) + PrecompiledPolicy.room + Only64Bit.room]
-        for name in taken { room[name] = (partitions[name]?.source.size ?? 0) + PhoneProperties.room }
+        // Room behind the patches would hide their signature, which is at the end.
+        for name in taken where name != Firmware.patches {
+            room[name] = (partitions[name]?.source.size ?? 0) + PhoneProperties.room
+        }
         disk = try SystemDisk(images, room: room)
     }
 

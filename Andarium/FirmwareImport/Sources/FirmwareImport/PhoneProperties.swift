@@ -48,6 +48,12 @@ enum PhoneProperties {
         // side may not set it (persist_debug_prop).
         // frameworks/base: DisplayManagerService.java, WifiDisplayAdapter.java.
         "persist.debug.wfd.enable",
+        // Where HyperOS looks for the partitions of its phones that hold a carrier's
+        // or a shop's files. None is here, and init waits five seconds for one at
+        // every start. Without the property the command fails at once, and the one
+        // library that asks for it takes the same folder by itself.
+        // system/core: init/util.cpp, ExpandProps; HyperOS: init.miui.opconfig.rc.
+        "ro.miui.block_device_path",
     ]
 
     /// What the release says in its own product partition, which an imported system

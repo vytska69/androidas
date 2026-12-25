@@ -62,7 +62,7 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(system["size_bytes"] as? Int, Int(info.bytesNeeded))
         let entries = try XCTUnwrap(system["partitions"] as? [[String: Any]])
         // The support pack's fstab names these, so none may be absent.
-        let optional = ["mi_ext", "mi_product", "my_product", "optics", "prism"]
+        let optional = ["mi_ext", "mi_product", "mipatch", "my_product", "optics", "prism"]
         let last = UnpackedModules.partition
         XCTAssertEqual(
             entries.compactMap { $0["name"] as? String },
@@ -140,6 +140,22 @@ final class ImportTests: XCTestCase {
             ["expected/system.img", "expected/product.img", "expected/system_ext.img", "expected/mi_ext.img"],
             kind: .images,
             name: "HyperOS 4.0", brand: "Xiaomi", expected: phoneImages)
+    }
+
+    /// The firmware's own patches take the place of the empty image, and what
+    /// signs them stays the partition's last bytes.
+    func testPatchesOfTheFirmware() throws {
+        var expected = phoneImages
+        expected["mipatch"] = "expected/mipatch.img"
+        let folder = try check(
+            (phone + ["mipatch"]).map { "expected/\($0).img" }, kind: .images, name: "HyperOS 4.0", brand: "Xiaomi",
+            expected: expected)
+        let layout = try object(folder.appendingPathComponent("guest/partition-layout.json"))
+        let entries = try XCTUnwrap((layout["system_disk"] as? [String: Any])?["partitions"] as? [[String: Any]])
+        let entry = try XCTUnwrap(entries.first { $0["name"] as? String == "mipatch" })
+        let image = try Data(contentsOf: try Fixtures.file("expected/mipatch.img"))
+        XCTAssertEqual(image.count % Int(SystemDisk.alignment), 0)
+        XCTAssertEqual(entry["image_bytes"] as? Int, image.count)
     }
 
     func testOneSlotOfImages() throws {

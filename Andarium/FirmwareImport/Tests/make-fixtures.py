@@ -576,6 +576,7 @@ def support_pack(folder: Path, work: Path) -> None:
                 "partitions": partitions,
                 "optional_partitions": [
                     *("mi_ext", "mi_product", "my_product", "prism", "optics"),
+                    "mipatch",
                     "apex_unpacked",
                 ],
             }
@@ -856,6 +857,10 @@ def main() -> None:
     (output / "expected").mkdir()
     for name, data in parts.items():
         (output / "expected" / f"{name}.img").write_bytes(data)
+    # A signature's footer is the partition's last 64 bytes.
+    patch = erofs(work / "mipatch.img", write(work / "mipatch", {"metadata.json": b"{}"}))
+    patch += bytes(BLOCK - 64) + b"AVBf".ljust(64, b"\0")
+    (output / "expected" / "mipatch.img").write_bytes(patch)
     (output / "tree").symlink_to(phone)
     file_systems(output / "file-systems", phone)
 
