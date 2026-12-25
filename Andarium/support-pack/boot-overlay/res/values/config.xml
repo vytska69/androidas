@@ -10,4 +10,13 @@
          DisplayContent.shouldWaitForSystemDecorWindowsOnBoot). A system with
          Android's theme service on still waits for the wallpaper's colours. -->
     <bool name="config_checkWallpaperAtBoot">false</bool>
+    <!-- The display also waits for the lock screen to answer, which the system's
+         interface does up to minutes later: the 5000 ms that Android 17 has here
+         passed unused in every start that was read. 0.1 seconds are left for one
+         that is ready. The lock screen counts as shown and stays secure, as after
+         the longer wait (PhoneWindowManager.getKeyguardDrawnTimeout). A system
+         without this resource skips the line, for idmap2 passes over names it does
+         not find (ResourceMapping::FromContainers), and one without the flag
+         wear_keyguard_drawn_timeout_on_boot_config does not read it. -->
+    <integer name="config_keyguardDrawnTimeoutOnBoot">100</integer>
 </resources>
