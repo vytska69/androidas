@@ -12,10 +12,11 @@ accepted release:
   vendor.img     the release's, unchanged;
   odm.img        the release's with the files of Andarium/support-pack/ added and
                  the precompiled SELinux policy of the release's system emptied,
-                 for the import to fill with the one of the system it takes;
-  odm_screen_reader.img  the same with the release's TalkBack and eSpeak NG in
-                 /odm/app, for a firmware that has no screen reader; it takes
-                 the place of odm;
+                 for the import to fill with the one of the system it takes, and
+                 with the release's eSpeak NG in /odm/app, the voice of the first
+                 start;
+  odm_screen_reader.img  the same with the release's TalkBack too, for a firmware
+                 that has no screen reader; it takes the place of odm;
   empty.img      an EROFS image without a file, for a partition the firmware
                  does not have;
   kernel-command-line.txt  the release's, unchanged;
@@ -170,9 +171,13 @@ ODM_64_BIT_PROPERTIES = {
     "ro.vendor.product.cpu.abilist32": "",
     "ro.zygote": "zygote64",
 }
-# The release's screen reader, its speech engine and the engine's library, which
-# the package manager expects beside the application, by their place in the odm
-# image. /odm/app is one of the directories it scans in every system (AOSP
+# The release's speech engine with its library, which the package manager expects
+# beside the application, and its screen reader, by their place in the odm image.
+# The engine is in both images, for a firmware's own voice said its first word two
+# minutes after the start. Its priority is below that of Google's, so applications
+# keep Google's where no voice is chosen (TtsEngines.java); screen-reader.sh chooses.
+#
+# /odm/app is one of the directories the package manager scans in every system (AOSP
 # PackagePartitions.java), and the label is the one of the platform's own
 # file_contexts for it, which applications and the package manager may read.
 #
@@ -184,12 +189,14 @@ ODM_64_BIT_PROPERTIES = {
 # its first start. The .odex names the release's paths and is left out.
 READER = "odm_screen_reader"
 READER_SOURCE = "product"
-READER_FILES = {
-    "app/TalkBack/TalkBack.apk": "app/TalkBack/TalkBack.apk",
-    "app/TalkBack/oat/arm64/TalkBack.vdex": "app/TalkBack/oat/arm64/TalkBack.vdex",
+VOICE_FILES = {
     "app/eSpeakNG/eSpeakNG.apk": "app/eSpeakNG/eSpeakNG.apk",
     "app/eSpeakNG/lib/arm64/libttsespeak.so": "lib64/libttsespeak.so",
     "app/eSpeakNG/oat/arm64/eSpeakNG.vdex": "app/eSpeakNG/oat/arm64/eSpeakNG.vdex",
+}
+READER_FILES = {
+    "app/TalkBack/TalkBack.apk": "app/TalkBack/TalkBack.apk",
+    "app/TalkBack/oat/arm64/TalkBack.vdex": "app/TalkBack/oat/arm64/TalkBack.vdex",
 }
 READER_LABEL = b"u:object_r:vendor_app_file:s0"
 # The licences of the release's product partition, the applications' among them.
@@ -357,11 +364,11 @@ class Window:
         return self.disk[self.start + first : self.start + last] if first < last else b""
 
 
-def reader_files(product: Window) -> dict[str, small_erofs.Node]:
-    """What the odm image for a firmware without a screen reader adds: the files
-    are copied as the product partition stores them, without unpacking them."""
+def application_files(product: Window, wanted: dict[str, str]) -> dict[str, small_erofs.Node]:
+    """What an odm image gets of the release's applications: the files are copied
+    as the product partition stores them, without unpacking them."""
     files = {}
-    for path, source in READER_FILES.items():
+    for path, source in wanted.items():
         node = small_erofs.take(product, source)
         if node.kind != stat.S_IFREG or node.data is None and node.stored is None:
             raise PackError(f"the release's {READER_SOURCE} has no usable {source}")
@@ -377,9 +384,9 @@ def reader_files(product: Window) -> dict[str, small_erofs.Node]:
     return files
 
 
-def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None) -> bytes:
+def patched_odm(image: bytes, added: dict[str, small_erofs.Node]) -> bytes:
     """The odm image with the pack's script, policy and properties, and with the
-    screen reader where one is given."""
+    given applications."""
     nodes = small_erofs.read(image)
     # The policy compiled for the release's own system matches no other, and init
     # would load it, without the rules added here, for a system with the same hashes.
@@ -435,12 +442,11 @@ def patched_odm(image: bytes, reader: dict[str, small_erofs.Node] | None = None)
         data = None if source is None else (SOURCES / source).read_bytes()
         node = replace(file_like("etc", mode, data), xattrs={"security.selinux": label})
         nodes.setdefault(path, node)
-    if reader is not None:
-        path = READER_NOTICE[0]
-        reader[path] = replace(reader[path], xattrs=dict(nodes["etc"].xattrs))
-        if taken := sorted(nodes.keys() & reader.keys()):
-            raise PackError(f"the release's odm has a {taken[0]}")
-        nodes |= reader
+    if taken := sorted(nodes.keys() & added.keys()):
+        raise PackError(f"the release's odm has a {taken[0]}")
+    nodes |= added
+    path = READER_NOTICE[0]
+    nodes[path] = replace(nodes[path], xattrs=dict(nodes["etc"].xattrs))
     return small_erofs.write(nodes)
 
 
@@ -476,13 +482,18 @@ def extract(release: Path, entry: dict, output: Path | None) -> None:
         raise PackError(f"{name} does not match the digest in the release's layout")
 
 
-def screen_reader(release: Path, entry: dict) -> dict[str, small_erofs.Node]:
+def applications(release: Path, entry: dict) -> tuple[dict, dict]:
+    """The voice alone, and the voice with the screen reader."""
     extract(release, entry, None)
     with (
         (release / "guest/system.img").open("rb") as disk,
         mmap.mmap(disk.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
     ):
-        return reader_files(Window(mapped, entry["start_bytes"], entry["image_bytes"]))
+        product = Window(mapped, entry["start_bytes"], entry["image_bytes"])
+        return (
+            application_files(product, VOICE_FILES),
+            application_files(product, VOICE_FILES | READER_FILES),
+        )
 
 
 def sha256_file(path: Path) -> str:
@@ -506,13 +517,13 @@ def make(release: Path, output: Path) -> dict:
         partitions = {entry["name"]: entry for entry in layout["system_disk"]["partitions"]}
         for name in COPIED:
             extract(release, partition(partitions, name), output / f"{name}.img")
-        reader = screen_reader(release, partition(partitions, READER_SOURCE))
+        voice, reader = applications(release, partition(partitions, READER_SOURCE))
         for name in ("init_boot", "odm"):
             path = output / f"{name}.img"
             extract(release, partition(partitions, name), path)
             original = path.read_bytes()
             if name == "odm":
-                path.write_bytes(patched_odm(original))
+                path.write_bytes(patched_odm(original, voice))
                 (output / f"{READER}.img").write_bytes(patched_odm(original, reader))
             else:
                 path.write_bytes(patched_init_boot(original))

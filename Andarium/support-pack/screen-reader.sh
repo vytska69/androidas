@@ -30,7 +30,7 @@ mark=andarium_screen_reader_offered
 readers="com.android.talkback/com.google.android.marvin.talkback.TalkBackService
 com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService
 com.samsung.android.accessibility.talkback/com.samsung.android.marvin.talkback.TalkBackService"
-# The voice that comes with the added TalkBack, and the ones of firmware.
+# The voice that both odm images add, and the ones of firmware.
 engine=com.reecedunn.espeak
 voices="$engine com.google.android.tts com.samsung.SMT"
 # The package to change is the first of these that the system has. Its process
@@ -73,6 +73,20 @@ booted() {
 rest() {
     if booted; then sleep $pause; else sleep $early_pause; fi
 }
+# The rest after a `refresh` of a first start, in which Android drops a TalkBack
+# that was written before it knew the readers. A look each second sees that at
+# once, where the whole rest and the long question of `keeps` took 21 seconds from
+# the reading of the readers to TalkBack's process.
+watch() {
+    seconds=0
+    while [ $seconds -lt $early_pause ] && ! booted; do
+        sleep 1
+        seconds=$((seconds + 1))
+        get enabled_accessibility_services || continue
+        case ":$value:" in *":$talkback:"* | *":$short:"*) ;; *) return 0 ;; esac
+    done
+    refreshed=
+}
 # Before it, no application's service can start and no list of readers be read.
 started=
 user_started() {
@@ -113,17 +127,67 @@ find_reader() {
     done
 }
 
-# An engine of the firmware may need a download or its maker's account first,
-# so the added one is chosen where there is one, and a choice of the person's
-# own stays. Without it Android takes the firmware's.
+# Without a chosen voice TalkBack takes the first one it finds, but drops it when
+# the start of Android ends and when storage is mounted, and connects anew: it
+# compares its voice with this setting alone (FailoverTextToSpeech.java,
+# updateDefaultEngine and handleMediaStateChanged, the same in HyperOS's). In one
+# start that cost 53 seconds. So the setting is written, before TalkBack runs,
+# for a later change to another voice makes it connect anew, too. A choice of the
+# person's stays.
+#
+# At the first start it is the added voice: Google's loads its data for 9 to 16
+# seconds and answers its first questions for up to 14 more, and one of a firmware
+# may need a download or its maker's account first. The person chooses another in
+# Android's settings. At a later start they know a voice already, so it is the one
+# that TalkBack found itself.
 voice=
 choose_voice() {
-    has $engine && [ -z "$voice" ] && get tts_default_synth || return 0
+    [ -z "$voice" ] && get tts_default_synth || return 0
     if [ -n "$value" ]; then
         say "voice: $value"
         voice=1
+        return 0
+    fi
+    chosen=
+    if [ -z "$offered" ] && has $engine; then
+        chosen=$engine
     else
-        put tts_default_synth $engine && voice=1
+        # In Android's order, which is TalkBack's: the first engine of its answer
+        # that is not the added one and that the system has is the voice the person
+        # knows, whatever its name. Only a name in `voices` is written; where an
+        # unknown one comes first the setting is left empty, for a later known one
+        # would replace the voice the person knows. The added one is taken only
+        # where the answer names no other engine. Without an answer our own order
+        # decides, and nothing falls through to the added one unknowingly.
+        found=$(pm query-services --components --user "$user" \
+            -a android.intent.action.TTS_SERVICE 2>/dev/null)
+        other= espeak=
+        for name in $found; do
+            name=${name%%/*}
+            has "$name" || continue
+            [ "$name" = $engine ] && { espeak=1; continue; }
+            other=1
+            case " $voices " in *" $name "*) chosen=$name ;; esac
+            break
+        done
+        if [ -z "$other" ]; then
+            if [ -n "$espeak" ]; then
+                chosen=$engine
+            else
+                for name in $voices; do
+                    [ "$name" = $engine ] && continue
+                    has "$name" && {
+                        chosen=$name
+                        break
+                    }
+                done
+            fi
+        fi
+    fi
+    if [ -z "$chosen" ]; then
+        voice=1
+    else
+        put tts_default_synth "$chosen" && voice=1
     fi
 }
 
@@ -242,6 +306,7 @@ look() {
 # change that Android sees can still be the one that it skips
 # (onSomePackagesChanged), so at a later start the next one follows sooner.
 wait=0
+refreshed=
 refresh() {
     if [ -n "$offered" ] && ! booted; then
         case "$(am get-started-user-state "$user" 2>/dev/null)" in
@@ -258,6 +323,7 @@ refresh() {
     for change in enable default-state; do
         pm $change --user "$user" "$changed" >/dev/null 2>&1 || say "pm $change failed"
     done
+    refreshed=1
 }
 
 # Whether the accessibility service would keep TalkBack in the setting now: it
@@ -328,7 +394,7 @@ wrote=
 seen=
 while [ $round -lt $rounds ]; do
     ! booted || round=$((round + 1))
-    # During the start the setting comes first: the voice is asked for later.
+    # During the start the setting comes first, and the voice right after it.
     [ -n "$offered" ] || [ -z "$booted$wrote" ] || choose_voice
     if ! get enabled_accessibility_services; then
         say "could not read the setting"
@@ -340,6 +406,7 @@ while [ $round -lt $rounds ]; do
         *":$talkback:"* | *":$short:"*)
             wrote=1
             seen=1
+            choose_voice
             if ! user_started; then
                 rest
                 continue
@@ -381,14 +448,24 @@ while [ $round -lt $rounds ]; do
             fi
             held=0
             [ -z "$wrote" ] || say "Android dropped TalkBack from the setting (round $round)"
-            if keeps; then
-                turn_on && wrote=1
+            # What goes right after a `refresh` goes because Android has read the
+            # readers, so it is written without a question, and once: a second time
+            # shows that it was something else.
+            if [ -n "$refreshed" ] || keeps; then
+                refreshed=
+                turn_on && wrote=1 && choose_voice
             else
+                refreshed=
                 say "Android does not know the installed readers yet"
             fi
             ;;
     esac
-    rest
+    if [ -n "$refreshed" ] && [ -z "$offered$booted" ]; then
+        watch
+    else
+        refreshed=
+        rest
+    fi
 done
 [ $held -lt $hold ] || finish "TalkBack stays on, the user is still locked"
 say "gave up: TalkBack does not run; the next start tries again"

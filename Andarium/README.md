@@ -217,26 +217,34 @@ system disk is made for imported firmware (Android 17 or later).
   the foreground user, without adb: the added one, Google's or Samsung's. It
   starts with the zygote and writes the setting after Android's settings are
   there and before its accessibility service, which then finds TalkBack as at a
-  later start and binds it while the rest of Android still starts. It also
-  starts the voice, the chosen one or else the firmware's, for Android gives a
-  voice 30 seconds to connect and TalkBack loses its first words with that; it
+  later start and binds it while the rest of Android still starts. Where no
+  voice is chosen, it chooses eSpeak NG at this first start, for Google's took
+  up to two minutes after the start to say a word; the person chooses another
+  in Android's text-to-speech settings. At a later start it writes down the voice
+  that Android takes without a choice, because TalkBack compares its voice with
+  that setting when the start ends, and connects anew where it is empty. It also
+  starts the chosen voice, for Android gives one 30 seconds to connect and
+  TalkBack loses its first words with that; it
   asks until the voice has a process. It runs as
   root, because HyperOS refuses the shell user, and so the application's own
   switch over adb, the permission to write settings until the person allows it
   in the developer options. A setting written while the accessibility service
   knows no installed readers would be dropped, so the script then makes Android
   read them, by a change, taken back at once, of a package that has no process,
-  and writes afterwards. It repeats that until TalkBack has run for a minute
+  and writes afterwards, or a second after Android has dropped an earlier one.
+  It repeats that until TalkBack has run for a minute
   after the start and the user is unlocked, and gives up after about 15 minutes
   until the next start; its steps are in logcat under `andarium_reader`.
   Afterwards the person's own choice stands, and a later start only makes sure
   that a TalkBack that was left on runs. It changes no package there before
   Android has had its own turn to read the readers, for that would skip it.
-- `odm_screen_reader.img` is that image with the release's TalkBack and eSpeak
-  NG in `/odm/app`, their files as the release stores and signs them with the
-  results of ART's check of their code (`.vdex`), and their licences. The import
-  puts it in the place of `odm.img` for a firmware that has no screen reader.
-  The script then also chooses eSpeak NG where no voice is chosen.
+  The release's eSpeak NG is in `/odm/app`, its files as the release stores and
+  signs them with the results of ART's check of their code (`.vdex`), and their
+  licences. Applications keep Google's voice, whose priority is higher, until
+  the setting names another.
+- `odm_screen_reader.img` is that image with the release's TalkBack beside eSpeak
+  NG. The import puts it in the place of `odm.img` for a firmware that has no
+  screen reader.
 
 `boot-overlay/AndariumBootOverlay.apk` is committed, for the pack is made without
 Android's tools. After a change of its sources make it again, against the

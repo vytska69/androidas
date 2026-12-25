@@ -417,7 +417,7 @@ class PackTests(unittest.TestCase):
         nodes = odm_nodes()
         del nodes[packer.PRECOMPILED_FILES[-1]]
         with self.assertRaisesRegex(packer.PackError, "product_sepolicy_and_mapping"):
-            packer.patched_odm(small_erofs.write(nodes))
+            packer.patched_odm(small_erofs.write(nodes), {})
 
     def test_no_feature_of_telephony_is_left_to_an_imported_system(self) -> None:
         root = ElementTree.parse(SOURCES / "imported_hardware.xml").getroot()
@@ -514,12 +514,11 @@ class PackTests(unittest.TestCase):
             plain = [line.partition("=")[0] for line in lines if not line.startswith("#")]
             self.assertNotIn("ro.zygote", plain)
 
-    def test_the_other_odm_adds_the_screen_reader(self) -> None:
+    def test_both_odms_have_the_voice_and_the_other_one_talkback(self) -> None:
         self.make()
         plain = small_erofs.read((self.pack / "odm.img").read_bytes())
         nodes = small_erofs.read((self.pack / "odm_screen_reader.img").read_bytes())
         self.assertEqual({path: nodes[path] for path in plain}, plain)
-        added = {path: node for path, node in nodes.items() if path not in plain}
         product = product_nodes()
         files = {
             "app/TalkBack/TalkBack.apk": "app/TalkBack/TalkBack.apk",
@@ -530,16 +529,11 @@ class PackTests(unittest.TestCase):
             "app/TalkBack/oat/arm64/TalkBack.vdex": "app/TalkBack/oat/arm64/TalkBack.vdex",
             "app/eSpeakNG/oat/arm64/eSpeakNG.vdex": "app/eSpeakNG/oat/arm64/eSpeakNG.vdex",
         }
+        added = {path: node for path, node in nodes.items() if path.split("/")[0] == "app"}
         for path, source in files.items():
             node = added.pop(path)
             self.assertEqual((node.mode, node.data), (FILE, product[source].data), path)
             self.assertEqual(node.xattrs, {LABEL: b"u:object_r:vendor_app_file:s0"})
-        self.assertEqual(added.pop("etc/NOTICE-screen-reader.xml.gz").data, b"the licences")
-        # What turns a screen reader on is in both, for a firmware's own.
-        for path in ("etc/init/init.screen-reader.rc", "etc/screen-reader.sh"):
-            node = plain[path]
-            self.assertEqual(node.data, (SOURCES / Path(path).name).read_bytes())
-            self.assertEqual((node.mode, node.xattrs), (FILE, {LABEL: CONFIGS}))
         self.assertEqual(
             set(added),
             {
@@ -557,6 +551,16 @@ class PackTests(unittest.TestCase):
         for node in added.values():
             self.assertEqual(node.mode, DIRECTORY)
             self.assertEqual(node.xattrs, {LABEL: b"u:object_r:vendor_app_file:s0"})
+        # The odm of a firmware with a TalkBack of its own has all but the other one.
+        difference = nodes.keys() - plain.keys()
+        self.assertEqual(difference, {path for path in nodes if "TalkBack" in path})
+        notice = plain["etc/NOTICE-screen-reader.xml.gz"]
+        self.assertEqual((notice.data, notice.xattrs), (b"the licences", {LABEL: CONFIGS}))
+        # What turns a screen reader on is in both, for a firmware's own.
+        for path in ("etc/init/init.screen-reader.rc", "etc/screen-reader.sh"):
+            node = plain[path]
+            self.assertEqual(node.data, (SOURCES / Path(path).name).read_bytes())
+            self.assertEqual((node.mode, node.xattrs), (FILE, {LABEL: CONFIGS}))
 
     def test_a_release_without_the_screen_reader_is_refused(self) -> None:
         nodes = product_nodes()
@@ -857,6 +861,10 @@ class PackTests(unittest.TestCase):
         self.assertIn("(allow init_202604 vendor_configs_file_202604 (dir (mounton)))", rules)
 
 
+VOICE = "tts_default_synth"
+GOOGLE_VOICE = "com.google.android.tts"
+
+
 class ScreenReaderStartTests(unittest.TestCase):
     """screen-reader.sh in a real shell, against stand-ins for Android's commands.
 
@@ -916,6 +924,9 @@ class ScreenReaderStartTests(unittest.TestCase):
             "pm",
             'case "$1 $2 $3" in\n'
             '"list packages --user") [ "$4 $#" = "10 4" ] || exit 9; cat "$FAKE/packages"; exit ;;\n'
+            '"query-services --components --user")\n'
+            '    [ "$4 $5 $6" = "10 -a android.intent.action.TTS_SERVICE" ] || exit 9\n'
+            '    cat "$FAKE/engines" 2>/dev/null; exit ;;\n'
             '"list packages -d") [ -e "$FAKE/fail-list" ] && exit 1\n'
             '    cat "$FAKE/disabled" 2>/dev/null; exit 0 ;;\nesac\n'
             '[ "$2 $3" = "--user 10" ] || exit 9\n'
@@ -992,14 +1003,15 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertIn("done: TalkBack stays on", self.lines("said"))
 
     def test_a_firmware_s_own_talkback_is_turned_on(self) -> None:
-        # As Xiaomi's and Google's have it; Android chooses the firmware's voice.
+        # As Xiaomi's and Google's have it, in an odm image without the added voice.
         self.packages(
             "com.google.android.marvin.talkback.other",
             "com.google.android.tts",
             "com.google.android.marvin.talkback",
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.settings(), {self.SERVICES: self.GOOGLE, self.MARK: "1"})
+        found = {VOICE: GOOGLE_VOICE, self.SERVICES: self.GOOGLE, self.MARK: "1"}
+        self.assertEqual(self.settings(), found)
         # Its voice is the package that is changed where Android drops TalkBack.
         for path in self.store.iterdir():
             path.unlink()
@@ -1008,7 +1020,7 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("services"), self.asked("com.google.android.tts"))
         self.assertEqual(self.lines("changes"), self.changed("com.google.android.tts"))
-        self.assertEqual(self.settings(), {self.SERVICES: self.GOOGLE, self.MARK: "1"})
+        self.assertEqual(self.settings(), found)
 
     def test_android_s_short_form_of_a_service_is_the_same_service(self) -> None:
         # What AccessibilityManagerService writes, and what HyperOS adds beside it.
@@ -1019,7 +1031,9 @@ class ScreenReaderStartTests(unittest.TestCase):
             f"[ $n = 2 ] && printf {listed} >$FAKE/store/{self.SERVICES}"
         )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.settings(), {self.SERVICES: listed, self.MARK: "1"})
+        self.assertEqual(
+            self.settings(), {VOICE: GOOGLE_VOICE, self.SERVICES: listed, self.MARK: "1"}
+        )
         self.assertEqual(self.lines("changes"), [])
         # The person left it on: the next start knows it, too.
         self.assertEqual(self.run_start(), 0)
@@ -1205,6 +1219,78 @@ class ScreenReaderStartTests(unittest.TestCase):
                 self.assertEqual(self.lines("services"), self.asked(self.ENGINE) * 3)
                 self.assertNotIn("the voice runs", self.lines("said"))
                 (self.root / obstacle).unlink()
+
+    def test_the_first_start_takes_the_added_voice_before_a_firmware_s(self) -> None:
+        self.packages("com.google.android.marvin.talkback", GOOGLE_VOICE, self.ENGINE)
+        (self.root / "engines").write_text(f"{GOOGLE_VOICE}/.A\n{self.ENGINE}/.TtsService\n")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings()[VOICE], self.ENGINE)
+        self.assertEqual(self.lines("services"), self.asked(self.ENGINE))
+        # The person takes Google's instead: every later start leaves it.
+        (self.store / VOICE).write_text(f"{GOOGLE_VOICE}\n")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.settings()[VOICE], GOOGLE_VOICE)
+        self.assertEqual(self.lines("puts"), [])
+        self.assertEqual(self.lines("services"), self.asked(GOOGLE_VOICE))
+
+    def test_a_later_start_writes_down_the_voice_that_the_person_knows(self) -> None:
+        samsung = "com.samsung.SMT"
+        self.packages(
+            "com.google.android.marvin.talkback", self.ENGINE, GOOGLE_VOICE, samsung, "com.z"
+        )
+        # The first engine of Android's answer that is not the added one and that
+        # the system has is the one the person knows, whatever its order in ours; an
+        # answer that names only the added one gives it; without an answer our own
+        # order decides and the added one is not taken.
+        for order, voice in (
+            (f"{samsung}/x.B\n{self.ENGINE}/.T\n{GOOGLE_VOICE}/.C\n", samsung),
+            (f"{self.ENGINE}/.T\n", self.ENGINE),
+            ("No services found\n", GOOGLE_VOICE),
+            ("", GOOGLE_VOICE),
+        ):
+            with self.subTest(order):
+                self.run_start()
+                (self.store / VOICE).unlink()
+                (self.root / "engines").write_text(order)
+                self.assertEqual(self.run_start(), 0)
+                self.assertEqual(self.lines("puts"), [VOICE])
+                self.assertEqual(self.settings()[VOICE], voice)
+        # An unknown name comes first: the setting is left empty and the added one
+        # is not written in its place, for only a known name may be written.
+        self.run_start()
+        (self.store / VOICE).unlink()
+        (self.root / "engines").write_text(
+            f"com.z/.A\n{self.ENGINE}/.T\n{samsung}/x.B\n{GOOGLE_VOICE}/.C\n"
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("puts"), [])
+        self.assertNotIn(VOICE, self.settings())
+        # None for a TalkBack that is off.
+        (self.store / self.SERVICES).write_text("\n")
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("puts"), [])
+
+    def test_a_drop_after_the_readers_were_read_is_seen_at_once(self) -> None:
+        self.packages("com.android.talkback", self.ENGINE, "com.android.backupconfirm")
+        self.early()
+        (self.root / "no-accessibility").unlink()
+        (self.root / "lock").write_text("BOOTING\n")
+        (self.store / self.SERVICES).write_text(f"{self.TALKBACK}\n")
+        (self.root / "installed").write_text("0")
+        # The change makes Android read the readers, and it drops the setting; a
+        # question to the accessibility service would take seconds then.
+        (self.root / "tick").write_text(
+            f'[ $n = 3 ] && {{ echo 1 >"$FAKE/installed"; : >"$FAKE/no-dump"; {self.DROPS} }}\n'
+            '[ $n = 4 ] && rm "$FAKE/no-dump"\n'
+            '[ $n = 8 ] && { echo 1 >"$FAKE/prop-sys.boot_completed"\n'
+            'echo RUNNING_UNLOCKED >"$FAKE/lock"; }\n:\n'
+        )
+        self.assertEqual(self.run_start(), 0)
+        self.assertEqual(self.lines("slept")[:5], ["1", "1", "1", "10", "10"])
+        self.assertEqual(self.lines("puts").count(self.SERVICES), 1)
+        self.assertEqual(self.lines("changes"), self.changed("com.android.backupconfirm"))
+        self.assertEqual(self.settings()[self.MARK], "1")
+        self.assertEqual(self.settings()[self.SERVICES], self.TALKBACK)
 
     def test_the_added_voice_is_not_asked_for_before_it_is_chosen(self) -> None:
         self.packages("com.android.talkback", self.ENGINE, "com.google.android.tts")
