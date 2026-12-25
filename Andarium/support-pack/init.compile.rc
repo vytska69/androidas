@@ -9,14 +9,25 @@ on post-fs-data
     setprop pm.dexopt.first-boot skip
     setprop pm.dexopt.boot-after-ota skip
     setprop pm.dexopt.boot-after-mainline-update skip
-    # What compiles in the background leaves a processor to the screen reader.
+    # Even so the first start asks ART's service about every package, which took
+    # three and a half seconds; this answers for all of them. It has to go at the
+    # end of the start (below), or nothing would ever be compiled.
+    setprop dalvik.vm.disable-art-service-dexopt true
+    # What compiles in the background leaves a processor to the screen reader, and
+    # has little weight where there are not enough processors for all: this group
+    # had as much as the system's own work.
     setprop dalvik.vm.background-dex2oat-threads 2
+    write /dev/cpuctl/dex2oat/cpu.shares 128
 
 # The system's interface has a filter of its own, which the values above do not
 # reach (Dexopter.adjustCompilerFilter). Where it has no precompiled file, the
 # start checks its code, for it runs next, and the compiling to machine code,
 # which takes many times as long, waits for compile.sh. The property of our own
-# keeps a filter that the firmware itself has at verify as it is.
+# keeps a filter that the firmware itself has at verify as it is. With a filter for
+# the interface (init's * is any value but none) the start needs the service.
+on post-fs-data && property:dalvik.vm.systemuicompilerfilter=*
+    setprop dalvik.vm.disable-art-service-dexopt false
+
 on post-fs-data && property:dalvik.vm.systemuicompilerfilter=speed
     setprop vendor.andarium.systemui_filter speed
     setprop dalvik.vm.systemuicompilerfilter verify
@@ -33,5 +44,8 @@ service andarium_compile /system/bin/sh /odm/etc/compile.sh
     oneshot
     disabled
 
+# HyperOS sets the threads once more during the start, to four of four processors.
 on property:sys.boot_completed=1
+    setprop dalvik.vm.disable-art-service-dexopt false
+    setprop dalvik.vm.background-dex2oat-threads 2
     start andarium_compile

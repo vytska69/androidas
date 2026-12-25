@@ -1692,7 +1692,22 @@ class CompileTests(unittest.TestCase):
             ],
             [f"setprop {name} speed"],
         )
-        self.assertEqual(actions["on property:sys.boot_completed=1"], ["start andarium_compile"])
+        # ART's service answers nothing during the start, unless the interface has a
+        # filter; whatever happens there, it works again before the script asks it,
+        # which then finds the threads that HyperOS changes in between.
+        switch = "setprop dalvik.vm.disable-art-service-dexopt"
+        threads = "setprop dalvik.vm.background-dex2oat-threads 2"
+        self.assertEqual(
+            actions["on post-fs-data"][3:],
+            [f"{switch} true", threads, "write /dev/cpuctl/dex2oat/cpu.shares 128"],
+        )
+        either = f"on post-fs-data && property:{name}=*"
+        self.assertEqual(actions[either], [f"{switch} false"])
+        self.assertLess(text.index("\non post-fs-data\n"), text.index(either))
+        self.assertEqual(
+            actions["on property:sys.boot_completed=1"],
+            [f"{switch} false", threads, "start andarium_compile"],
+        )
         service = next(line.split() for line in actions if line.startswith("service "))
         self.assertEqual(service[1:], ["andarium_compile", "/system/bin/sh", "/odm/etc/compile.sh"])
         self.assertIn("etc/compile.sh", packer.IMPORTED)
