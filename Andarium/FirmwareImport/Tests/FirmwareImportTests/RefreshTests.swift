@@ -167,8 +167,8 @@ final class RefreshTests: XCTestCase {
     /// the disk grows by less than the backup table, so the old backup table
     /// has to go, or it is left in the slack beyond the new last partition.
     func testACloneThatAddsASmallPartition() throws {
-        let earlier = try pack()
-        let newer = try pack(adding: ["mipatch"])
+        let earlier = try pack(without: ["mipatch"])
+        let newer = try pack()
         for name in ["modules/good.zip", "payload.zip"] {
             let old = try run(name, earlier)
             let want = try run(name, newer)
