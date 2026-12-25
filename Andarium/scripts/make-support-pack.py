@@ -154,6 +154,14 @@ ODM_PROPERTIES = {
     "apexd.config.use_fiemap": "false",
     "audio.timecheck.second_chance_duration_ms": "200000",
     "audio.timecheck.timeout_duration_ms": "300000",
+    # The system interface is on the screen at every moment and HyperOS ships no
+    # machine code for it that this machine accepts, so without this it is drawn by
+    # the interpreter. Dexopter.adjustCompilerFilter reads this filter for SystemUI
+    # alone; "speed" compiles all of its code to native. init.compile.rc holds it at
+    # "verify" across the start so the start is not spent compiling, and restores
+    # "speed" at sys.boot_completed, when compile.sh and ART's service do the work in
+    # the background. Read before the zygote from odm's build.prop, not set later.
+    "dalvik.vm.systemuicompilerfilter": "speed",
     "persist.device_config.configuration.major_user_impact_level_threshold": "50",
     "ro.hw_timeout_multiplier": "10",
 }
