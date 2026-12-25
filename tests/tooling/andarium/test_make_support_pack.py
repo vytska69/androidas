@@ -463,7 +463,12 @@ class PackTests(unittest.TestCase):
         """
         platform += "".join(f"(type {name})(roletype object_r {name})\n" for name in types)
         own, label = "device_config_configuration_prop", "proc_security"
-        both = "".join(f"(type {name})(roletype object_r {name})\n" for name in (own, label))
+        # The property types the no-blur and stop-monitor optionals name; declaring
+        # them lets secilc check those rules compile, as it does for own and label.
+        props = ("system_prop", "default_prop", "init_service_status_private_prop")
+        both = "".join(
+            f"(type {name})(roletype object_r {name})\n" for name in (own, label, *props)
+        )
         for declaration in ("", both):
             with tempfile.TemporaryDirectory() as folder:
                 source, output = Path(folder, "all.cil"), Path(folder, "policy")
@@ -895,6 +900,11 @@ class PackTests(unittest.TestCase):
                 self.assertIn("property:ro.miui.ui.version.code=*", block[0])
         rules = (SOURCES / "odm_sepolicy.cil").read_text()
         self.assertIn("(allow init_202604 vendor_configs_file_202604 (dir (mounton)))", rules)
+        # The stops above trigger on init.svc service status, which vendor_init may not
+        # read without this; without the read the triggers are unexported and never parse.
+        self.assertIn(
+            "(allow vendor_init_202604 init_service_status_private_prop (file (read)))", rules
+        )
 
     def test_the_first_screens_keep_their_shaders(self) -> None:
         script = (SOURCES / "init.imported.rc").read_text()
@@ -948,6 +958,11 @@ class PackTests(unittest.TestCase):
         # HyperOS's own frosted-glass blur and Android's window blur are both turned off.
         self.assertEqual(values["persist.sys.background_blur_supported"], "false")
         self.assertEqual(values["persist.sysui.disableBlur"], "1")
+        # vendor_init, the domain of odm's init, may set neither a system nor a default
+        # property without this; odm_sepolicy.cil grants exactly those two.
+        rules = (SOURCES / "odm_sepolicy.cil").read_text()
+        self.assertIn("(allow vendor_init_202604 system_prop (property_service (set)))", rules)
+        self.assertIn("(allow vendor_init_202604 default_prop (property_service (set)))", rules)
 
     def test_only_the_smallest_heap_steps_grow(self) -> None:
         script = (SOURCES / "init.imported.rc").read_text()

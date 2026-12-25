@@ -29,6 +29,23 @@
 (optional imported_system_restarts
     (allow vendor_init_202604 device_config_configuration_prop (property_service (set))))
 
+; init.imported.rc turns HyperOS's surface blur off, the heaviest cost its interface
+; has on this machine's GLES GPU. The switch is a system property and a default one,
+; which vendor_init, the domain of odm's init commands, may not set without this. Each
+; type is the platform's own; a system missing one keeps its policy and loses the line.
+(optional andarium_no_blur_system
+    (allow vendor_init_202604 system_prop (property_service (set))))
+(optional andarium_no_blur_default
+    (allow vendor_init_202604 default_prop (property_service (set))))
+
+; init.imported.rc stops millet_monitor, misight and pipelineinfosuploader, which end
+; for want of their kernel or upload and are started again for ever, each on its own
+; service status. vendor_init reads that status to fire the trigger; without this the
+; triggers are unexported to it, do not parse, and the services run on. A system
+; without the type keeps its policy and loses the three stops.
+(optional andarium_stop_monitors
+    (allow vendor_init_202604 init_service_status_private_prop (file (read))))
+
 ; init.boot-log.rc copies the end of logcat to the kernel's log while Android does
 ; not start (boot-log.sh). No domain of Android's own that runs a script may do both,
 ; and the shell's gains nothing here, for adb's shell is in it. So the script has a
