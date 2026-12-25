@@ -18,7 +18,8 @@ final class RefreshTests: XCTestCase {
 
     /// The fixtures' pack as an earlier build could have had it.
     private func pack(
-        vendor change: (inout Data) -> Void = { $0[5000] ^= 1 }, without optional: Set<String> = []
+        vendor change: (inout Data) -> Void = { $0[5000] ^= 1 }, without optional: Set<String> = [],
+        adding additions: [String] = []
     ) throws -> URL {
         let copy = Fixtures.temporary().appendingPathComponent("support")
         try FileManager.default.copyItem(at: try Fixtures.support(), to: copy)
@@ -35,7 +36,7 @@ final class RefreshTests: XCTestCase {
         partitions[index]["sha256"] = hex(try Digest.sha256(Array(data)))
         description["partitions"] = partitions
         let names = try XCTUnwrap(description["optional_partitions"] as? [String])
-        description["optional_partitions"] = names.filter { !optional.contains($0) }
+        description["optional_partitions"] = names.filter { !optional.contains($0) } + additions
         try save(description, file)
         return copy
     }
@@ -151,11 +152,28 @@ final class RefreshTests: XCTestCase {
     func testAPackWithMorePartitions() throws {
         let earlier = try pack(without: ["apex_unpacked", "mi_product", "optics"])
         for name in ["modules/good.zip", "payload.zip"] {
+            for isClone in [false, true] {
+                let old = try run(name, earlier)
+                let want = try run(name, try Fixtures.support())
+                let got = try refresh(old, isClone: isClone)
+                XCTAssertEqual(try used(got), try contents(want), name)
+                XCTAssertEqual(try entries(got).last?["name"] as? String, UnpackedModules.partition)
+                XCTAssertEqual(try comparable(got), try comparable(want), name)
+            }
+        }
+    }
+
+    /// A pack that adds one small partition the earlier one lacked. On a clone
+    /// the disk grows by less than the backup table, so the old backup table
+    /// has to go, or it is left in the slack beyond the new last partition.
+    func testACloneThatAddsASmallPartition() throws {
+        let earlier = try pack()
+        let newer = try pack(adding: ["mipatch"])
+        for name in ["modules/good.zip", "payload.zip"] {
             let old = try run(name, earlier)
-            let want = try run(name, try Fixtures.support())
-            let got = try refresh(old)
+            let want = try run(name, newer)
+            let got = try refresh(old, newer, isClone: true)
             XCTAssertEqual(try used(got), try contents(want), name)
-            XCTAssertEqual(try entries(got).last?["name"] as? String, UnpackedModules.partition)
             XCTAssertEqual(try comparable(got), try comparable(want), name)
         }
     }

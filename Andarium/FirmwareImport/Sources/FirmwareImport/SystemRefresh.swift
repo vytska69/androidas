@@ -79,6 +79,8 @@ private struct RefreshPlan {
     private var disk: SystemDisk
     /// The partitions of the pack, which are written.
     private let own: [String]
+    /// Where the old disk's partitions end, before its backup table.
+    private let oldEnd: Int64
 
     init(_ folder: URL, support pack: URL, work: Work) throws {
         support = try SupportPack(pack)
@@ -91,6 +93,7 @@ private struct RefreshPlan {
         image = folder.appendingPathComponent("guest/system.img")
         let source = try FileSource(image)
         let old = try Self.partitions(try FirmwareImporter.object(folder, Self.layoutName), size: source.size)
+        oldEnd = (old.last?.start ?? 0) + (old.last?.size ?? 0)
         let taken = names.filter { name in old.contains { $0.name == name } }
         guard taken.contains("system"), taken.count == names.count else {
             throw FirmwareImportError.damaged(Self.layoutName)
@@ -240,6 +243,13 @@ private struct RefreshPlan {
         let file = try OutputFile(target, needed: isClone ? packBytes : disk.size, isCopy: isClone)
         let kept = isClone ? [] : disk.partitions.filter { !own.contains($0.name) && $0.expected != nil }
         try work.begin(.reading, until: isClone ? 0.1 : 0.5, total: packBytes + kept.reduce(0) { $0 + $1.size })
+        // The clone still holds the old backup table behind the old last
+        // partition. When the disk grows by less than that table, writeTables
+        // extends the file without covering it, and the stale table would be
+        // left in the slack beyond the new last partition. Cut the file to the
+        // old partitions' end first, as resizeLast does for a shorter image, so
+        // that what writeTables does not write over is zero.
+        if isClone { try file.resize(oldEnd) }
         try disk.writeTables(file)
         for partition in kept { try disk.write(partition.name, to: file, work: work) }
         var written = try FileSource(target)
