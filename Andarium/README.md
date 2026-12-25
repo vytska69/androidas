@@ -178,10 +178,14 @@ system disk is made for imported firmware (Android 17 or later).
   them, so `init.imported.rc` switches its rescue off, and with it the rescue
   from a system server that does not stay up. The same script hides the packages
   that drive a Pixel's own modem, display and camera, and Qualcomm's telephony,
-  which ran and crashed without them. The overlay of
+  satellites and location, which ran and crashed without them. It stops the
+  services of HyperOS that ask for hardware of the phone, has SurfaceFlinger
+  prepare only the shaders of the first screens, and lets heaps grow as Android
+  does on a phone with 4 GB where the system has the smallest steps. The overlay of
   [`boot-overlay/`](support-pack/boot-overlay) lets Android finish its start
-  before the system's interface has drawn the wallpaper, so the screen reader
-  starts then; until the interface answers, Android itself keeps the lock screen
+  before the system's interface has drawn the wallpaper and without the five
+  seconds that it waits in vain for the lock screen, so the screen reader starts
+  then; until the interface answers, Android itself keeps the lock screen
   shown and secure. Its `build.prop` ends
   with the properties of a 64-bit vendor side behind the mark `#only-64-bit`,
   which the import takes away for a system without 32-bit support.

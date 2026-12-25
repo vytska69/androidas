@@ -12,9 +12,9 @@
 # second "to preserve CPU" (BootAnimation.cpp); that is the limit here, too.
 # HyperOS 4 has 5.
 #
-# Init waits for this script, and SurfaceFlinger, which starts the animation, only
-# starts after that. So each step has an end, and whatever fails leaves the
-# animation off, as it was.
+# Init goes on beside this script. SurfaceFlinger, which starts the animation, reads
+# the property when it is ready itself, long after this has ended. Each step has an
+# end, and whatever fails or comes too late leaves the animation off, as it was.
 
 limit=12
 root=$ANDARIUM_ROOT

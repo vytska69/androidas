@@ -33,8 +33,58 @@ on post-fs-data && property:ro.miui.ui.version.code=*
 # starts it for a property that odm's scripts may not read, and before its class
 # starts. This is after both, as odm's scripts are read last, and what is stopped
 # stays so.
+#
+# bootlog copies the whole of Android's log into a file for the first 90 seconds. A
+# property starts it before its class, like iorapd.
 on nonencrypted && property:ro.miui.ui.version.code=*
     stop iorapd
+    stop bootlog
+
+# Services of HyperOS whose hardware or interface is not here. What is stopped
+# before its class starts is never started (Service::StartIfNotDisabled).
+# loc_sys_service, which this event starts a moment earlier, asked for the location
+# service of Qualcomm's chip once a second for ever; Android's location has a HAL of
+# its own here. graphicsengine waited ten seconds for the driver of the phone's GPU
+# and ended without a Vulkan device, and the two others ended twice for want of HIDL,
+# which this vendor side does not have.
+on early-boot && property:ro.miui.ui.version.code=*
+    stop loc_sys_service
+    stop graphicsengine
+    stop hidl_memory
+    stop qccsyshal@1.2-service
+
+# millet_monitor needs a socket of Xiaomi's kernel: it ended for want of it and was
+# started again every ten seconds for ever. The system server starts it by a property
+# that odm's scripts may not read, so it is stopped at the end of the start.
+on property:sys.boot_completed=1 && property:ro.miui.ui.version.code=*
+    stop millet_monitor
+
+# SurfaceFlinger draws samples of nearly all it can draw before the first picture, so
+# that no shader has to be made later. That kept its drawing thread busy for 11 to 46
+# seconds of a start, with nothing left to make as well, while the zygote and the
+# system server needed the processors. The switches are Android's own
+# (SurfaceFlinger.cpp, PrimeCacheConfig). Plain colours and pictures, of which the
+# first screens are made, keep their samples; any other shader is made when it is
+# first needed, and kept on the disk. A value that the system has itself goes.
+on post-fs-data
+    setprop debug.sf.prime_shader_cache.hole_punch false
+    setprop debug.sf.prime_shader_cache.solid_dimmed_layers false
+    setprop debug.sf.prime_shader_cache.image_dimmed_layers false
+    setprop debug.sf.prime_shader_cache.clipped_layers false
+    setprop debug.sf.prime_shader_cache.shadow_layers false
+    setprop debug.sf.prime_shader_cache.pip_image_layers false
+    setprop debug.sf.prime_shader_cache.transparent_image_dimmed_layers false
+    setprop debug.sf.prime_shader_cache.clipped_dimmed_image_layers false
+    setprop debug.sf.prime_shader_cache.edge_extension_shader false
+
+# A system for phones of any size leaves the heap of a process 0.5 to 8 MB to grow
+# after a collection. The system server then collected 11 to 24 times before the end
+# of its start. These are Android's own values for a phone with the 4 GB of this
+# machine (phone-xhdpi-4096-dalvik-heap.mk); a system with values of its own keeps
+# them.
+on post-fs-data && property:dalvik.vm.heapminfree=512k && property:dalvik.vm.heapmaxfree=8m
+    setprop dalvik.vm.heapminfree 8m
+    setprop dalvik.vm.heapmaxfree 16m
 
 # HyperOS's own libutils takes an address above 512 GiB, the most that the kernel of
 # a phone with pages of 4 KiB gives, for a broken one, and does not count references
@@ -63,11 +113,12 @@ on fs && property:ro.miui.ui.version.code=*
     mount overlay overlay /system_ext/etc/sysconfig ro lowerdir=/odm/etc/hyperos/sysconfig:/system_ext/etc/sysconfig,userxattr
 
 # The vendor's init turned the boot animation off at early-init. boot-animation.sh
-# has the reason, and turns a slow one on again. Init waits for it, for the reader
-# of the property is SurfaceFlinger, of the class core, which starts at boot, after
-# this. The shell's domain may set a debug property in every system.
+# has the reason, and turns a slow one on again. Init does not wait for it: that took
+# up to 0.8 seconds, and the reader of the property is SurfaceFlinger, of the class
+# core, which starts only at boot and reads it when it is ready to draw. The shell's
+# domain may set a debug property in every system.
 on post-fs-data
-    exec u:r:shell:s0 shell shell -- /system/bin/sh /odm/etc/boot-animation.sh
+    exec_background u:r:shell:s0 shell shell -- /system/bin/sh /odm/etc/boot-animation.sh
 
 # Xiaomi's own fstab lays the partition mi_ext over product, system and
 # system_ext like this. A directory that is missing on either side fails its own
@@ -124,14 +175,18 @@ on fs
 # of the start, of which the display's crashed and came back about twice a minute
 # for as long as Android ran.
 # QtiTelephony is Qualcomm's side of telephony, which HyperOS has: it ended for want
-# of a modem more than once a minute.
+# of a modem more than once a minute. NtnSatApp (its satellites), QCC (its reports to
+# Qualcomm) and com.qualcomm.location (its GNSS chip) always run, and started with the
+# system's interface and the screen reader.
 # An empty directory over each keeps the package manager from finding it; a
 # directory that is missing does nothing, so other systems keep what they have.
 on fs
     mount none /odm/etc/absent /product/priv-app/EuiccGoogle bind
     mount none /odm/etc/absent /product/priv-app/SCONE-v71525 bind
+    mount none /odm/etc/absent /system_ext/app/NtnSatApp bind
     mount none /odm/etc/absent /system_ext/app/OemRilHookService bind
     mount none /odm/etc/absent /system_ext/app/PersistentBackgroundCameraServices bind
+    mount none /odm/etc/absent /system_ext/app/QCC bind
     mount none /odm/etc/absent /system_ext/priv-app/ConnectivityThermalPowerManager bind
     mount none /odm/etc/absent /system_ext/priv-app/EuiccSupportPixel-P23 bind
     mount none /odm/etc/absent /system_ext/priv-app/OemRilService bind
@@ -140,5 +195,6 @@ on fs
     mount none /odm/etc/absent /system_ext/priv-app/QtiTelephony bind
     mount none /odm/etc/absent /system_ext/priv-app/ShannonIms bind
     mount none /odm/etc/absent /system_ext/priv-app/ShannonRcs bind
+    mount none /odm/etc/absent /system_ext/priv-app/com.qualcomm.location bind
     mount none /odm/etc/absent /system_ext/priv-app/grilservice bind
     mount none /odm/etc/absent /system_ext/priv-app/ril-extension bind

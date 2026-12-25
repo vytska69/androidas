@@ -699,7 +699,7 @@ class PackTests(unittest.TestCase):
             self.assertRegex(line[3], r"^/(product|system_ext)/(priv-)?app/[^/]+$")
             self.assertNotRegex(line[3], "(?i)systemui|settings|talkback|launcher|setup|tts")
 
-    def test_the_overlay_only_stops_the_wait_for_the_wallpaper(self) -> None:
+    def test_the_overlay_only_shortens_the_end_of_the_start(self) -> None:
         self.make()
         source = SOURCES / "boot-overlay"
         apk = source / "AndariumBootOverlay.apk"
@@ -721,12 +721,21 @@ class PackTests(unittest.TestCase):
         self.assertEqual(overlay.get(f"{namespace}targetPackage"), "android")
         # The resource is not declared overlayable, which counts from 29 on.
         self.assertEqual(root.find("uses-sdk").get(f"{namespace}targetSdkVersion"), "28")
-        # The one resource of the sources is in the package with its value: a
-        # resource table ends with the last entry's value, here 0 of type bool.
+        # The resources of the sources are in the package with their values, 0 of
+        # type bool and 100 of type integer, and no other type is.
         values = ElementTree.parse(source / "res/values/config.xml").getroot()
-        self.assertEqual([(item.tag, item.text) for item in values], [("bool", "false")])
-        self.assertIn(values[0].get("name").encode(), resources)
-        self.assertEqual(resources[-8:], struct.pack("<HBBI", 8, 0, 0x12, 0))
+        self.assertEqual(
+            [(item.tag, item.get("name"), item.text) for item in values],
+            [
+                ("bool", "config_checkWallpaperAtBoot", "false"),
+                ("integer", "config_keyguardDrawnTimeoutOnBoot", "100"),
+            ],
+        )
+        for item in values:
+            self.assertIn(item.get("name").encode(), resources)
+        self.assertEqual(resources.count(struct.pack("<HBBI", 8, 0, 0x12, 0)), 1)
+        # A resource table ends with the last entry's value.
+        self.assertEqual(resources[-8:], struct.pack("<HBBI", 8, 0, 0x10, 100))
         text = root.get("package")
         self.assertTrue(
             text.encode() in manifest or text.encode("utf-16-le") in manifest, "another package"
@@ -837,7 +846,6 @@ class PackTests(unittest.TestCase):
         # The kernel takes two overlays on one directory, and this one has no other.
         self.assertEqual(script.count("mount overlay overlay /system_ext/etc/sysconfig "), 1)
 
-
     def test_only_hyperos_stays_a_phone_and_loses_iorapd(self) -> None:
         self.make()
         for image in ("odm.img", "odm_screen_reader.img"):
@@ -855,10 +863,55 @@ class PackTests(unittest.TestCase):
                 "fs && property:ro.miui.ui.version.code=*",
             ),
             ("    stop iorapd", "nonencrypted && property:ro.miui.ui.version.code=*"),
+            # A property starts it, and each start would undo an earlier stop.
+            ("    stop bootlog", "nonencrypted && property:ro.miui.ui.version.code=*"),
+            (
+                "    stop millet_monitor",
+                "property:sys.boot_completed=1 && property:ro.miui.ui.version.code=*",
+            ),
+            # Before the event boot, at which their classes start.
+            *(
+                (f"    stop {name}", "early-boot && property:ro.miui.ui.version.code=*")
+                for name in (
+                    "loc_sys_service",
+                    "graphicsengine",
+                    "hidl_memory",
+                    "qccsyshal@1.2-service",
+                )
+            ),
         ):
             self.assertEqual([block[0] for block in blocks if command in block], [trigger])
+        # No other system loses a service.
+        for block in blocks:
+            if any(line.startswith("    stop ") for line in block):
+                self.assertIn("property:ro.miui.ui.version.code=*", block[0])
         rules = (SOURCES / "odm_sepolicy.cil").read_text()
         self.assertIn("(allow init_202604 vendor_configs_file_202604 (dir (mounton)))", rules)
+
+    def test_the_first_screens_keep_their_shaders(self) -> None:
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        prefix = "    setprop debug.sf.prime_shader_cache."
+        found = [block for block in blocks if any(line.startswith(prefix) for line in block)]
+        # SurfaceFlinger starts at boot, after this event.
+        self.assertEqual([block[0] for block in found], ["post-fs-data"])
+        lines = [line.removeprefix(prefix).split() for line in found[0] if line.startswith(prefix)]
+        self.assertEqual({value for _, value in lines}, {"false"})
+        names = [name for name, _ in lines]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertFalse({"solid_layers", "image_layers"} & set(names))
+
+    def test_only_the_smallest_heap_steps_grow(self) -> None:
+        script = (SOURCES / "init.imported.rc").read_text()
+        # Both values have to be the small ones, and none is set anywhere else.
+        self.assertIn(
+            "\non post-fs-data && property:dalvik.vm.heapminfree=512k"
+            " && property:dalvik.vm.heapmaxfree=8m\n"
+            "    setprop dalvik.vm.heapminfree 8m\n"
+            "    setprop dalvik.vm.heapmaxfree 16m\n",
+            script,
+        )
+        self.assertEqual(script.count("setprop dalvik."), 2)
 
 
 VOICE = "tts_default_synth"
@@ -1952,9 +2005,11 @@ class BootAnimationTests(unittest.TestCase):
         (folder / "bootanimation.zip").rename(folder / "bootanimation-dark.zip")
         self.assertFalse(self.shown())
 
-    def test_init_waits_for_the_script_before_surfaceflinger(self) -> None:
+    def test_init_starts_the_script_before_surfaceflinger_and_goes_on(self) -> None:
         script = (SOURCES / "init.imported.rc").read_text()
-        line = "exec u:r:shell:s0 shell shell -- /system/bin/sh /odm/etc/boot-animation.sh"
+        line = (
+            "exec_background u:r:shell:s0 shell shell -- /system/bin/sh /odm/etc/boot-animation.sh"
+        )
         self.assertIn(f"\non post-fs-data\n    {line}\n", script)
         self.assertIn("etc/boot-animation.sh", packer.IMPORTED)
         # What it undoes is still what the vendor's init does.
