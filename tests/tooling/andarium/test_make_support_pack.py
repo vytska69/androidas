@@ -1238,9 +1238,13 @@ class ScreenReaderStartTests(unittest.TestCase):
         self.packages(
             "com.google.android.marvin.talkback", self.ENGINE, GOOGLE_VOICE, samsung, "com.z"
         )
-        # Android's order of the voices, one that is not ours, and no answer.
+        # The first engine of Android's answer that is not the added one and that
+        # the system has is the one the person knows, whatever its order in ours; an
+        # answer that names only the added one gives it; without an answer our own
+        # order decides and the added one is not taken.
         for order, voice in (
-            (f"com.z/.A\n{self.ENGINE}/.T\n{samsung}/x.B\n{GOOGLE_VOICE}/.C\n", samsung),
+            (f"{samsung}/x.B\n{self.ENGINE}/.T\n{GOOGLE_VOICE}/.C\n", samsung),
+            (f"{self.ENGINE}/.T\n", self.ENGINE),
             ("No services found\n", GOOGLE_VOICE),
             ("", GOOGLE_VOICE),
         ):
@@ -1251,12 +1255,17 @@ class ScreenReaderStartTests(unittest.TestCase):
                 self.assertEqual(self.run_start(), 0)
                 self.assertEqual(self.lines("puts"), [VOICE])
                 self.assertEqual(self.settings()[VOICE], voice)
-        # The added one where there is no other, and none for a TalkBack that is off.
-        self.packages("com.google.android.marvin.talkback", self.ENGINE)
+        # An unknown name comes first: the setting is left empty and the added one
+        # is not written in its place, for only a known name may be written.
+        self.run_start()
         (self.store / VOICE).unlink()
+        (self.root / "engines").write_text(
+            f"com.z/.A\n{self.ENGINE}/.T\n{samsung}/x.B\n{GOOGLE_VOICE}/.C\n"
+        )
         self.assertEqual(self.run_start(), 0)
-        self.assertEqual(self.settings()[VOICE], self.ENGINE)
-        (self.store / VOICE).unlink()
+        self.assertEqual(self.lines("puts"), [])
+        self.assertNotIn(VOICE, self.settings())
+        # None for a TalkBack that is off.
         (self.store / self.SERVICES).write_text("\n")
         self.assertEqual(self.run_start(), 0)
         self.assertEqual(self.lines("puts"), [])

@@ -152,20 +152,37 @@ choose_voice() {
     if [ -z "$offered" ] && has $engine; then
         chosen=$engine
     else
-        # In Android's order, which is TalkBack's; without an answer in ours.
+        # In Android's order, which is TalkBack's: the first engine of its answer
+        # that is not the added one and that the system has is the voice the person
+        # knows, whatever its name. Only a name in `voices` is written; where an
+        # unknown one comes first the setting is left empty, for a later known one
+        # would replace the voice the person knows. The added one is taken only
+        # where the answer names no other engine. Without an answer our own order
+        # decides, and nothing falls through to the added one unknowingly.
         found=$(pm query-services --components --user "$user" \
             -a android.intent.action.TTS_SERVICE 2>/dev/null)
-        for name in $found $voices; do
+        other= espeak=
+        for name in $found; do
             name=${name%%/*}
-            case " $voices " in *" $name "*) ;; *) continue ;; esac
             has "$name" || continue
-            # The added one is the last resort: a firmware's own was there before.
-            [ "$name" = $engine ] || {
-                chosen=$name
-                break
-            }
+            [ "$name" = $engine ] && { espeak=1; continue; }
+            other=1
+            case " $voices " in *" $name "*) chosen=$name ;; esac
+            break
         done
-        [ -n "$chosen" ] || ! has $engine || chosen=$engine
+        if [ -z "$other" ]; then
+            if [ -n "$espeak" ]; then
+                chosen=$engine
+            else
+                for name in $voices; do
+                    [ "$name" = $engine ] && continue
+                    has "$name" && {
+                        chosen=$name
+                        break
+                    }
+                done
+            fi
+        fi
     fi
     if [ -z "$chosen" ]; then
         voice=1
