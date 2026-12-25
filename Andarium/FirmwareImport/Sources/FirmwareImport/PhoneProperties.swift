@@ -48,6 +48,14 @@ enum PhoneProperties {
         // side may not set it (persist_debug_prop).
         // frameworks/base: DisplayManagerService.java, WifiDisplayAdapter.java.
         "persist.debug.wfd.enable",
+        // HyperOS's memory manager. It wants 123 MB free, does not count the file
+        // cache, which Linux gives back when asked, and takes memory back by Xiaomi's
+        // kernel. Here that gives nothing, so it ended more than 60 processes in a
+        // start with 4.6 GB of cache, some of them again and again. Without the
+        // property HyperOS leaves it out, and Android's own lmkd stays. The vendor
+        // side may not set it (system_prop).
+        // miui-services: SystemServerImpl, UnifiedMemoryManagementConfigs.
+        "persist.sys.umms.v2",
     ]
 
     /// What the release says in its own product partition, which an imported system
