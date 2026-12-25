@@ -29,9 +29,13 @@ struct Firmware {
     var metadata: [String: String]
     var checks: [Check]
 
+    /// Changes to the system's files that HyperOS's init mounts over them, after
+    /// it looked for a signature in the partition's last bytes.
+    static let patches = "mipatch"
+
     /// The order of the disk behind the system's own partitions.
     static func isExtra(_ name: String) -> Bool {
-        ["mi_ext", "mi_product", "prism", "optics"].contains(name) || name.hasPrefix("my_") && name.count > 3
+        ["mi_ext", "mi_product", patches, "prism", "optics"].contains(name) || name.hasPrefix("my_") && name.count > 3
     }
 
     static func isWanted(_ name: String) -> Bool {

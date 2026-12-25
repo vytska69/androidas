@@ -144,7 +144,8 @@ system disk is made for imported firmware (Android 17 or later).
   (`optional_partitions` in `support.json`) mount where the imported system has
   a directory for them. First-stage init waits for every partition its fstab
   names and stops without one, whatever its flags, so the disk must hold all of
-  them; `empty.img` stands for each one the firmware lacks.
+  them; `empty.img` stands for each one the firmware lacks. `mipatch` is not in
+  the fstab: HyperOS's own init waits five seconds for it and mounts it itself.
   The last of them, `apex_unpacked`, holds the modules (APEX) that a system has
   compressed, unpacked by the import. The fstab binds its folders over the system's,
   so Android starts as with modules that came unpacked: `apexd` need not unpack

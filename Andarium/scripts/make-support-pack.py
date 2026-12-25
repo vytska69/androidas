@@ -96,6 +96,12 @@ OPTIONAL = {
     "prism": ("/prism",),
     "optics": ("/optics",),
 }
+# A partition the fstab does not name. HyperOS's init waits five seconds for it at
+# every start (fs_mgr/xiaomi/mipatch_mount_helper.cpp) and mounts it itself. In the
+# empty image it finds no metadata.json, which ends as it does without the
+# partition. Not in the fstab: a mount from there would pass over init's own check
+# of a patch's signature.
+PATCHES = "mipatch"
 # The modules (APEX) that the imported system holds compressed, which the import
 # unpacks (UnpackedModules.swift). Each folder of the partition is a whole one and
 # is bound over the system's folder of the same modules, the second place being that
@@ -548,7 +554,7 @@ def make(release: Path, output: Path) -> dict:
             }
             for name in names
         ],
-        "optional_partitions": [*OPTIONAL, MODULES],
+        "optional_partitions": [*OPTIONAL, PATCHES, MODULES],
     }
     for key in ("source_release_id", "sdk", "vendor_api"):
         if not description[key]:

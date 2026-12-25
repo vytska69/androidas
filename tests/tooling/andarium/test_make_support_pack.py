@@ -326,8 +326,11 @@ class PackTests(unittest.TestCase):
         ]
         self.assertEqual(
             list(dict.fromkeys(line[0].removeprefix("/dev/block/by-name/") for line in added)),
-            listed,
+            [name for name in listed if name != packer.PATCHES],
         )
+        # Its system waits for it and mounts it; the fstab must leave it alone.
+        self.assertIn("mipatch", listed)
+        self.assertNotIn(packer.PATCHES, self.fstab())
         # The modules' is the last one, and the import writes no other kind.
         self.assertEqual(
             added.pop(),
