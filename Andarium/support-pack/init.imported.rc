@@ -53,16 +53,24 @@ on early-boot && property:ro.miui.ui.version.code=*
     stop hidl_memory
     stop qccsyshal@1.2-service
 
-# millet_monitor needs a socket of Xiaomi's kernel: it ended for want of it and init
-# started it again for ever. The system server sets the property that starts it during
-# its own start, long before boot_completed, which a stalled start may never reach; the
-# earlier code waited for boot_completed and so never stopped it. It is stopped on the
-# property itself (value 1 to start, 2 after a restart), after the system_ext action
-# that starts it, as odm's scripts are read last; a stopped service stays so.
-on property:sys.millet.monitor=1 && property:ro.miui.ui.version.code=*
+# millet_monitor needs a socket of Xiaomi's kernel and ends without it; init, finding a
+# service that exited on its own, starts it again a second later, for ever. The system
+# server sets the property that first starts it long before boot_completed, which a
+# stalled start may never reach, so waiting on boot_completed never stopped it, and
+# stopping on that property caught only the first start, not each crash's restart. This
+# stops it whenever it reaches running — the first start and every restart alike; a
+# service stopped by hand is not started again on its own. odm's scripts are read last.
+on property:init.svc.millet_monitor=running && property:ro.miui.ui.version.code=*
     stop millet_monitor
-on property:sys.millet.monitor=2 && property:ro.miui.ui.version.code=*
-    stop millet_monitor
+
+# misight gathers Xiaomi's health and stability events and sends them away;
+# pipelineinfosuploader batches and uploads more of the same. Neither has a part in the
+# start or in the interface, and both take the memory and the processor time this
+# machine keeps for what is drawn. Each is stopped whenever it reaches running, as above.
+on property:init.svc.misight=running && property:ro.miui.ui.version.code=*
+    stop misight
+on property:init.svc.pipelineinfosuploader=running && property:ro.miui.ui.version.code=*
+    stop pipelineinfosuploader
 
 # SurfaceFlinger draws samples of nearly all it can draw before the first picture, so
 # that no shader has to be made later. That kept its drawing thread busy for 11 to 46
@@ -100,6 +108,22 @@ on post-fs-data
     # machine cannot spare; its drawing is simple enough to do each time.
     setprop debug.sf.enable_gl_backpressure 0
     setprop debug.sf.enable_layer_caching false
+    # The compositor above draws through GLES; the applications and the system server draw
+    # through HWUI, a separate renderer that still defaults to Vulkan wherever the system
+    # reports a Vulkan device. This one reports none, so every process reaches for Vulkan,
+    # finds the drawn-over card and the forced-Vulkan service absent, and falls to a slow
+    # path a frame at a time. HWUI reads debug.hwui.renderer once at its thread's making
+    # and keeps it; set before the zygote forks, every later process and the system server
+    # take the GLES pipeline that the light systems which run well here already use. Only
+    # the value "skiavk" chooses Vulkan, so this plain value overrides the default.
+    setprop debug.hwui.renderer skiagl
+    # HyperOS frosts nearly every surface — the shade, the recents, the folders, the
+    # dialogs — with a many-pass blur drawn to a texture each frame, the single heaviest
+    # cost its interface has on a GPU of this kind. Its own switch turns the whole of it
+    # off, and Android's window blur with it; the surfaces then draw plain, as the light
+    # systems' do. Both are read when drawing starts, after this event.
+    setprop persist.sys.background_blur_supported false
+    setprop persist.sysui.disableBlur 1
 
 # A system for phones of any size leaves the heap of a process 0.5 to 8 MB to grow
 # after a collection. The system server then collected 11 to 24 times before the end

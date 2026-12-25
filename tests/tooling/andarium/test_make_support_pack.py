@@ -880,17 +880,15 @@ class PackTests(unittest.TestCase):
             ),
         ):
             self.assertEqual([block[0] for block in blocks if command in block], [trigger])
-        # millet_monitor is started by a property during the system server's start,
-        # long before boot_completed, which a stalled start may never reach; so it is
-        # stopped on that property (1 to start, 2 after a restart), after the system_ext
-        # action that starts it, as odm is read last. A stopped service stays stopped.
-        self.assertEqual(
-            [block[0] for block in blocks if "    stop millet_monitor" in block],
-            [
-                "property:sys.millet.monitor=1 && property:ro.miui.ui.version.code=*",
-                "property:sys.millet.monitor=2 && property:ro.miui.ui.version.code=*",
-            ],
-        )
+        # millet_monitor ends for want of its kernel socket and init restarts it for ever;
+        # the property that first starts it caught only that first start, not each crash's
+        # restart, so it is stopped whenever it reaches running, which covers every restart.
+        # misight and pipelineinfosuploader are Xiaomi telemetry stopped the same way.
+        for name in ("millet_monitor", "misight", "pipelineinfosuploader"):
+            self.assertEqual(
+                [block[0] for block in blocks if f"    stop {name}" in block],
+                [f"property:init.svc.{name}=running && property:ro.miui.ui.version.code=*"],
+            )
         # No other system loses a service.
         for block in blocks:
             if any(line.startswith("    stop ") for line in block):
@@ -930,6 +928,26 @@ class PackTests(unittest.TestCase):
         # extra composited textures this machine cannot spare.
         self.assertEqual(values["debug.sf.enable_gl_backpressure"], "0")
         self.assertEqual(values["debug.sf.enable_layer_caching"], "false")
+
+    def test_the_applications_draw_through_gles_without_blur(self) -> None:
+        script = (SOURCES / "init.imported.rc").read_text()
+        blocks = [block.splitlines() for block in script.split("\non ")]
+        found = [
+            block for block in blocks
+            if any(line.startswith("    setprop debug.hwui.renderer ") for line in block)
+        ]
+        # Read once per process at its RenderThread's making; set before the zygote forks,
+        # so every application and the system server take it, like the compositor above.
+        self.assertEqual([block[0] for block in found], ["post-fs-data"])
+        lines = [line.split() for line in found[0] if line.startswith("    setprop ")]
+        values = {parts[1]: parts[2] for parts in lines}
+        # HWUI draws through GLES, not a Vulkan device this machine has none of; only the
+        # value "skiavk" would choose Vulkan.
+        self.assertEqual(values["debug.hwui.renderer"], "skiagl")
+        self.assertNotIn("vk", values["debug.hwui.renderer"])
+        # HyperOS's own frosted-glass blur and Android's window blur are both turned off.
+        self.assertEqual(values["persist.sys.background_blur_supported"], "false")
+        self.assertEqual(values["persist.sysui.disableBlur"], "1")
 
     def test_only_the_smallest_heap_steps_grow(self) -> None:
         script = (SOURCES / "init.imported.rc").read_text()
